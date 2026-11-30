@@ -486,7 +486,7 @@
     else t = 'atualizado às ' + dados.replace(/^das /, '');
     var txt = (pre ? pre + ' · ' : '') + D.textoDiaLongo(hd.dia) + (pos ? ' · ' + pos : '') + ' · ' + t;
     if (ama) d.classList.add('ama');
-    var b = bt('', txt); b.setAttribute('aria-label', txt + '. Tocar para atualizar'); b.addEventListener('click', function () { if (!online()) { toast('Sem rede. Ficam os dados que já tinhas.'); return; } ler(true); });
+    var b = bt('', txt); b.setAttribute('aria-label', txt + (online() && !A.sessaoValida() ? '. Tocar para entrar outra vez' : '. Tocar para atualizar')); b.addEventListener('click', function () { if (!online()) { toast('Sem rede. Ficam os dados que já tinhas.'); return; } if (!A.sessaoValida()) { A.pedirLogin('Entra outra vez para atualizar o Hoje. O que tens por enviar fica guardado.'); return; } ler(true); });   // 30 nov 2026: «sessão acabada» sem nada por enviar não tinha Entrar
     d.appendChild(b);
     if (p.total && !p.erros && A.sessaoValida()) { var f = bt('', '· ' + p.total + ' por enviar'); f.addEventListener('click', function () { abrir('v-fila'); }); d.appendChild(f); }
     return d;
@@ -2068,6 +2068,7 @@
     else if (v && ehCasca(v) && (v !== 'v-diario' || c.form) && (v !== 'v-dia-envio' || c.envio) && vistaViva(v)) mostrar(v);
     else abrirInicial();
     ler(true); drenar(true);
+    if (PE && PE.ler && PE.ativo && PE.ativo()) PE.ler(true);   // 30 nov 2026 (revisão): o Pessoal relê-se com a sessão nova (o login prometia «atualizar»)
   }
   function aoSair() { toastEspera = null; if (TE) TE.aoSair(); if (BE) BE.aoSair(); if (ME) ME.aoSair(); if (PE) PE.aoSair(); c.funcsHoje = null; c.recusaHoje = ''; clearTimeout(c.timer); clearTimeout(c.timerAdiado); gravarRascunhoJa(); apagarCache(); c.pilha = []; c.vista = ''; c.entrou = false; c.semHojeMv = false; c.hx = { obra: '', y: 0, cart: {} }; c.obraLer = null; c.obrasQ = ''; c.obrasOutras = false; }
   async function ligar(ponte) {

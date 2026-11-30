@@ -168,13 +168,24 @@
       else if (/^de /.test(dados_)) { t = 'a cópia é ' + dados_; ama = true; }
       else t = 'atualizado às ' + dados_.replace(/^das /, '');
       if (ama) d.classList.add('ama');
-      var b = bt('', t); b.setAttribute('data-k', 'pes-data'); b.setAttribute('aria-label', t + '. Tocar para atualizar');
-      b.addEventListener('click', function () { if (!K.online()) { K.toast('Sem rede. Fica a cópia que já tinhas.'); return; } ler(true); });
+      var b = bt('', t); b.setAttribute('data-k', 'pes-data'); b.setAttribute('aria-label', t + (K.online() && !K.A.sessaoValida() ? '. Tocar para entrar outra vez' : '. Tocar para atualizar'));
+      b.addEventListener('click', function () { if (!K.online()) { K.toast('Sem rede. Fica a cópia que já tinhas.'); return; } if (!K.A.sessaoValida()) { entrarOutraVez(); return; } ler(true); });
       d.appendChild(b);
       return d;
     }
+    /** 30 nov 2026 (defeito real): com a sessão acabada e nada por enviar, nenhum ecrã oferecia o Entrar e o Pessoal dizia
+        «chega a seguir» (as funcionalidades eram as do login antigo). O toque no aviso e o botão abaixo levam ao login. */
+    function entrarOutraVez() { K.A.pedirLogin('Entra outra vez para atualizar o teu Pessoal e registar férias, faltas e despesas.'); }
+    /** A sessão existe mas acabou: a nota com o Entrar (com rede) ou só a nota (sem rede: o login não teria para onde ir). */
+    function sessaoAcabada() { return !!K.sessao() && !K.A.sessaoValida(); }
+    function notaSessao(v, semCopia) {
+      var ns = el('div', 'mv-pes-nota'), oQue = semCopia ? 'ver o teu Pessoal' : 'pedir férias e registar faltas e despesas';
+      if (!K.online()) { ns.appendChild(el('p', null, 'A sessão acabou. Quando houver rede, entra outra vez para ' + oQue + '.')); v.appendChild(ns); return; }
+      ns.appendChild(el('p', null, 'A sessão acabou. Entra outra vez para ' + oQue + '.'));
+      var be = bt('mv-btn pri', 'Entrar'); be.setAttribute('data-k', 'pes-entrar'); be.addEventListener('click', entrarOutraVez); ns.appendChild(be); v.appendChild(ns);
+    }
     function faixaErro(v) { if (!S.erro) return; var f = el('div', 'mv-faixa ama'); f.setAttribute('role', 'status'); f.appendChild(ic('alerta')); f.appendChild(el('span', 'mv-faixa-t', S.erro)); v.appendChild(f); }
-    function semDados(v) { v.appendChild(el('p', 'mv-nada', S.lendo || (K.online() && K.A.sessaoValida() && !S.erro) ? 'A ler o teu Pessoal…' : (S.recusa ? '' : 'Ainda não tenho o teu Pessoal neste telemóvel: aparece quando houver rede.'))); }
+    function semDados(v) { if (!S.lendo && !S.recusa && sessaoAcabada()) { notaSessao(v, true); return; } v.appendChild(el('p', 'mv-nada', S.lendo || (K.online() && K.A.sessaoValida() && !S.erro) ? 'A ler o teu Pessoal…' : (S.recusa ? '' : 'Ainda não tenho o teu Pessoal neste telemóvel: aparece quando houver rede.'))); }
     function lead(v, txt) { var p = el('p', 'mv-lead', txt); p.tabIndex = -1; p.setAttribute('data-foco-inicial', ''); v.appendChild(p); v.appendChild(linhaData()); }
     function comFoco(v, fn) { var ae = document.activeElement, k = ae && v.contains(ae) ? ae.getAttribute('data-k') : null; limpar(v); fn(); if (k) { var y = v.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); } }
 
@@ -232,6 +243,7 @@
       if (!d) { semDados(zona); return; }
       zona.appendChild(saldoEl(d));   // (2)
       var acoes = acoesEl(); if (acoes) v.appendChild(acoes);   // (3)
+      else if (sessaoAcabada()) notaSessao(v, false);
       else v.appendChild(el('p', 'mv-pes-nota', 'Pedir férias, registar faltas e despesas pelo telemóvel chega a seguir. Por agora, no computador.'));
       v.appendChild(aSeguirEl(d));   // (4)
       v.appendChild(acessosEl(d));   // (5)
