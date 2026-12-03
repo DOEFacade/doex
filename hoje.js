@@ -239,6 +239,133 @@
     return l.join(' · ');
   }
 
+  // ── «Precisa de ti» (fatia 2 do Hoje 2026-11; decisões do Pedro de 25 nov 2026; protótipo DOEX-Telemovel-Hoje-Fatia2-Prototipo.html) ──
+  // Os tipos, pela ordem em que aparecem dentro da cor (vermelho, âmbar, verde). `ic`: o ícone da linha; `abre`: a lista que o
+  // toque abre (trabalhos, cliente, material): sem ela nesta página, a linha não aparece.
+  var TIPOS_TI = [
+    { tipo: 'cli-sem-resposta', cor: 'neg', abre: 'cliente', ic: 'obra' },
+    { tipo: 'trab-atrasados', cor: 'neg', abre: 'trabalhos', ic: 'falta' },
+    { tipo: 'mat-atrasados', cor: 'neg', abre: 'material', ic: 'caixa' },
+    { tipo: 'mat-decidir', cor: 'ama', abre: 'material', ic: 'caixa' },
+    { tipo: 'cli-confirmar', cor: 'ama', abre: 'cliente', ic: 'obra' },
+    { tipo: 'cli-enviar', cor: 'ama', abre: 'cliente', ic: 'obra' },
+    { tipo: 'trab-bloqueados', cor: 'ama', abre: 'trabalhos', ic: 'falta' },
+    { tipo: 'mat-chega', cor: 'pos', abre: 'material', ic: 'camiao' },
+  ];
+  var RANK_COR = { neg: 0, ama: 1, pos: 2 };
+  /** O dia mais antigo dos pontos do cliente que passam no filtro (ou null). */
+  function pontoMaisAntigo(c, f) {
+    var l = (Array.isArray(c.pontos) ? c.pontos : []).filter(function (p) { return p && RE_DIA.test(String(p.dia || '')) && f(p); }).map(function (p) { return p.dia; }).sort();
+    return l[0] || null;
+  }
+  function primeiroNome(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+  /** «6», «1,5»: a quantidade à portuguesa (a mesma regra de material.js textoQtd). */
+  function textoQtd(q) { var n = Number(q); if (!isFinite(n)) return ''; return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+  /** «Precisa de ti»: UMA LINHA POR OBRA E POR TIPO, feita só com os contadores que o GET /movel/hoje já devolve (sem
+      servidor novo). ms: os modelos das obras (modeloObra), pela ordem do servidor. opc: {
+        hoje: AAAA-MM-DD;
+        encarregado: a conta só de telemóvel (nunca confirma, nunca envia ao cliente: sem linhas de bloqueios do cliente;
+          doe_bc_decidir e doe_movel_ctx_de; confirmado pelo Pedro a 2 dez 2026);
+        abre: { trabalhos, cliente, material }: a página tem a lista que o toque abre (sem ela, a linha não aparece);
+        bc(obraId): o que ESTA conta pode nos bloqueios dessa obra, pelo podePlanear e o podeEnviar que o servidor deu:
+          { confirmar, enviar, certo } (certo: lido hoje, depois do último login, com o servidor de agora; sem rede fica a
+          última leitura, sem certeza), { lendo: true } (a leitura está a caminho) ou null (não se sabe). Desde 27 nov 2026 só
+          o Diretor de Obra da obra e a gestão enviam ao cliente; «sem resposta» é de quem envia (decisão do Pedro, 2 dez
+          2026), «por confirmar» de quem planeia. Sem saber, a linha não aparece (falha fechada). Só se chama com algo sem
+          resposta, por confirmar ou por enviar;
+        fora: [{ tipo, obraId, n }]: o que a faixa de acção já mostra (não se repete); só tira a linha quando a faixa cobre o
+          total dela (n ausente = cobre);
+        pendentes: [{ tipo, accao, registoId, obraId, estado }]: os comandos desta conta ainda por enviar (no Desfazer ou na
+          fila) e os já entregues que a leitura do Hoje ainda não reflecte (estado 'entregue'): o pedido já decidido ou
+          recebido neste telemóvel sai, e os bloqueios já confirmados descontam-se, até o servidor responder com os números
+          novos. Um comando PARADO (recusado, em conflito) não aconteceu: nunca desconta (revisão de 3 dez 2026); um
+          bloqueio com dois comandos de confirmar desconta-se uma vez;
+        fresco: a cópia do Hoje é de hoje e a página tem rede e sessão (false: as linhas mostram-se, mas «Nada à tua
+          espera» nunca se diz; ausente = fresco, para quem chama sem rede, como os testes de lógica);
+        qtdUn(chega): o texto da quantidade (o de material.js); sem ele, o número e a unidade }.
+      Devolve [{ k, tipo, cor, ic, abre, obraId, codigo, nome, titulo, sub, valor, estado, dia, pedidoId }], ordenada:
+      vermelho, âmbar, verde; dentro da cor, pela ordem dos tipos (a do Pedro); dentro do tipo, o mais antigo primeiro
+      (quando há data: o bloqueio mais antigo, o «preciso até» mais cedo) e depois a ordem do servidor. O diário por fazer
+      nunca entra: está na faixa de acção. A lista traz ainda (não enumeráveis): `certo` (a página sabe tudo: só então se
+      pode dizer «Nada à tua espera»), `lendo` (há permissões a caminho) e `porSaber` (quantas linhas ainda podem entrar). */
+  function precisaDeTi(ms, opc) {
+    var o = opc || {}, ab = o.abre || {}, hoje = o.hoje, fora = o.fora || [], l = [];
+    var pend = (o.pendentes || []).filter(function (q) { return q && q.estado !== 'parado'; });   // o parado não aconteceu (revisão de 3 dez 2026)
+    var certo = !!(ab.trabalhos && ab.cliente && ab.material) && o.fresco !== false, lendo = false, porSaber = 0;
+    var idade = function (d) { if (!d || !hoje) return ''; var n = Math.max(0, D.difDias(d, hoje)); return n === 0 ? 'de hoje' : 'há ' + pl(n, 'dia', 'dias'); };
+    var pendSobre = function (id, accoes) { return !!id && pend.some(function (q) { return q && q.tipo === 'pm' && q.registoId === id && accoes.indexOf(q.accao) >= 0; }); };
+    (ms || []).forEach(function (m, iObra) {
+      if (!m) return;
+      var t = m.trabalhos, c = m.cliente, mat = m.material, bcPode, bcLido = false;
+      var pode = function () { if (!bcLido) { bcLido = true; bcPode = typeof o.bc === 'function' ? o.bc(m.id) : null; } return bcPode; };
+      var junta = function (tipo, x, n) {
+        if (fora.some(function (f) { return f && f.tipo === tipo && String(f.obraId) === String(m.id) && (f.n == null || n == null || num(f.n) >= n); })) return;
+        var d = TIPOS_TI.filter(function (y) { return y.tipo === tipo; })[0];
+        l.push(Object.assign({ k: 'ti-' + m.id + '-' + tipo, tipo: tipo, cor: d.cor, ic: d.ic, abre: d.abre, obraId: String(m.id), codigo: String(m.codigo || ''), nome: String(m.nome || ''),
+          dia: null, pedidoId: null, _o: iObra, _t: TIPOS_TI.indexOf(d) }, x));
+      };
+      if (ab.cliente && c && !o.encarregado) {
+        var sr = num(c.semResposta), form = num(c.porFormalizar);
+        var confIds = {};
+        pend.forEach(function (q) { if (q.tipo === 'bc' && q.accao === 'confirmar' && String(q.obraId) === String(m.id) && q.registoId) confIds[q.registoId] = true; });
+        var conf = Math.max(0, num(c.porConfirmar) - Object.keys(confIds).length);
+        if (sr || conf || form) {
+          var p = pode();
+          if (!p || p.lendo || !p.certo) { certo = false; if (p && p.lendo) { lendo = true; porSaber += (sr ? 1 : 0) + (conf ? 1 : 0) + (form ? 1 : 0); } }
+          var sabe = !!p && !p.lendo;
+          if (sr && sabe && p.enviar) {
+            var dSr = pontoMaisAntigo(c, function (x) { return x.semResposta === true; }) || (RE_DIA.test(String(c.maisAntigo || '')) ? c.maisAntigo : null);
+            var nd = dSr && hoje ? Math.max(0, D.difDias(dSr, hoje)) : null;
+            junta('cli-sem-resposta', { titulo: sr === 1 ? 'Bloqueio sem resposta' : sr + ' bloqueios sem resposta', sub: 'cliente' + (dSr ? ' · ' + idade(dSr) : ''),
+              valor: nd != null ? nd + ' d' : String(sr), estado: 'sem resposta', dia: dSr }, sr);
+          }
+          if (conf && sabe && p.confirmar) {
+            var dC = pontoMaisAntigo(c, function (x) { return x.estado === 'POR_CONFIRMAR'; });
+            junta('cli-confirmar', { titulo: pl(conf, 'bloqueio por confirmar', 'bloqueios por confirmar'), sub: 'Bloqueios do cliente' + (dC ? ' · ' + idade(dC) : ''), valor: String(conf), estado: 'por confirmar', dia: dC }, conf);
+          }
+          if (form && sabe && p.enviar) {
+            var dF = pontoMaisAntigo(c, function (x) { return x.estado === 'POR_FORMALIZAR'; });
+            junta('cli-enviar', { titulo: pl(form, 'bloqueio por enviar ao cliente', 'bloqueios por enviar ao cliente'), sub: 'Bloqueios do cliente' + (dF ? ' · ' + idade(dF) : ''), valor: String(form), estado: 'por enviar', dia: dF }, form);
+          }
+        }
+      }
+      if (ab.trabalhos && t) {
+        var atr = num(t.atrasados), bl = num(t.bloqueados), blc = num(t.bloqueadosCliente);
+        if (atr) junta('trab-atrasados', { titulo: pl(atr, 'trabalho atrasado', 'trabalhos atrasados'), sub: 'Trabalhos em falta', valor: String(atr), estado: atr === 1 ? 'atrasado' : 'atrasados' }, atr);
+        if (bl) junta('trab-bloqueados', { titulo: pl(bl, 'trabalho bloqueado', 'trabalhos bloqueados'), sub: blc ? (blc === bl ? 'pelo cliente' : blc + ' pelo cliente') : 'Trabalhos em falta', valor: String(bl), estado: bl === 1 ? 'bloqueado' : 'bloqueados' }, bl);
+      }
+      if (ab.material && mat) {
+        var ma = num(mat.atrasados), dc = mat.decidir, ch = mat.chega;
+        if (ma) junta('mat-atrasados', { titulo: pl(ma, 'material atrasado', 'materiais atrasados'), sub: 'Pedidos de material', valor: String(ma), estado: ma === 1 ? 'atrasado' : 'atrasados' }, ma);
+        if (dc && num(dc.n) > 0 && !pendSobre(dc.pedidoId, ['aceitar', 'recusar'])) {
+          var at = RE_DIA.test(String(dc.precisoAte || '')) ? dc.precisoAte : null, quem = primeiroNome(dc.autorNome), passou = !!(at && hoje && at < hoje);
+          junta('mat-decidir', { titulo: num(dc.n) === 1 ? 'Material por decidir' : num(dc.n) + ' materiais por decidir',
+            sub: [quem ? 'de ' + quem : '', at ? (passou ? 'precisava até ' : 'até ') + (at === hoje ? 'hoje' : D.textoDiaCurto(at)) : ''].filter(Boolean).join(' · ') || 'Pedidos de material',
+            valor: String(num(dc.n)), estado: passou ? 'atrasado' : 'por decidir', cor: passou ? 'neg' : 'ama', dia: at, pedidoId: dc.pedidoId || null }, num(dc.n));   // «preciso até» já passado: atrasado, a vermelho (revisão de 2 dez 2026)
+        }
+        if (ch && num(ch.n) > 0 && !pendSobre(ch.pedidoId, ['recebi', 'problema'])) {
+          var q = typeof o.qtdUn === 'function' ? o.qtdUn(ch) : (textoQtd(ch.quantidade) + ' ' + (ch.unidade || 'un')), mais = num(ch.n) - 1;
+          junta('mat-chega', { titulo: ch.texto ? 'Chega hoje: ' + ch.texto : (num(ch.n) === 1 ? 'Chega hoje' : num(ch.n) + ' materiais chegam hoje'),
+            sub: [ch.texto ? q : '', mais > 0 ? 'e mais ' + pl(mais, 'material', 'materiais') : ''].filter(Boolean).join(' · ') || 'Pedidos de material', valor: 'Hoje', estado: 'a caminho', pedidoId: ch.pedidoId || null }, num(ch.n));
+        }
+      }
+    });
+    l.sort(function (a, b) {
+      return RANK_COR[a.cor] - RANK_COR[b.cor] || a._t - b._t
+        || (a.dia && b.dia ? String(a.dia).localeCompare(String(b.dia)) : (a.dia ? -1 : (b.dia ? 1 : 0))) || a._o - b._o;
+    });
+    var r = l.map(function (x) { delete x._o; delete x._t; return x; });
+    Object.defineProperty(r, 'certo', { value: certo }); Object.defineProperty(r, 'lendo', { value: lendo }); Object.defineProperty(r, 'porSaber', { value: porSaber });
+    return r;
+  }
+  /** As linhas de «Precisa de ti» por obra (a folha «Ver tudo»): [{ obraId, codigo, nome, linhas }], pela ordem em que a
+      primeira linha de cada obra aparece. */
+  function precisaPorObra(ls) {
+    var g = [], por = {};
+    (ls || []).forEach(function (x) { if (!por[x.obraId]) { por[x.obraId] = { obraId: x.obraId, codigo: x.codigo, nome: x.nome, linhas: [] }; g.push(por[x.obraId]); } por[x.obraId].linhas.push(x); });
+    return g;
+  }
+
   /** A frase de uma obra na folha «Diário por fazer»: o último dia com diário (da obra) nos 7 dias. */
   function ultimoTexto(m) {
     var u = ultimoDia(m.serie);
@@ -251,6 +378,6 @@
     serie: serie, ultimoDia: ultimoDia, modeloObra: modeloObra, palavra: palavra, ordenar: ordenar, porFazer: porFazer,
     blocoDiario: blocoDiario, serieSomada: serieSomada, blocoDiarioGeral: blocoDiarioGeral, segsTrabalhos: segsTrabalhos,
     blocoTrabalhos: blocoTrabalhos, blocoCliente: blocoCliente, linhaTempo: linhaTempo, linhasTrabalhos: linhasTrabalhos, linhasCliente: linhasCliente, ultimoTexto: ultimoTexto,
-    mediaAteOntem: mediaAteOntem, pendencias: pendencias,
+    mediaAteOntem: mediaAteOntem, pendencias: pendencias, precisaDeTi: precisaDeTi, precisaPorObra: precisaPorObra, TIPOS_TI: TIPOS_TI,
   };
 }));

@@ -57,7 +57,7 @@
       try {
         var r = await B.lerLista(deps(), ob);
         if (K.contaId() !== conta) return false;
-        if (r.ok) { B.guardarLista(K.cache(), ob, r.data); K.gravarCache(); S.erro = ''; return true; }
+        if (r.ok) { B.guardarLista(K.cache(), ob, r.data); guardarPode(ob, r.data); K.gravarCache(); S.erro = ''; return true; }
         return falhou(r);
       } finally { S.lendo = false; redesenharLista(); redesenharFolha(); }
     }
@@ -89,7 +89,10 @@
     }
     /** Os trabalhos que um comando por enviar vai desbloquear (o «Desbloquear (N)») saem já da lista do bloqueio. */
     function semDesbloqueados(l) {
-      var ids = minhaFila().filter(function (q) { return q.tipo === 'tf' && q.accao === 'desbloquear' && q.obraId === S.obra; }).map(function (q) { return q.registoId; });
+      // 2 dez 2026: também o JÁ ENTREGUE que ainda está na fila (casca.js drenar: o estado passa a «entregue» antes de
+      // aoTrabalho acertar a cópia e de o item sair): nesse intervalo a lista voltava a mostrar o trabalho por desbloquear
+      // (a causa da instabilidade de movel-bc-dom com carga: «Resolvidos» vazio logo a seguir ao «Desbloquear»)
+      var ids = K.fila().filter(function (q) { return q.contaId === K.contaId() && !K.apagar[q.id] && q.tipo === 'tf' && q.accao === 'desbloquear' && q.obraId === S.obra; }).map(function (q) { return q.registoId; });
       if (!ids.length) return l;
       return l.map(function (b) {
         if (!(b.trabalhos || []).some(function (id) { return ids.indexOf(id) >= 0; })) return b;
@@ -502,10 +505,80 @@
       l.sort(function (a, b) { return String(a.dia || '').localeCompare(String(b.dia || '')) || String(a.id).localeCompare(String(b.id)); });
       return l[0] || null;
     }
-    async function lerEmFundo(ob) {
-      var conta = K.contaId(), r = await B.lerLista(deps(), ob);
+    // ── «Precisa de ti» (Hoje, fatia 2, 2 dez 2026): o que ESTA conta pode nos bloqueios de cada obra ──
+    // O /movel/hoje só traz os números da obra, iguais para todas as contas; quem pode o quê diz-o a lista dos bloqueios da
+    // obra (podePlanear: o GP e o DO confirmam; podeEnviar: desde 27 nov 2026 só o Diretor de Obra da obra e a gestão enviam
+    // ao cliente, e a eles cabe o «sem resposta»). Guarda-se à parte, por obra, na cache da conta (cache.bcPode: só os dois
+    // sinais, o dia e o servidor em que se leram), para não depender das listas inteiras (no máximo OBRAS_NA_CACHE, que uma
+    // leitura de todas as obras aparava). Vale no dia em que se leu, com o servidor de agora (o contrato e as
+    // funcionalidades do Hoje) e até ao próximo login (casca.js depoisDoLogin apaga-o); sem rede, fica a última, sem certeza.
+    // Revisão de 3 dez 2026: lendoPode[ob] = 'sk' (a 1.ª leitura desta obra nesta abertura: a secção reserva o lugar) ou
+    // 'calado' (uma releitura: as linhas que já se viam ficam, sem esqueleto); vistoPode[ob]: a secção já decidiu esta obra
+    // nesta abertura (com certeza, com a última leitura ou depois de uma leitura que falhou); listaEmCurso[ob]: a leitura da
+    // lista a caminho (a da faixa e a das permissões partilham-na: o Hoje de uma obra lia-a duas vezes).
+    var ESPERA_PARA_MIM = 700, lendoPode = {}, vistoPode = {}, listaEmCurso = {};
+    function marcaServidor() { var h = K.cache().hoje || {}; return String(h.contrato || 0) + '|' + (Array.isArray(h.funcionalidades) ? h.funcionalidades.slice().sort().join(',') : ''); }
+    function podeCerto(ob) { var x = (K.cache().bcPode || {})[String(ob)]; return !!x && x.dia === hoje() && x.srv === marcaServidor(); }
+    /** Uma só leitura da lista por obra de cada vez (a faixa e as permissões pedem a mesma): { p, t0 }, t0 = o instante em que o
+        pedido SAIU (quem se junta a um que já ia a caminho compara com esse, não com o de agora). */
+    function lerListaUma(ob) {
+      if (listaEmCurso[ob]) return listaEmCurso[ob];
+      var em = { t0: Date.now(), p: null };
+      em.p = B.lerLista(deps(), ob).then(function (r) { if (listaEmCurso[ob] === em) delete listaEmCurso[ob]; return r; }, function (e) { if (listaEmCurso[ob] === em) delete listaEmCurso[ob]; throw e; });
+      listaEmCurso[ob] = em;
+      return em;
+    }
+    function guardarPode(ob, data) {
+      var ch = K.cache(); if (!ch.bcPode || typeof ch.bcPode !== 'object') ch.bcPode = {};
+      ch.bcPode[String(ob)] = { planear: !!(data && data.podePlanear), enviar: !!(data && data.podeEnviar), dia: hoje(), srv: marcaServidor(), lidoEm: new Date().toISOString() };
+    }
+    /** { confirmar, enviar, certo } | { lendo: true } | null. Sem a certeza e com rede, lê em segundo plano (uma vez por
+        minuto e por obra) se o Hoje ainda estiver à vista passado um instante: quem toca logo num cartão ou numa linha lê a
+        lista pelo ecrã dela, e duas leituras ao mesmo tempo trocavam a cópia a meio do toque. Esta leitura NÃO grava a
+        lista (só os dois sinais); o Hoje redesenha-se quando chega. */
+    function paraMim(ob, podeLer) {
+      if (!disponivel() || !ob || soTelemovel()) return null;
+      var x = (K.cache().bcPode || {})[String(ob)];
+      if (podeCerto(ob)) { vistoPode[ob] = true; return { confirmar: !!x.planear, enviar: !!x.enviar, certo: true }; }
+      var velha = x ? { confirmar: !!x.planear, enviar: !!x.enviar, certo: false } : null;
+      if (lendoPode[ob]) return lendoPode[ob] === 'sk' ? { lendo: true } : velha;
+      if (podeLer && K.online() && K.A.sessaoValida() && !(lidosFaixa['p:' + ob] > Date.now() - 60000)) {
+        // revisão de 3 dez 2026 (B): o esqueleto só na 1.ª vez; numa releitura (permissões de outro dia, ou a leitura falhou há
+        // mais de 60 s) as linhas que já se viam ficam, sem certeza, até a resposta chegar
+        var sk = !vistoPode[ob];
+        lidosFaixa['p:' + ob] = Date.now(); lendoPode[ob] = sk ? 'sk' : 'calado';
+        var conta = K.contaId();
+        setTimeout(function () {
+          if (K.contaId() !== conta) return;
+          // revisão de 3 dez 2026 (E): a faixa (porConfirmarParaMim) já leu a lista entretanto, ou está a lê-la: não se lê outra vez
+          if (podeCerto(ob)) { delete lendoPode[ob]; vistoPode[ob] = true; K.redesenharHoje(); return; }
+          if (K.vista() === 'v-hoje' && K.online() && K.A.sessaoValida()) { lerPode(ob, conta); return; }
+          delete lendoPode[ob]; lidosFaixa['p:' + ob] = 0; K.redesenharHoje();   // saiu do Hoje: na volta, lê-se então
+        }, ESPERA_PARA_MIM);
+        return sk ? { lendo: true } : velha;
+      }
+      if (velha) vistoPode[ob] = true;
+      return velha;
+    }
+    async function lerPode(ob, conta) {
+      var r = null;
+      try { r = await lerListaUma(ob).p; } catch (e) { r = null; } finally { if (K.contaId() === conta) { delete lendoPode[ob]; vistoPode[ob] = true; } }
       if (K.contaId() !== conta) return;
-      if (r.ok) { B.guardarLista(K.cache(), ob, r.data); K.gravarCache(); K.redesenharHoje(); return; }
+      if (r && r.ok) { guardarPode(ob, r.data); K.gravarCache(); }
+      else if (r) falhou(r);   // revisão de 3 dez 2026: o 403, a Edge recuada (TOKEN_DE_AMBITO) e a sessão acabada tratam-se como nas outras leituras
+      K.redesenharHoje();   // com a resposta ou sem ela (a secção deixa de esperar)
+    }
+    async function lerEmFundo(ob) {
+      var conta = K.contaId(), em = lerListaUma(ob), t0 = em.t0, r = await em.p;
+      if (K.contaId() !== conta) return;
+      if (r.ok) {
+        guardarPode(ob, r.data);
+        // Só leituras: se entretanto se GUARDOU uma lista lida depois desta ter saído (lidoEm ≥ t0: a pessoa abriu a lista), esta
+        // resposta é mais velha e não a substitui. Um comando aplicado à cópia (B.porRegisto) não muda o lidoEm: não o cobre.
+        var y = B.listaDe(K.cache(), ob);
+        if (y && Date.parse(y.lidoEm) >= t0) { K.gravarCache(); return; }
+        B.guardarLista(K.cache(), ob, r.data); K.gravarCache(); K.redesenharHoje(); return;
+      }
       falhou(r);
     }
     var ZONAS = ['obra', 'fotos', 'loc', 'texto', 'tfs'];
@@ -782,14 +855,14 @@
       var on = function (id, fn) { var i = $(id); if (i) i.addEventListener('change', function (ev) { Promise.resolve(fn(ev.target.files)).then(function () { ev.target.value = ''; }); }); };
       on('b-cam', juntarFotos); on('b-gal', juntarFotos); on('b-mais', fotoMais);
     }
-    function aoSair() { gravarRascunhoJa(); lidosFaixa = {}; Object.keys(S.urls).forEach(function (k) { if (S.urls[k] && S.urls[k] !== 'arquivada' && URL.revokeObjectURL) URL.revokeObjectURL(S.urls[k]); }); S = novo(); }
+    function aoSair() { gravarRascunhoJa(); lidosFaixa = {}; lendoPode = {}; vistoPode = {}; listaEmCurso = {}; Object.keys(S.urls).forEach(function (k) { if (S.urls[k] && S.urls[k] !== 'arquivada' && URL.revokeObjectURL) URL.revokeObjectURL(S.urls[k]); }); S = novo(); }
 
     return {
       VISTAS: ['v-bc', 'v-bc-form', 'v-bc-envio'], ROTULO: { 'v-bc': 'Bloqueios', 'v-bc-form': 'Bloqueio', 'v-bc-envio': 'Bloqueio' },
       TITULO: { 'v-bc': 'Bloqueios do cliente', 'v-bc-form': 'Bloqueio do cliente', 'v-bc-envio': 'Bloqueio do cliente' },
       disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirBc: abrirBc, folhaObras: folhaObras,
       carregarRascunhos: carregarRascunhos, gravarRascunhoJa: gravarRascunhoJa, temRascunho: function () { return meusRascunhos().length > 0; }, linhasRascunho: linhasRascunho,
-      porConfirmarParaMim: porConfirmarParaMim,
+      porConfirmarParaMim: porConfirmarParaMim, paraMim: paraMim,
       desenhar: function (v) { if (v === 'v-bc') desenharLista(); else if (v === 'v-bc-form') desenharForm(); else if (v === 'v-bc-envio') desenharEnvio(); },
       temForm: function () { return !!S.form; }, temEnvio: function () { return !!S.envio; },
       processar: processar, aoResultado: aoResultado, aoTrabalho: aoTrabalho, linhaFila: linhaFila, redesenhar: function () { redesenharLista(); },

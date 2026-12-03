@@ -449,17 +449,23 @@
     function faixa(mat, ob) {
       if (!disponivel() || !mat) return null;
       var d = mat.decidir, ch = mat.chega, alvo = ob || (d && d.obraId) || (ch && ch.obraId);
-      if (d && d.n > 0 && !pendenteSobre(d.pedidoId)) {
+      if (d && d.n > 0 && !pendenteSobre(d.pedidoId, ['aceitar', 'recusar'])) {
         var o = K.obraDe(d.obraId || ob);
-        return { ic: 'caixa', t: pl(d.n, 'material por decidir', 'materiais por decidir'), s: ((o && o.codigo) || d.obraCodigo || '') + ' · de ' + P.primeiro(d.autorNome) + (d.precisoAte ? ' · preciso até ' + (d.precisoAte === hoje() ? 'hoje' : D.textoDiaCurto(d.precisoAte)) : ''), b: 'Ver', bl: 'Ver e decidir o pedido de material', fn: function () { abrirPedido(d.pedidoId, d.obraId || alvo); } };
+        // ti: o tipo e a obra da linha de «Precisa de ti» que esta faixa já mostra (casca.js não a repete); só com uma obra
+        return { ti: !d.obras || d.obras === 1 ? { tipo: 'mat-decidir', obraId: d.obraId || ob, n: d.n } : null, ic: 'caixa', t: pl(d.n, 'material por decidir', 'materiais por decidir'), s: ((o && o.codigo) || d.obraCodigo || '') + ' · de ' + P.primeiro(d.autorNome) + (d.precisoAte ? ' · preciso até ' + (d.precisoAte === hoje() ? 'hoje' : D.textoDiaCurto(d.precisoAte)) : ''), b: 'Ver', bl: 'Ver e decidir o pedido de material', fn: function () { abrirPedido(d.pedidoId, d.obraId || alvo); } };
       }
-      if (ch && ch.n > 0 && !pendenteSobre(ch.pedidoId)) {
-        return { ic: 'camiao', nav: true, t: ch.n > 1 ? pl(ch.n, 'material chega hoje', 'materiais chegam hoje') : 'Chega hoje', s: ch.texto + ' · ' + P.qtdUn(ch), b: 'Ver', bl: 'Ver o pedido do material que chega hoje', fn: function () { abrirPedido(ch.pedidoId, ch.obraId || alvo); } };
+      if (ch && ch.n > 0 && !pendenteSobre(ch.pedidoId, ['recebi', 'problema'])) {
+        return { ti: !ch.obras || ch.obras === 1 ? { tipo: 'mat-chega', obraId: ch.obraId || ob, n: ch.n } : null, ic: 'camiao', nav: true, t: ch.n > 1 ? pl(ch.n, 'material chega hoje', 'materiais chegam hoje') : 'Chega hoje', s: ch.texto + ' · ' + P.qtdUn(ch), b: 'Ver', bl: 'Ver o pedido do material que chega hoje', fn: function () { abrirPedido(ch.pedidoId, ch.obraId || alvo); } };
       }
       return null;
     }
-    /** Um comando por enviar sobre esse pedido (no Desfazer, ou na fila): a faixa sai já. */
-    function pendenteSobre(id) { return minhaFila().some(function (q) { return q.tipo === 'pm' && q.registoId === id && (q.accao === 'aceitar' || q.accao === 'recusar' || q.accao === 'recebi'); }); }
+    /** Um comando sobre esse pedido por enviar (no Desfazer, ou na fila) ou entregue e ainda não reflectido na leitura do Hoje
+        (casca.js pendentesHoje): a faixa sai já. Um PARADO (recusado, em conflito) não aconteceu: a faixa fica (revisão de 3 dez
+        2026; as mesmas acções de «Precisa de ti», hoje.js precisaDeTi). */
+    function pendenteSobre(id, accoes) {
+      var l = K.pendentesHoje ? K.pendentesHoje() : minhaFila();
+      return !!id && l.some(function (q) { return q && q.tipo === 'pm' && q.registoId === id && q.estado !== 'parado' && accoes.indexOf(q.accao) >= 0; });
+    }
     function folhaObras(ms) {
       var l = (ms || []).filter(function (m) { return m.material; });
       if (l.length === 1) { abrirLista(l[0].id); return; }

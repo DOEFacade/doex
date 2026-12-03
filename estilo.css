@@ -663,6 +663,25 @@ button.hd-cart-b:active { background: var(--papel2); }
 .hd-ob-t b { font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-ob-t small { font-size: var(--mv-fs-leg); color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-ob-w { flex: none; max-width: 40%; font-size: var(--mv-fs-leg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* «Precisa de ti» (fatia 2 do Hoje 2026-11, 2 dez 2026; protótipo DOEX-Telemovel-Hoje-Fatia2-Prototipo.html): entre a pilha e
+   «As minhas obras». As linhas são as de «As minhas obras» (.hd-ob, alvo --mv-linha-g) com o ícone num círculo da cor do
+   estado e, à direita, o número e a palavra a cor. «Ver tudo (N)» no título; a folha agrupa por obra. */
+.hd-sec-lk { flex: none; display: inline-flex; align-items: center; min-height: var(--mv-alvo); margin: calc(-1 * var(--e3)) calc(-1 * var(--e2)) calc(-1 * var(--e3)) 0; padding: 0 var(--e2) 0 var(--e3); border: 0; background: none; color: var(--navy); font: inherit; font-size: var(--mv-fs-sec); font-weight: 600; border-radius: var(--r-m); white-space: nowrap; }
+.hd-ci.neg { background: var(--negF); color: var(--neg); }
+.hd-ci.ama { background: var(--amaF); color: var(--ama); }
+.hd-ci.pos { background: var(--posF); color: var(--pos); }
+.hd-ci .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
+.hd-ob-t small .hd-ti-cod { font-size: inherit; line-height: inherit; font-weight: 600; color: var(--tinta); }   /* o código da obra no pormenor (não o título da linha) */
+.hd-ti .hd-ob-t > b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }   /* a 360 px «2 bloqueios por confirmar» passa a duas linhas em vez de cortar */
+.hd-ti-v { flex: none; max-width: 34%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--mv-fino); text-align: right; }
+.hd-ti-v b { font-size: var(--mv-fs-txt); font-weight: 700; line-height: var(--mv-lh-op); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hd-ti-v span { font-size: var(--mv-fs-leg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hd-ti-sk .hd-ob { pointer-events: none; }   /* o lugar das linhas que podem vir (as permissões dos bloqueios a caminho) */
+.hd-ti-sk .mv-sk.hd-ci { background: var(--filete); }
+.hd-ti-calmo { display: flex; align-items: center; gap: var(--e3); min-height: var(--mv-linha-g); margin: 0; padding: var(--e2) var(--e4); font-size: var(--mv-fs-sec); color: var(--t2); }
+.hd-ti-ob { display: flex; flex-direction: column; gap: var(--e2); margin-bottom: var(--e4); }
+.hd-ti-h { margin: var(--e2) var(--e1) 0; font-size: var(--mv-fs-sec); font-weight: 600; color: var(--t2); }
+.hd-ti-h b { color: var(--tinta); }
 
 /* Diário de obra: equipas com − n +, frases de um toque, Localizações, fotos já enviadas */
 .mv-como { margin: 0 0 var(--e2); }
