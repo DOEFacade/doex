@@ -327,6 +327,10 @@
     if (!st || !st.mvV) return;                           // a entrada de uma folha (app.js trata dela) ou de fora da app: não é navegação
     if (!sessao() || A.vista() === 'v-login') return;
     var v = st.mvV;
+    // O history.back() que tira a entrada de uma folha dá um popstate DEPOIS de ela fechar, com o estado da entrada onde já estamos.
+    // O ecrã de envio vive na entrada do registo (a pilha da casca tem o registo como última entrada): ler isto como «ir para o registo» repunha o
+    // formulário por cima de uma ocorrência que a pessoa acabou de enviar. A mesma entrada não é navegação.
+    if (v === 'v-registo' && A.vista() === 'v-envio' && st.n === c.pilha.length) return;
     c.pilha = st.n > 1 ? c.pilha.slice(0, st.n - 1).concat([v]) : [v];
     if (c.vista === 'v-registo' && v !== 'v-registo') A.gravarJa();
     if (c.vista === 'v-diario' && v !== 'v-diario') gravarRascunhoJa();
