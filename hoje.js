@@ -160,7 +160,8 @@
   }
   /** Cliente: os bloqueios activos E os resolvidos com trabalhos ainda por desbloquear (a mesma população dos pontos, do
       «Ativos» da lista e da folha das obras: revisão da parte 4), a idade do mais antigo e a palavra do estado («2 por
-      formalizar», «1 sem resposta», «1 por desbloquear»). O encarregado vê o que é dele (por confirmar); a formalização é do GP. */
+      formalizar», «1 sem resposta», «1 por desbloquear»). O encarregado vê o que é dele (por confirmar); formalizar é do
+      Diretor de Obra da obra e da gestão (desde 27 nov 2026; já não do GP). */
   function blocoCliente(c, hoje, encarregado) {
     if (!c) return null;
     var at = num(c.ativos), rct = num(c.resolvidosComTrabalhos), n = at + rct, conf = num(c.porConfirmar), form = num(c.porFormalizar), sr = num(c.semResposta), cap;

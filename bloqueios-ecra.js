@@ -133,7 +133,7 @@
         g.itens.forEach(function (b) { gs.appendChild(linha(b)); });
         v.appendChild(gs);
       });
-      if (S.filtro === 'ativos' && gl.length) v.appendChild(el('p', 'mv-lead mv-bc-nota', 'Formalizar ao cliente faz-se no computador, pelo GP.'));
+      if (S.filtro === 'ativos' && gl.length) v.appendChild(el('p', 'mv-lead mv-bc-nota', 'Formalizar ao cliente faz-se no computador, pelo Diretor de Obra (ou pela gestão).'));
       if (x.data.cortado) v.appendChild(el('p', 'mv-folha-txt', 'A mostrar ' + (x.data.bloqueios || []).length + ' de ' + x.data.total + '. ' + (soTelemovel() ? 'Os outros vê-os o GP ou o DO da obra, no computador.' : 'Os outros vêem-se no computador.')));   // a conta só de telemóvel não tem computador (Pessoal, F0)
       if (k) { var y = v.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); }
       carregarMinis(v);
@@ -768,7 +768,7 @@
       if (fase === 'a-enviar') { t.textContent = 'A enviar…'; sub.textContent = 'Não feches a app até chegar a confirmação.'; }
       else if (fase === 'guardado') { t.textContent = K.semArmazem() ? 'Por enviar' : 'Guardado no telemóvel'; sub.textContent = K.semArmazem() ? 'Neste telemóvel não consigo guardar: não feches esta página. Segue quando houver rede.' : (e.mensagem && !e.rede ? e.mensagem : 'Segue sozinho quando houver rede, com a app aberta.'); }
       else if (fase === 'parado') { t.textContent = 'Não entrou'; sub.textContent = e.mensagem || it.erro || ''; }
-      else { t.textContent = planeia ? 'Registado' : 'Sugerido'; sub.textContent = planeia ? 'Por formalizar · o GP formaliza no computador' : 'Por confirmar · o DO ou o GP confirma'; }
+      else { t.textContent = planeia ? 'Registado' : 'Sugerido'; sub.textContent = planeia ? 'Por formalizar · o Diretor de Obra (ou a gestão) formaliza no computador' : 'Por confirmar · o DO ou o GP confirma'; }
       est.appendChild(t); est.appendChild(sub); v.appendChild(est);
       (it.avisos || []).forEach(function (a) { var p = el('p', 'mv-erro ama'); p.appendChild(ic('alerta')); p.appendChild(el('span', null, a)); v.appendChild(p); });
       var lista = el('div', 'mv-lista'), nT = e.registo ? (e.registo.trabalhos || []).length : e.nTfs;
