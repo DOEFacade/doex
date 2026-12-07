@@ -534,7 +534,9 @@
       if (typeof dlg.close === 'function' && typeof dlg.showModal === 'function') { if (dlg.open) dlg.close(); else aoFecharFolha(dlg); }
       else { dlg.removeAttribute('open'); aoFecharFolha(dlg); }
     };
-    if (ja || semMovimento()) fim(); else dlg._t = setTimeout(fim, 200);
+    // Sem movimento fecha-se já, mas nunca no mesmo passo: sem <dialog> o fim pedia o history.back() antes de quem fecha
+    // e navega a seguir ter tratado a entrada da folha (com <dialog> o evento «close» já chega depois).
+    if (ja) fim(); else dlg._t = setTimeout(fim, semMovimento() ? 0 : 200);
   }
   // semVoltar: quem fecha vai abrir um ecrã que fica no lugar da entrada da folha no histórico (a casca), sem history.back()
   // (o back é assíncrono e desfazia o ecrã que se abre logo a seguir)

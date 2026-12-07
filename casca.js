@@ -284,8 +284,13 @@
     desenharNav();
     var t = document.querySelector('#' + v + ' [data-foco-inicial]'); if (t) A.focar(t);
   }
+  /** A entrada de uma folha ainda está no topo do histórico: um botão da folha mandou fechar e navegar logo a seguir, e o
+      history.back() dela só sairia no fim da animação (200 ms). Quem navega trata dessa entrada, senão fica órfã por baixo
+      (ou o «voltar» do «Guardar» só a tira a ela e o ecrã não sai do formulário). */
+  function folhaNoTopo() { return !!(history.state && history.state.mvFolha); }
   function abrir(v, substituir, daFolha) {
     if (c.daFolha) { daFolha = true; c.daFolha = false; }   // «Precisa de ti» (abrirTi): a lista que um ecrã abre a partir de uma folha fica no lugar da entrada dela
+    if (folhaNoTopo()) { A.fecharFolhas(true); daFolha = true; }   // o ecrã novo fica no lugar da entrada da folha
     if (c.vista === 'v-registo') A.gravarJa();
     if (substituir && c.pilha.length) c.pilha[c.pilha.length - 1] = v; else c.pilha.push(v);
     try { var st = { mvV: v, n: c.pilha.length }; if (substituir || daFolha) history.replaceState(st, ''); else history.pushState(st, ''); } catch (e) { /* sem histórico */ }
@@ -319,7 +324,7 @@
   function irConta() { irDestino(pessoalAtivo() ? 'v-pessoal' : 'v-conta'); }
   function voltar() {
     gravarRascunhoJa();
-    if (c.pilha.length > 1) { try { history.back(); return; } catch (e) { /* segue */ } c.pilha.pop(); var v = c.pilha[c.pilha.length - 1]; if (v === 'v-hoje') irHoje(); else mostrar(v); return; }
+    if (c.pilha.length > 1) { try { if (folhaNoTopo()) { A.fecharFolhas(true); history.go(-2); } else history.back(); return; } catch (e) { /* segue */ } c.pilha.pop(); var v = c.pilha[c.pilha.length - 1]; if (v === 'v-hoje') irHoje(); else mostrar(v); return; }
     irHoje();
   }
   function aoVoltarHist(ev) {

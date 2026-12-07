@@ -873,6 +873,20 @@
       if (ex.length) { folhaAcima(ex, function () { enviarForm(ex); }); return; }
       enviarForm(null);
     }
+    /** Fecha a folha e só segue depois de a entrada dela sair do histórico (o history.back() só sai no fim da animação). Para
+        quem a seguir SUBSTITUI o ecrã: navegar logo substituía a entrada da folha e o formulário ficava órfão por baixo. */
+    function fecharFolhaEDepois(fn) {
+      if (!(window.history.state && window.history.state.mvFolha)) { K.fecharFolha(); fn(); return; }
+      // revisão: só o popstate que devolve o ecrã de onde se partiu (um 401 a meio abre o de entrar), e só logo a seguir (se
+      // outro caminho trocou a entrada da folha, o popstate não vem e o ouvinte não pode ficar à espera para enviar mais tarde)
+      var de = K.vista(), prazo;
+      // não enviar é o seguro, mas calado a pessoa julgava que o pedido tinha ido
+      function naoSeguiu() { K.toast('O pedido não seguiu. É preciso enviá-lo outra vez.', { ms: 8000 }); }
+      function aoSair(ev) { clearTimeout(prazo); if (ev.state && ev.state.mvV === de && K.A.vista() === de) fn(); else naoSeguiu(); }
+      window.addEventListener('popstate', aoSair, { once: true });
+      prazo = setTimeout(function () { window.removeEventListener('popstate', aoSair); naoSeguiu(); }, 1500);
+      K.fecharFolha();
+    }
     /** Acima do saldo: a confirmação do computador (saveVacationRequest), que fica no histórico do pedido. */
     function folhaAcima(ex, aoConfirmar) {
       var n = ex.reduce(function (s, x) { return s + (Number(x.dias) || 0); }, 0), anos = ex.map(function (x) { return x.ano; }).join(' e '), seg = ex.map(function (x) { return x.ano + 1; }).join(' e ');
@@ -882,7 +896,7 @@
         cc.appendChild(el('p', 'mv-folha-txt', 'Queres enviar o pedido mesmo assim?'));
       }, pe: function (p) {
         var dois = el('div', 'mv-pe2'), a = bt('mv-btn', 'Rever as datas'), b = bt('mv-btn pri', 'Enviar mesmo assim'); b.id = 'b-pes-acima-ok';
-        a.addEventListener('click', function () { K.fecharFolha(); }); b.addEventListener('click', function () { K.fecharFolha(); aoConfirmar(); });
+        a.addEventListener('click', function () { K.fecharFolha(); }); b.addEventListener('click', function () { if (b.disabled) return; a.disabled = b.disabled = true; fecharFolhaEDepois(aoConfirmar); });
         dois.appendChild(a); dois.appendChild(b); p.appendChild(dois);
       } });
     }
