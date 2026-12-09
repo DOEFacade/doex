@@ -196,13 +196,29 @@
   // a do formulário (por cima da barra de destinos, com «‹ Hoje» no cabeçalho) ou, no Hoje, a barra de destinos.
   var VISTAS = ['v-login', 'v-registo', 'v-envio', 'v-hoje', 'v-diario', 'v-dia-envio', 'v-diario7', 'v-fila', 'v-tf', 'v-tf-form', 'v-tf-envio', 'v-bc', 'v-bc-form', 'v-bc-envio', 'v-pm', 'v-pm-form', 'v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-obras', 'v-conta', 'v-obra-ler'];   // + o Pessoal (pessoal-ecra.js, F1; o pedido e o «Feito» da F2; o formulário das despesas da F3); Obras e Conta (casca.js, 24 nov 2026)
   var BARRA_DE = { 'v-registo': 'barra-reg', 'v-envio': 'barra-env', 'v-diario': 'barra-dia', 'v-dia-envio': 'barra-dia-env', 'v-diario7': 'barra-d7', 'v-tf-form': 'barra-tf', 'v-tf-envio': 'barra-tf-env', 'v-bc-form': 'barra-bc', 'v-bc-envio': 'barra-bc-env', 'v-pm': 'barra-pm-l', 'v-pm-form': 'barra-pm', 'v-pes-form': 'barra-pes', 'v-pes-feito': 'barra-pes-feito', 'v-pes-desp-form': 'barra-pes-desp' };   // v-tf e v-bc (as listas) não têm barra em baixo
+  /** A barra do sistema (theme-color) da cor do que está por baixo dela (direcção B, 7 dez 2026): no Hoje, o petróleo do
+      herói (--mv-heroi-a); na entrada, o fundo dela (--mv-ent-fundo); nos outros ecrãs, a de sempre (as metas do index.html,
+      uma por tema). A cor sai do token do tema à vista; quando o sistema muda de tema, volta a ler-se. */
+  var coresBarra = null, vistaBarra = '';
+  function corDaBarra(vista) {
+    vistaBarra = vista;
+    var ms = document.querySelectorAll('meta[name="theme-color"]'); if (!ms.length) return;
+    if (!coresBarra) coresBarra = Array.prototype.map.call(ms, function (m) { return m.getAttribute('content'); });
+    var tok = vista === 'v-hoje' ? '--mv-heroi-a' : (vista === 'v-login' ? '--mv-ent-fundo' : ''), cor = '';
+    if (tok) { try { cor = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); } catch (e) { cor = ''; } }
+    Array.prototype.forEach.call(ms, function (m, i) { m.setAttribute('content', cor || coresBarra[i]); });
+  }
+  try {   // o tema do sistema mudou (claro ↔ escuro): a cor do token muda com ele
+    var temaEscuro = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null, aoTema = function () { if (vistaBarra) corDaBarra(vistaBarra); };
+    if (temaEscuro) { if (temaEscuro.addEventListener) temaEscuro.addEventListener('change', aoTema); else if (temaEscuro.addListener) temaEscuro.addListener(aoTema); }
+  } catch (e) { /* sem matchMedia: fica a cor do tema com que se abriu */ }
   function ir(vista) {
     var mudou = est.vista !== vista;
     est.vista = vista;
     VISTAS.forEach(function (v) { var e = $(v); if (e) e.hidden = v !== vista; });
     document.documentElement.classList.toggle('mv-em-login', vista === 'v-login');
     document.documentElement.classList.toggle('mv-casca', !!(C && C.ehCasca(vista)));
-    if (mudou) { desenharFaixaRede(); desenharDica(); }
+    if (mudou) { desenharFaixaRede(); desenharDica(); corDaBarra(vista); }
     var destino = !!(C && C.destino(vista));   // os destinos da barra (Hoje, Obras, Pessoal ou Conta; casca.js): sem cabeçalho, com a barra de destinos
     $('cab').hidden = vista === 'v-login' || destino;
     $('prog').hidden = vista !== 'v-registo';

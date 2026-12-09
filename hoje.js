@@ -3,12 +3,13 @@
    Uma só leitura, GET /movel/hoje?obra=<id>|todas (contrato: docs/analises/Movel-Fatia2-Contrato.md, rota 1), e as contas
    do mosaico dos protótipos validados pelo Pedro: DOEX-Telemovel-App-Prototipo.html (o Hoje em Mosaico) e
    DOEX-Telemovel-Hoje-Todas-as-Obras-Prototipo.html (variante D de 11 nov: Geral · Obras, que SAIU a 25 nov 2026); desde
-   25 nov 2026, o «Hoje 2026-11» (DOEX-Telemovel-Hoje-D-Prototipo.html: um só ecrã, a pilha de cartões, «As minhas obras»).
+   25 nov 2026, o «Hoje 2026-11» (DOEX-Telemovel-Hoje-D-Prototipo.html: um só ecrã, a pilha de cartões, «As minhas obras»); desde 7 dez 2026 o Hoje da
+   direcção B (casca.js: o herói com um número, «Precisa de ti», «Nesta obra», «As minhas obras»).
    Regras que esta lógica cumpre:
-   - um bloco que o servidor manda a null (funcionalidade fora de «Edge ∩ SQL») nunca mostra números: fica «Em breve»;
+   - um bloco que o servidor manda a null (funcionalidade fora de «Edge ∩ SQL») nunca mostra números: não aparece;
    - «diário por fazer» numa obra = dia útil, a obra sem registos hoje (serie7[6].registos, a regra do contrato) e sem o
-     meu (aceite ou por enviar neste telemóvel). É a MESMA função para a faixa, o ponto, a palavra da obra, o número do
-     Geral e a folha «Diário por fazer»: um número e o que o toque abre cobrem a mesma população;
+     meu (aceite ou por enviar neste telemóvel). É a MESMA função para o herói, o ponto do Diário, a palavra da obra, o
+     número do Geral e a folha «Diário por fazer»: um número e o que o toque abre cobrem a mesma população;
    - a palavra de uma obra é só o mais grave: o `problema` do servidor, depois o diário por fazer, depois os bloqueios;
    - um dia que a cópia não traz (lida noutro dia) não se afirma: fica «sem dados», nunca «sem diário»;
    - o que se lê guarda-se na cache da conta (diario.js cacheDaConta, chave `painel`): sai ao Sair e com o token revogado. */
@@ -105,96 +106,8 @@
   function ordenar(ms) { return ms.map(function (m, i) { return { m: m, i: i, r: palavra(m).rank }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (x) { return x.m; }); }
   function porFazer(ms) { return ms.filter(function (m) { return m.porFazer; }); }
 
-  // ── Os blocos do mosaico (o que cada um mostra; o desenho é da casca) ──
-  /** Diário de uma obra: com o de hoje, os homens de hoje; sem ele, os do último dia e «hoje por fazer» a âmbar.
-      ultimoMeu: { dia, total } (o meu último registo, quando a série não tem nenhum). */
-  function blocoDiario(m, ultimoMeu) {
-    var h = m.serie[6], ult = ultimoDia(m.serie) || ultimoMeu || null, r = { n: '', nada: false, leg: [], est: m.porFazer ? 'ama' : '' };
-    if (h.tem) { r.n = String(h.total); r.leg.push({ t: 'homens hoje' }); return r; }
-    if (m.pend) { r.n = String(m.pend); r.leg.push({ t: 'hoje' }, { t: 'por enviar', cls: 'ama-t' }); return r; }
-    if (ult) { r.n = String(ult.total); r.leg.push({ t: D.difDias(ult.dia, h.dia) === 1 ? 'ontem' : D.textoDiaMes(ult.dia) }); }
-    else { r.n = '–'; r.nada = true; if (!m.util && !m.fechado) r.leg.push({ t: h.feriado ? 'feriado' : 'sem registos' }); }
-    if (m.porFazer) r.leg.push({ t: 'hoje por fazer', cls: 'ama-t' });
-    if (m.fechado) r.leg.push({ t: 'diário fechado' });   // 18 nov 2026: sem «por fazer» nem cor
-    return r;
-  }
-  /** Os 7 dias de várias obras somados (os dias que alguma conhece). */
-  function serieSomada(ms) {
-    if (!ms.length) return [];
-    return ms[0].serie.map(function (x0, i) {
-      var r = { dia: x0.dia, doe: 0, sub: 0, total: 0, tem: false, registos: 0, meu: null, conhecido: false, fds: x0.fds, feriado: x0.feriado, hoje: x0.hoje, pend: 0, antes: false };
-      ms.forEach(function (m) { var x = m.serie[i]; if (x.conhecido) r.conhecido = true; if (x.tem) { r.tem = true; r.doe += x.doe; r.sub += x.sub; r.total += x.total; r.registos += x.registos; } else if (x.pend) r.pend += x.pend; });
-      if (r.tem) r.pend = 0;
-      return r;
-    });
-  }
-  /** Diário de todas as obras (Geral): os homens de hoje dos diários já feitos e quantos faltam («6 hoje · 2 por fazer»). */
-  function blocoDiarioGeral(todas, hoje, feriados) {
-    // 18 nov 2026: só as obras com o diário aberto contam («em todas», «por fazer», a série); todas fechadas: «diário fechado».
-    var ms = (todas || []).filter(function (m) { return !m.fechado; });
-    if (!ms.length && (todas || []).length) return { n: '–', nada: true, leg: [{ t: 'diário fechado' }], est: '', com: 0, porFazer: 0, serie: serieSomada(todas) };
-    var com = ms.filter(function (m) { return m.tem; }), pf = porFazer(ms), pe = ms.filter(function (m) { return m.pend; }), util = D.diaUtil(hoje, feriados);
-    var r = { n: com.length ? String(com.reduce(function (a, m) { return a + m.homensHoje; }, 0)) : '–', nada: !com.length, leg: [{ t: 'hoje' }], est: pf.length ? 'ama' : '', com: com.length, porFazer: pf.length, serie: serieSomada(ms) };
-    if (pf.length) r.leg.push({ t: pf.length + ' por fazer', cls: 'ama-t' });
-    else if (pe.length) r.leg.push({ t: pe.length + ' por enviar', cls: 'ama-t' });
-    else if (com.length && com.length === ms.length) r.leg.push({ t: 'em todas' });
-    else if (!com.length && !util) r.leg = [{ t: (feriados || {})[hoje] ? 'feriado' : 'fim de semana' }];
-    return r;
-  }
-  function segsTrabalhos(t) {
-    return [['neg', num(t.atrasados), num(t.atrasados) === 1 ? 'atrasado' : 'atrasados'], ['bloq', num(t.bloqueados), num(t.bloqueados) === 1 ? 'bloqueado' : 'bloqueados'],
-      ['nav', num(t.porFazer), 'por fazer'], ['cin', num(t.porPlanear), 'por planear']].filter(function (x) { return x[1] > 0; });
-  }
-  /** Trabalhos: os abertos, a barra (atrasados, bloqueados com trama, por fazer, por planear) e a legenda com os graves a cor. */
-  function blocoTrabalhos(t) {
-    if (!t) return null;
-    var atr = num(t.atrasados), bl = num(t.bloqueados), pf = num(t.porFazer), pp = num(t.porPlanear), ab = num(t.abertos), fs = num(t.feitosSemana), l1 = [], l2 = [];
-    if (atr) l1.push({ t: pl(atr, 'atrasado', 'atrasados'), cls: 'neg-t' });
-    if (bl) l1.push({ t: bl + ' bloq.', cls: 'ama-t' });
-    if (pf) l2.push({ t: pf + ' por fazer' });
-    if (pp) l2.push({ t: pp + ' sem dia' });
-    var caps = !ab ? [[{ t: fs ? pl(fs, 'feito', 'feitos') + ' esta semana' : 'Em dia' }]] : (l1.length && l2.length ? [l1, l2] : [l1.length ? l1 : l2]);
-    var segs = segsTrabalhos(t);
-    return { n: String(ab), leg: 'em falta', est: atr ? 'neg' : (bl ? 'ama' : ''), segs: segs, caps: caps,
-      aria: 'Trabalhos: ' + pl(ab, 'em falta', 'em falta') + (segs.length ? ' (' + segs.map(function (x) { return x[1] + ' ' + x[2]; }).join(', ') + ')' : '') + '. Ver por estado' };
-  }
-  /** Cliente: os bloqueios activos E os resolvidos com trabalhos ainda por desbloquear (a mesma população dos pontos, do
-      «Ativos» da lista e da folha das obras: revisão da parte 4), a idade do mais antigo e a palavra do estado («2 por
-      formalizar», «1 sem resposta», «1 por desbloquear»). O encarregado vê o que é dele (por confirmar); formalizar é do
-      Diretor de Obra da obra e da gestão (desde 27 nov 2026; já não do GP). */
-  function blocoCliente(c, hoje, encarregado) {
-    if (!c) return null;
-    var at = num(c.ativos), rct = num(c.resolvidosComTrabalhos), n = at + rct, conf = num(c.porConfirmar), form = num(c.porFormalizar), sr = num(c.semResposta), cap;
-    var desb = rct ? { t: rct + ' por desbloquear' } : null;
-    if (encarregado) cap = conf ? { t: conf + ' por confirmar', cls: 'ama-t' } : (at ? { t: 'à espera do cliente' } : (desb || { t: 'Sem bloqueios' }));
-    else cap = sr ? { t: sr + ' sem resposta', cls: 'neg-t' } : (form ? { t: form + ' por formalizar', cls: 'ama-t' } : (conf ? { t: conf + ' por confirmar', cls: 'ama-t' } : (at ? { t: 'formalizados, à espera' } : (desb || { t: 'Sem bloqueios' }))));
-    var tl = linhaTempo(c, hoje);
-    return { n: String(n), leg: n === 1 ? 'bloqueio' : 'bloqueios', est: sr ? 'neg' : ((encarregado ? conf : (conf || form)) ? 'ama' : ''), cap: cap, tl: tl,
-      aria: 'Cliente: ' + pl(n, 'bloqueio', 'bloqueios') + (tl ? ', o mais antigo há ' + pl(tl.dias, 'dia', 'dias') : '') + (cap.cls ? ', ' + cap.t : '') + '. Ver por estado' };
-  }
-  var COR_PONTO = { POR_CONFIRMAR: 'conf', POR_FORMALIZAR: 'ama', FORMALIZADO: 'cin', RESOLVIDO: 'cin' };
-  var NOME_PONTO = { POR_CONFIRMAR: 'por confirmar', POR_FORMALIZAR: 'por formalizar', FORMALIZADO: 'formalizado', RESOLVIDO: 'resolvido, com trabalhos por desbloquear' };
-  /** A linha de tempo do bloco Cliente (protótipo validado, linhaTempoCli): um ponto por bloqueio, à distância de hoje
-      (até 14 dias ou mais), com a cor do estado (sem resposta a vermelho, por confirmar só o anel, por formalizar âmbar,
-      o resto neutro); os que caem perto uns dos outros empilham-se. Os pontos vêm do servidor (cliente.pontos, 2.ª revisão);
-      um servidor que ainda não os mande dá um ponto só, neutro, no mais antigo. null = sem bloqueios. */
-  function linhaTempo(c, hoje) {
-    var lst = Array.isArray(c.pontos) ? c.pontos.filter(function (p) { return p && RE_DIA.test(String(p.dia || '')); }) : null;
-    if (!lst || !lst.length) {
-      if (!(num(c.ativos) + num(c.resolvidosComTrabalhos)) || !RE_DIA.test(String(c.maisAntigo || ''))) return null;
-      lst = [{ dia: c.maisAntigo, estado: '', semResposta: false }];
-    }
-    var pos = lst.map(function (p) { var d = Math.max(0, D.difDias(p.dia, hoje)); return { d: d, x: 1 - Math.min(d, 14) / 14, c: p.semResposta ? 'neg' : (COR_PONTO[p.estado] || 'cin'), nome: p.semResposta ? 'sem resposta' : (NOME_PONTO[p.estado] || 'bloqueio') }; })
-      .sort(function (a, b) { return a.x - b.x; });
-    var filas = [];
-    pos.forEach(function (p) { var r = 0; while ((filas[r] || []).some(function (q) { return Math.abs(q.x - p.x) < 0.1; })) r++; (filas[r] = filas[r] || []).push(p); p.r = Math.min(r, 2); });
-    var v = pos[0], mais = num(c.maisPontos);
-    return { dias: v.d, x: v.x, rot: v.d >= 14 ? '14+ d' : v.d + ' d', pontos: pos, mais: mais,
-      aria: pl(pos.length + mais, 'bloqueio do cliente', 'bloqueios do cliente') + ': ' + pos.map(function (p) { return p.nome + ' há ' + pl(p.d, 'dia', 'dias'); }).join(', ') + (mais ? ' e mais ' + mais : '') };
-  }
-
-  // ── As folhas dos blocos (os números por estado; a lista chega na próxima versão) ──
-  /** As linhas somam o número do bloco (a mesma população): atrasados + bloqueados + por fazer + por planear = abertos. */
+  // ── A folha dos números dos trabalhos (sem os ecrãs dos trabalhos; a pilha de cartões do Hoje saiu a 7 dez 2026) ──
+  /** As linhas somam os em falta: atrasados + bloqueados + por fazer + por planear = abertos. */
   function linhasTrabalhos(t) {
     if (!t) return null;
     var bl = num(t.bloqueados), sub = [];
@@ -205,39 +118,6 @@
       { k: 'bloqueados', rot: 'Bloqueados', n: bl, cls: bl ? 'ama-t' : '', sub: sub.join(' · ') },
       { k: 'porFazer', rot: 'Por fazer', n: num(t.porFazer) },
       { k: 'porPlanear', rot: 'Por planear (sem dia)', n: num(t.porPlanear) }] };
-  }
-  /** Por confirmar + por formalizar + formalizados = activos; «sem resposta» é uma parte dos formalizados. */
-  function linhasCliente(c, hoje) {
-    if (!c) return null;
-    var n = num(c.ativos), conf = num(c.porConfirmar), form = num(c.porFormalizar), sr = num(c.semResposta), fz = Math.max(0, n - conf - form);
-    var antigo = n && RE_DIA.test(String(c.maisAntigo || '')) ? { dia: c.maisAntigo, dias: Math.max(0, D.difDias(c.maisAntigo, hoje)) } : null;
-    return { total: n, antigo: antigo, linhas: [
-      { k: 'porConfirmar', rot: 'Por confirmar', n: conf, cls: conf ? 'ama-t' : '' },
-      { k: 'porFormalizar', rot: 'Por formalizar', n: form, cls: form ? 'ama-t' : '' },
-      { k: 'formalizados', rot: 'Formalizados, à espera do cliente', n: fz, cls: sr ? 'neg-t' : '', sub: sr ? sr + ' sem resposta' : '' }] };
-  }
-  // ── «Hoje 2026-11» (25 nov 2026; protótipo DOEX-Telemovel-Hoje-D-Prototipo.html, plano docs/analises/Movel-Hoje-D-Plano.md) ──
-  /** A média dos homens ATÉ ONTEM (decisão do Pedro, 25 nov 2026): os dias úteis (sem fim de semana nem feriado) COM registo
-      dos 6 dias antes de hoje; hoje nunca entra (ainda vai a meio). Arredondada. null sem nenhum desses dias: nunca «0».
-      s: a série dos 7 dias (o último é hoje), como a de `serie`, `serieSomada` ou a do diário (diario.js serieObra/serie7). */
-  function mediaAteOntem(s) {
-    var l = (Array.isArray(s) ? s.slice(0, -1) : []).filter(function (x) { return x && !x.hoje && x.tem && !x.fds && !x.feriado; });
-    if (!l.length) return null;
-    return Math.round(l.reduce(function (a, x) { return a + num(x.total); }, 0) / l.length);
-  }
-  /** As pendências de uma obra em «As minhas obras»: «6 trabalhos · 1 bloqueio · 2 materiais por receber», só as que não
-      são zero, por esta ordem (os homens não entram: decisão do Pedro, 25 nov 2026). Trabalhos = os em falta
-      (`trabalhos.abertos`); bloqueios = os do cliente activos e os resolvidos com trabalhos ainda parados (a mesma população
-      do cartão e da lista); materiais = as LINHAS de material por receber (`material.porReceber` conta linhas, não pedidos:
-      a mesma palavra do cartão, ME.bloco). opc.material === false: o material ainda não chegou a esta página (não se conta).
-      '' = nada. */
-  function pendencias(m, opc) {
-    var o = opc || {}, t = m && m.trabalhos, c = m && m.cliente, mat = o.material === false ? null : (m && m.material), l = [];
-    var b = c ? num(c.ativos) + num(c.resolvidosComTrabalhos) : 0;
-    if (t && num(t.abertos)) l.push(pl(num(t.abertos), 'trabalho', 'trabalhos'));
-    if (b) l.push(pl(b, 'bloqueio', 'bloqueios'));
-    if (mat && num(mat.porReceber)) l.push(pl(num(mat.porReceber), 'material', 'materiais') + ' por receber');
-    return l.join(' · ');
   }
 
   // ── «Precisa de ti» (fatia 2 do Hoje 2026-11; decisões do Pedro de 25 nov 2026; protótipo DOEX-Telemovel-Hoje-Fatia2-Prototipo.html) ──
@@ -274,8 +154,8 @@
           o Diretor de Obra da obra e a gestão enviam ao cliente; «sem resposta» é de quem envia (decisão do Pedro, 2 dez
           2026), «por confirmar» de quem planeia. Sem saber, a linha não aparece (falha fechada). Só se chama com algo sem
           resposta, por confirmar ou por enviar;
-        fora: [{ tipo, obraId, n }]: o que a faixa de acção já mostra (não se repete); só tira a linha quando a faixa cobre o
-          total dela (n ausente = cobre);
+        fora: [{ tipo, obraId, n }]: o que outro lugar já mostra (não se repete); só tira a linha quando esse lugar cobre o
+          total dela (n ausente = cobre). Desde 7 dez 2026 o Hoje passa sempre [] (a faixa de acção saiu);
         pendentes: [{ tipo, accao, registoId, obraId, estado }]: os comandos desta conta ainda por enviar (no Desfazer ou na
           fila) e os já entregues que a leitura do Hoje ainda não reflecte (estado 'entregue'): o pedido já decidido ou
           recebido neste telemóvel sai, e os bloqueios já confirmados descontam-se, até o servidor responder com os números
@@ -287,7 +167,7 @@
       Devolve [{ k, tipo, cor, ic, abre, obraId, codigo, nome, titulo, sub, valor, estado, dia, pedidoId }], ordenada:
       vermelho, âmbar, verde; dentro da cor, pela ordem dos tipos (a do Pedro); dentro do tipo, o mais antigo primeiro
       (quando há data: o bloqueio mais antigo, o «preciso até» mais cedo) e depois a ordem do servidor. O diário por fazer
-      nunca entra: está na faixa de acção. A lista traz ainda (não enumeráveis): `certo` (a página sabe tudo: só então se
+      nunca entra: está no herói. A lista traz ainda (não enumeráveis): `certo` (a página sabe tudo: só então se
       pode dizer «Nada à tua espera»), `lendo` (há permissões a caminho) e `porSaber` (quantas linhas ainda podem entrar). */
   function precisaDeTi(ms, opc) {
     var o = opc || {}, ab = o.abre || {}, hoje = o.hoje, fora = o.fora || [], l = [];
@@ -377,8 +257,7 @@
   return {
     ROTA: ROTA, lerHoje: lerHoje, semHoje: semHoje, chaveDe: chaveDe, guardar: guardar, copiaDe: copiaDe, obraNaCopia: obraNaCopia,
     serie: serie, ultimoDia: ultimoDia, modeloObra: modeloObra, palavra: palavra, ordenar: ordenar, porFazer: porFazer,
-    blocoDiario: blocoDiario, serieSomada: serieSomada, blocoDiarioGeral: blocoDiarioGeral, segsTrabalhos: segsTrabalhos,
-    blocoTrabalhos: blocoTrabalhos, blocoCliente: blocoCliente, linhaTempo: linhaTempo, linhasTrabalhos: linhasTrabalhos, linhasCliente: linhasCliente, ultimoTexto: ultimoTexto,
-    mediaAteOntem: mediaAteOntem, pendencias: pendencias, precisaDeTi: precisaDeTi, precisaPorObra: precisaPorObra, TIPOS_TI: TIPOS_TI,
+    linhasTrabalhos: linhasTrabalhos, ultimoTexto: ultimoTexto,
+    precisaDeTi: precisaDeTi, precisaPorObra: precisaPorObra, TIPOS_TI: TIPOS_TI,
   };
 }));

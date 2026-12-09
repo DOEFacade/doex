@@ -1,5 +1,5 @@
 /* DOE · Telemóvel — os ecrãs dos Bloqueios do cliente (fatia 2a, parte 3, 13 nov 2026): a lista da obra por estado (a
-   partir do bloco Cliente do Hoje; com várias obras, primeiro a obra), o bloqueio aberto numa folha (o que precisamos do
+   partir de «Nesta obra» no Hoje), o bloqueio aberto numa folha (o que precisamos do
    cliente, a Localização, as fotos, os trabalhos parados e o histórico), confirmar ou «Não é do cliente», «Resolvido» com
    a lista dos trabalhos que ficam desbloqueados (todos marcados; desmarca-se o que continua parado), «Desbloquear (N)» dos
    que ficaram, reabrir, juntar foto, e o formulário de registo (foto, o que precisamos do cliente, Localização, trabalhos
@@ -834,23 +834,6 @@
       return { ic: 'obra', titulo: B.tituloItem(q) + (o ? ' · ' + o.codigo : ''), resumo: B.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado };
     }
 
-    // ── Hoje: o bloco Cliente abre a lista (várias obras: primeiro a obra) ──
-    function folhaObras(ms) {
-      var l = (ms || []).filter(function (m) { return m.cliente; });
-      K.folha({ titulo: 'Bloqueios do cliente', sub: 'Escolhe a obra', corpo: function (cc) {
-        l.forEach(function (m) {
-          var b = bt('mv-lo mv-lo-ir'); b.setAttribute('data-obra', m.id);
-          var n = el('span', 'mv-lo-n', m.nome), c = m.cliente, pc = [];
-          pc.push(pl((Number(c.ativos) || 0) + (Number(c.resolvidosComTrabalhos) || 0), 'ativo', 'ativos'));   // a população do bloco e do «Ativos» da lista
-          if (c.semResposta) pc.push(c.semResposta + ' sem resposta'); if (c.porConfirmar) pc.push(c.porConfirmar + ' por confirmar'); if (c.resolvidosComTrabalhos) pc.push(c.resolvidosComTrabalhos + ' por desbloquear');
-          n.appendChild(el('small', null, pc.join(' · ')));
-          junta(b, el('code', null, m.codigo), n, ic('chev'));
-          b.addEventListener('click', function () { K.A.fecharFolhas(true); abrirLista(m.id); });
-          cc.appendChild(b);
-        });
-      } });
-    }
-
     function ligar() {
       var on = function (id, fn) { var i = $(id); if (i) i.addEventListener('change', function (ev) { Promise.resolve(fn(ev.target.files)).then(function () { ev.target.value = ''; }); }); };
       on('b-cam', juntarFotos); on('b-gal', juntarFotos); on('b-mais', fotoMais);
@@ -860,7 +843,7 @@
     return {
       VISTAS: ['v-bc', 'v-bc-form', 'v-bc-envio'], ROTULO: { 'v-bc': 'Bloqueios', 'v-bc-form': 'Bloqueio', 'v-bc-envio': 'Bloqueio' },
       TITULO: { 'v-bc': 'Bloqueios do cliente', 'v-bc-form': 'Bloqueio do cliente', 'v-bc-envio': 'Bloqueio do cliente' },
-      disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirBc: abrirBc, folhaObras: folhaObras,
+      disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirBc: abrirBc,
       carregarRascunhos: carregarRascunhos, gravarRascunhoJa: gravarRascunhoJa, temRascunho: function () { return meusRascunhos().length > 0; }, linhasRascunho: linhasRascunho,
       porConfirmarParaMim: porConfirmarParaMim, paraMim: paraMim,
       desenhar: function (v) { if (v === 'v-bc') desenharLista(); else if (v === 'v-bc-form') desenharForm(); else if (v === 'v-bc-envio') desenharEnvio(); },

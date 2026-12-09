@@ -2,18 +2,56 @@
    docs/prototipos/DOEX-Ocorrencia-Movel-Premium-Prototipo.html).
    Os valores de :root são uma CÓPIA dos tokens do sistema visual (esta página vive num repo à parte e não pode ler
    a app). Fonte: js/src/core/00-tokens.css e docs/design/DOEX-Sistema-Visual.html (claro: html[data-theme="light"];
-   escuro: :root). Se o guia mudar uma cor, muda-se aqui também. Os --mv-* são os do telemóvel: estão na secção
+   escuro: :root). Se o guia mudar uma cor, muda-se aqui também. Excepção desde 7 dez 2026: os neutros, os estados e a
+   marca são os da direcção B «Marca» do telemóvel (guia 13b, «Marca: direcção B»), não os da app. Os --mv-* são os do telemóvel: estão na secção
    «13b · Telemóvel» do guia. Escala de espaço 4·8·12·16·24·32·48·64 = --e1…--e8. Alvos de toque >= 48 px.
    Letra: a do sistema (--f-sans sem a Inter carregada: SF no iPhone, Roboto no Android), 0 KB. */
 :root {
   color-scheme: light dark;
-  /* cor, claro (predefinido) */
-  --fundo: #F7F7F5; --papel: #FFFFFF; --papel2: #F2F2F0;
-  --tinta: #16191C; --t2: #555F6B; --t3: #646E83; --filete: #E8E8E4; --fileteF: #C9C9C2;
-  --navy: #003741; --navyF: #E6EEF0; --neg: #B8211A; --negF: #FCEDEC;
-  --ama: #8A5A00; --amaF: #FBF4E4; --pos: #2A7050; --posF: #E7F3EC;
+  /* cor, claro (predefinido). Desde 7 dez 2026 os neutros e os estados são os da direcção B «Marca» (protótipo
+     docs/prototipos/DOEX-Movel-Visual-Direcoes-Prototipo.html, escolhida pelo Pedro; guia 13b): neutros frios do petróleo.
+     --t3 sai do protótipo (que não o tem): #606E74 dá 4,7:1 sobre --fundo e 5,2:1 sobre --papel (AA) */
+  --fundo: #F1F3F3; --papel: #FFFFFF; --papel2: #F1F3F3;
+  --tinta: #0F1A1C; --t2: #55636A; --t3: #606E74; --filete: #E5E9EA; --fileteF: #D3D9DB;
+  --navy: #003741; --navyF: #E5EEF0; --neg: #B8211A; --negF: #FBEDEC;
+  --ama: #8A5A00; --amaF: #FAF3E2; --pos: #2A7050; --posF: #E6F2EB;
   --on-navy: var(--papel);
+  --mv-pri: var(--navy); --mv-pri-t: var(--on-navy);   /* botão principal: cheio no claro, tonal no escuro */
   --veu: rgba(10, 14, 16, .28);                       /* véu do kit (.uix-veu) */
+  /* marca (direcção B): o herói e a entrada em petróleo com uma luz, o ocre do logótipo */
+  --mv-heroi-a: #003741; --mv-heroi-b: #02505D;       /* petróleo do herói e a luz dele */
+  --mv-ent-fundo: var(--mv-heroi-a);                  /* a entrada: o petróleo por baixo da luz */
+  --mv-ent-luz: radial-gradient(140% 70% at 50% 0%, var(--mv-heroi-b) 0%, var(--mv-ent-fundo) 65%);
+  --marca-ocre: #C29B04;    /* o ocre medido no logótipo: só decorativo em fundo claro (2,6:1 em branco, nunca texto) */
+  --marca-ocre-c: #E2BC3A;  /* ocre claro: só sobre petróleo e no escuro (7,1:1 sobre #003741; texto e botão) */
+  --marca-ocre-t: #1E1800;  /* texto sobre o ocre claro (9,7:1) */
+  /* texto e superfícies sobre o petróleo (iguais nos dois temas; medidos sobre #003741 e #02505D) */
+  --mv-sh: #FFFFFF; --mv-sh-t2: rgba(255, 255, 255, .78); --mv-sh-t3: rgba(255, 255, 255, .66);
+  --mv-sh-campo: rgba(255, 255, 255, .10); --mv-sh-campo-b: rgba(255, 255, 255, .16); --mv-sh-campo-f: rgba(255, 255, 255, .14);
+  --mv-sh-cheio: #1A4B54;   /* o mesmo campo translúcido, opaco: tapa o fundo do preenchimento automático do browser */
+  --mv-sh-borda: inset 0 0 0 1px var(--marca-ocre-c);   /* campo com foco sobre o petróleo: a borda passa a 2 px ocre */
+  --mv-sh-cobre: inset 0 0 0 1000px var(--mv-sh-cheio); /* cobre o fundo do preenchimento automático */
+  --mv-r-b: 16px;           /* raio dos campos e do «Entrar» na entrada (direcção B: 16 nos botões) */
+  --mv-regua-w: 36px; --mv-regua-h: 3px;   /* o traço ocre por baixo do logótipo */
+  /* Peças base da direcção B (7 dez 2026; guia 13b, «Peças base mvb-»): os tokens delas. A letra mínima continua 13 */
+  --mv-fs-heroi: 64px;      /* o número do herói (um só por ecrã) */
+  --mv-fs-saud: 26px;       /* a frase grande do herói (saudação, estado) */
+  --mv-logo-heroi: 20px;    /* altura do logótipo na barra do herói (77 × 20) */
+  --mv-ls-heroi: -.04em;    /* espaçamento do número do herói */
+  --mv-heroi-luz: radial-gradient(120% 90% at 100% 0%, var(--mv-heroi-b) 0%, var(--mv-heroi-a) 60%);   /* a luz vem do canto */
+  --mv-heroi-anel: 220px; --mv-heroi-anel-sombra: 0 0 0 40px rgba(255, 255, 255, .025);   /* o anel decorativo do canto */
+  --mv-sh-t1: rgba(255, 255, 255, .9);   /* texto de acção sobre o petróleo (acções, chips) */
+  --mv-sh-acao: rgba(255, 255, 255, .12); --mv-sh-fio: rgba(255, 255, 255, .06);   /* círculo de uma acção; o fio do anel */
+  --mv-acao: 52px;          /* o círculo de uma acção redonda (o alvo é o botão inteiro, maior) */
+  --mv-r-cartao: 24px; --mv-r-grupo: 20px; --mv-r-folha-b: 28px; --mv-r-pilula: 999px;   /* cartão, grupo de campos, folha, pílula */
+  --mv-sombra-cartao: 0 1px 2px rgba(0, 40, 48, .05), 0 10px 30px -6px rgba(0, 40, 48, .10);   /* profundidade em vez de filete */
+  --mv-borda-cartao: transparent;   /* no escuro passa a filete: a sombra não se vê */
+  --mv-linha: 68px;         /* linha sem caixa */
+  --mv-pil-h: 28px;         /* pílula de estado */
+  --mv-contador: 26px;      /* contador ocre */
+  --mv-campo-fio: var(--filete);   /* fio entre campos de uma folha */
+  --mv-cta: #FFFFFF; --mv-cta-t: var(--mv-heroi-a);   /* o botão sobre o petróleo (branco com petróleo) */
+  --mv-ton: var(--navyF); --mv-ton-t: var(--navy);   /* o botão tonal (secundário); no escuro neutro, para não se confundir com o principal tonal */
   /* espaço, raios, tempos, letra */
   --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px; --e6: 32px; --e7: 48px; --e8: 64px;
   --r-xs: 3px; --r-s: 6px; --r-m: 8px; --r-l: 12px; --r-xl: 14px;
@@ -29,6 +67,7 @@
   --mv-campo-h: 136px;    /* campo da descrição, convite da câmara */
   --mv-fs-leg: 13px; --mv-fs-sec: 15px; --mv-fs-txt: 17px; --mv-fs-tit: 20px; --mv-fs-pag: 28px; --mv-fs-ref: 32px; --mv-fs-num: 44px;
   --mv-ic: 24px; --mv-ic-g: 32px; --mv-ic-xg: 40px; --mv-ic-p: 20px; --mv-ic-n: 18px; --mv-ic-pp: 16px; --mv-ic-xp: 14px;
+  --mv-ic-desce: -0.2em;   /* um ícone no meio de uma linha de texto desce para assentar na linha (a seta do número do herói) */
   --mv-av: 36px; --mv-ok: 20px; --mv-x: 28px; --mv-radio: 24px; --mv-mini: 56px; --mv-selo: 72px; --mv-mini-r: 32px;
   --mv-prog-h: 3px; --mv-pb-h: 4px; --mv-pega-w: 36px; --mv-pega-h: 5px; --mv-fio: 3px; --mv-cod-w: 64px;
   --mv-logo: 40px;        /* altura do logótipo DOEX na entrada: 154 × 40 (o PNG de 560 px fica nítido até 3x, ≤ 186 px de largura) */
@@ -55,17 +94,12 @@
   --mv-nav-h: 64px;         /* barra de destinos (Hoje · Tarefas · + · Obras · Pessoal), sem a zona segura */
   --mv-campo-h-p: 96px;     /* campo de texto curto (o que se fez) */
   --mv-toast-max: 520px;    /* largura máxima do aviso com Desfazer */
-  --mv-hd-h: 216px;         /* Hoje 2026-11: altura mínima de um cartão da pilha (todos ficam com a do mais alto) */
-  --mv-fs-hd: 56px;         /* Hoje 2026-11: o número grande de um cartão da pilha */
   --mv-g7-h: 60px; --mv-g7-hg: 168px; --mv-g7-rot: 14px;   /* colunas dos 7 dias: no bloco, no ecrã «Diário · 7 dias», linha do valor */
-  --mv-facao-h: 64px;       /* faixa de acção do Hoje */
-  --mv-fs-num-m: 32px; --mv-fs-hola: 24px; --mv-fs-ini: 11px;   /* número do bloco, saudação, iniciais dos dias */
+  --mv-fs-num-m: 32px; --mv-fs-hola: 24px; --mv-fs-ini: 13px;   /* número do Pessoal, título dos destinos, iniciais dos dias (11 → 13 a 7 dez 2026: o mínimo legível é 13) */
   --mv-ls-rot: .01em;       /* tracking dos rótulos pequenos */
   --mv-lh-justo: 1;         /* entrelinha do número do bloco (a altura é a da letra) */
   --mv-tracejado: 1.5px;    /* contorno tracejado da coluna «hoje por fazer» */
-  --mv-d-entra: 180ms; --mv-d-cascata: 40ms; --mv-d-cresce: 320ms;   /* entrada do Hoje, só na primeira abertura */
-  --mv-encolhe: scale(.98); /* bloco premido */
-  --mv-tonal: var(--navy); --mv-tonal-t: var(--on-navy);   /* botão da faixa de acção: cheio no claro, tonal no escuro */
+  --mv-d-entra: 180ms;      /* entrada do Hoje, só na primeira abertura */
   --neutro: #B6C0CD;        /* do guia (gráficos): tom neutro */
   --mv-sub: var(--neutro);  /* subempreiteiros nas colunas (DOE é navy) */
 
@@ -73,25 +107,26 @@
      todas as obras, variante D) */
   --mv-b20-h: 20px;         /* barra alta dos trabalhos em falta, com os números dentro */
   --mv-trama: 3px; --mv-trama-p: 5px;   /* a trama dos bloqueados (risca âmbar e o passo dela) */
-  --mv-tl7-h: 40px; --mv-tl7-p: 10px;   /* linha de tempo do cliente: altura; diâmetro do ponto */
-  --mv-anel-ama: inset 0 0 0 var(--mv-anel) var(--ama);   /* o ponto de um bloqueio por confirmar: só o anel âmbar (protótipo) */
 
   /* Trabalhos em falta da fatia 2a (13 nov 2026; guia 13b, «Trabalhos em falta»): do protótipo validado DOEX-Telemovel-App-Prototipo.html */
   --mv-circ: 26px;          /* círculo de «feito» (dentro de um alvo de 48) */
   --mv-int-w: 52px; --mv-int-h: 32px; --mv-int-bola: 28px;   /* interruptor «Está bloqueado» */
   --mv-b20-hg: 28px;        /* a barra alta dos trabalhos no resumo do ecrã (no bloco é --mv-b20-h) */
   --mv-ano-fio: 1px;        /* Pessoal, F1 (guia 13b): o intervalo entre os dias da grelha do ano (31 colunas a 360 px) */
-  --mv-pag-ponto: 6px; --mv-pag-ponto-on: 18px;   /* pontos da pilha do Hoje: o ponto; o do cartão à vista, mais largo */
   --mv-borda-fina: inset 0 0 0 1px var(--fileteF);   /* a opção escolhida do selector de dois lugares (.mv-segm) */
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #0E1112; --papel: #161A1C; --papel2: #1C2124;
-    --tinta: #E8ECEE; --t2: #A5AEB8; --t3: #8B949E; --filete: #252B2E; --fileteF: #3A4347;
-    --navy: #7FC4CE; --navyF: #15292D; --neg: #F0857C; --negF: #2C1716;
-    --ama: #E0A84A; --amaF: #2A2213; --pos: #6CC59A; --posF: #14261D;
+    --fundo: #071012; --papel: #0F1B1E; --papel2: #15252A;
+    --tinta: #E8EEEF; --t2: #9DAEB4; --t3: #7F9097; --filete: #1B2C31; --fileteF: #2A3F45;
+    --navy: #8CCBD4; --navyF: #12292E; --neg: #F0857C; --negF: #2A1716;
+    --ama: #E0A84A; --amaF: #282112; --pos: #6CC59A; --posF: #12251C;
     --on-navy: var(--fundo);
-    --neutro: #4A555C; --mv-sub: var(--t3); --mv-tonal: #1E3A40; --mv-tonal-t: var(--navy);
+    --neutro: #4A555C; --mv-sub: var(--t3);
+    --mv-pri: #1E3A40; --mv-pri-t: #9ED5DD;   /* o botão principal no escuro é tonal (7,5:1), mais calmo do que o petróleo claro cheio */
+    --mv-heroi-a: #052127; --mv-heroi-b: #0A3640; --mv-ent-fundo: #041A1F;   /* o petróleo mais escuro no escuro */
+    --mv-sh-cheio: #1F3D44;
+    --mv-sombra-cartao: none; --mv-borda-cartao: var(--filete); --mv-campo-fio: var(--fileteF); --mv-cta: #E8EEEF; --mv-ton: var(--papel2); --mv-ton-t: var(--tinta);   /* peças mvb-: no escuro o cartão tem filete e não sombra */
   }
 }
 * { box-sizing: border-box; }
@@ -303,7 +338,7 @@ h1, h2, p { margin: 0; }
   border-radius: var(--r-l); border: 1px solid var(--fileteF); background: var(--papel); color: var(--tinta); font-size: var(--mv-fs-txt); font-weight: 600;
   transition: background-color var(--d-rapido) ease-out, color var(--d-rapido) ease-out;
 }
-.mv-btn.pri { background: var(--navy); border-color: var(--navy); color: var(--on-navy); }
+.mv-btn.pri { background: var(--mv-pri); border-color: var(--mv-pri); color: var(--mv-pri-t); }
 .mv-btn.pri[aria-disabled="true"] { background: var(--papel2); border-color: var(--filete); color: var(--t2); }
 .mv-btn[aria-disabled="true"] .mv-so-pronto { display: none; }
 .mv-btn:disabled { opacity: var(--mv-op-ocupado); cursor: default; }
@@ -394,8 +429,8 @@ html.mv-com-folha { overflow: hidden; }   /* a página por baixo não rola com a
 
 /* ── entrar ── */
 /* entrada: calma e centrada (variante B do protótipo), só a marca, os campos, «Entrar» e o rodapé com a versão */
-.mv-login { display: flex; flex-direction: column; min-height: calc(100dvh - var(--e2) - var(--e5) - var(--mv-sa-bot)); padding: calc(var(--e8) + var(--mv-sa-top)) var(--e2) 0; }   /* sem cabeçalho: a zona segura de cima (relógio) entra aqui */
-.mv-ent-topo { display: flex; flex-direction: column; align-items: center; margin-bottom: var(--e7); }
+.mv-login { display: flex; flex-direction: column; min-height: calc(100dvh - var(--e2) - var(--e5) - var(--mv-sa-bot)); padding: calc(var(--mv-sa-top) + clamp(var(--e7), 14dvh, var(--e8) + var(--e7))) var(--e2) 0; }   /* sem cabeçalho: a zona segura de cima (relógio) entra aqui; o logótipo desce com a altura do ecrã (48 a 112 px) */
+.mv-ent-topo { display: flex; flex-direction: column; align-items: center; margin-bottom: var(--e5); }
 .mv-ent-logo { display: block; height: var(--mv-logo); width: auto; max-width: 100%; }
 .mv-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mv-ent-dica { margin: var(--e6) 0 0; align-items: flex-start; }
@@ -417,8 +452,31 @@ html.mv-em-login .mv-corpo { padding-bottom: calc(var(--e5) + var(--mv-sa-bot) +
 .mv-pass .mv-icb { position: absolute; right: var(--e1); top: 50%; margin-top: calc(var(--mv-alvo) / -2); }
 .mv-login .mv-btn { margin-top: var(--e6); }
 .mv-login .mv-faixa { margin: 0 0 var(--e2); }
-.mv-login .mv-ent-topo + .mv-faixa { margin-top: calc(-1 * var(--e5)); }
 .mv-login .mv-ent-dica { margin: var(--e6) 0 0; }
+
+/* ── entrar em petróleo (direcção B «Marca», 7 dez 2026; protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html, guia 13b):
+   o petróleo com a luz por cima nos dois temas (mais escuro no escuro), o logótipo claro, o traço ocre e o lema, os
+   campos translúcidos e «Entrar» a ocre claro. Os mesmos ids e o mesmo JS: só muda o desenho. O fundo vai no body
+   (propaga-se à janela inteira: zonas seguras, deslizar para lá do fim, teclado aberto). */
+html.mv-em-login body { background: var(--mv-ent-fundo) var(--mv-ent-luz); color: var(--mv-sh); }
+.mv-login { color-scheme: dark; color: var(--mv-sh); }   /* color-scheme: o caret e o preenchimento automático do browser em versão escura */
+.mv-login :focus-visible { outline-color: var(--marca-ocre-c); }   /* o anel navy desaparecia no petróleo */
+.mv-ent-regua { display: block; width: var(--mv-regua-w); height: var(--mv-regua-h); margin-top: var(--e5); border-radius: var(--r-xs); background: var(--marca-ocre-c); }
+.mv-ent-lema { margin-top: var(--e4); font-size: var(--mv-fs-sec); color: var(--mv-sh-t2); text-align: center; }
+.mv-login .mv-rot { color: var(--mv-sh-t2); }
+.mv-login .mv-in { height: var(--mv-alvo-g); background: var(--mv-sh-campo); border-color: var(--mv-sh-campo-b); border-radius: var(--mv-r-b); color: var(--mv-sh); caret-color: var(--marca-ocre-c); }
+.mv-login .mv-in:focus { background: var(--mv-sh-campo-f); border-color: var(--marca-ocre-c); box-shadow: var(--mv-sh-borda); }
+.mv-login .mv-in:-webkit-autofill, .mv-login .mv-in:-webkit-autofill:hover, .mv-login .mv-in:-webkit-autofill:focus { -webkit-text-fill-color: var(--mv-sh); box-shadow: var(--mv-sh-cobre); }
+.mv-login .mv-in:-webkit-autofill:focus { box-shadow: var(--mv-sh-borda), var(--mv-sh-cobre); }
+.mv-login .mv-pass .mv-icb { color: var(--mv-sh-t2); }
+.mv-login .mv-pass .mv-icb[aria-pressed="true"] { color: var(--marca-ocre-c); }
+.mv-login .mv-btn.pri { margin-top: var(--e5); border-radius: var(--mv-r-b); background: var(--marca-ocre-c); border-color: var(--marca-ocre-c); color: var(--marca-ocre-t); font-weight: 700; }
+.mv-login .mv-btn.pri:focus-visible { outline-color: var(--mv-sh); }   /* o anel ocre colado ao botão ocre não se via */
+.mv-login .mv-ent-dica { background: var(--mv-sh-campo); border-left-color: var(--marca-ocre-c); color: var(--mv-sh); }
+.mv-login .mv-ent-dica .mv-ic, .mv-login .mv-ent-passos b, .mv-login .mv-ent-passos .mv-ic { color: var(--mv-sh); }
+.mv-login .mv-ent-passos { color: var(--mv-sh-t2); }
+.mv-login .mv-ent-dica .mv-icb { color: var(--mv-sh-t2); }
+.mv-login .mv-ent-rod { color: var(--mv-sh-t3); }
 
 /* ── envio, recebida, guardada ── */
 .mv-env { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: var(--e6); }
@@ -475,6 +533,8 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-nav.quatro > .mv-dest:first-child { grid-column: span 2; }   /* a conta só de telemóvel (24 nov 2026): Hoje · + · Obras · Conta; o «+» fica no meio, onde está para todos */
 .mv-dest { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--mv-fino); min-height: var(--mv-alvo-g); min-width: var(--mv-alvo); border: 0; background: none; color: var(--t2); font-size: var(--mv-fs-leg); font-weight: 600; border-radius: var(--r-l); padding: 0; }
 .mv-dest[aria-current="page"] { color: var(--navy); font-weight: 650; }
+.mv-dest { position: relative; }
+.mv-dest[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 50%; width: var(--e4); height: var(--mv-regua-h); margin-left: calc(var(--e4) / -2); border-radius: var(--r-xs); background: var(--marca-ocre); }   /* direcção B (7 dez 2026): o traço ocre no separador activo */
 .mv-dest.embreve { color: var(--t3); }
 .mv-dest .mv-av-n { width: var(--mv-ic); height: var(--mv-ic); border-radius: 50%; display: grid; place-items: center; background: var(--navyF); color: var(--navy); font-size: var(--mv-fs-ini); font-weight: 650; letter-spacing: normal; }
 .mv-reg { justify-self: center; width: var(--mv-alvo-g); height: var(--mv-alvo-g); border-radius: 50%; border: 0; background: var(--navy); color: var(--on-navy); display: grid; place-items: center; padding: 0; transition: filter var(--d-rapido) ease-out; }
@@ -487,34 +547,14 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-toast > span { flex: 1; min-width: 0; padding: var(--e2) 0; }
 .mv-toast button { flex: none; min-height: var(--mv-alvo); min-width: var(--mv-alvo); padding: 0 var(--e3); border: 0; background: none; color: var(--navyF); font-size: var(--mv-fs-sec); font-weight: 650; border-radius: var(--r-m); }
 
-/* Hoje: cabeçalho, faixa de acção, mosaico */
-.mv-hoje { padding-top: calc(var(--mv-sa-top) + var(--e3)); }
+/* cabeçalho dos destinos (Pessoal, Conta): título e linha da data. O Hoje tem o herói (abaixo, «O Hoje, direcção B») */
 .mv-hcab { display: flex; flex-direction: column; gap: var(--e1); }
 .mv-hcab-l { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); min-height: var(--e6); }
 .mv-hola:focus { outline: none; }
 .mv-hola { font-size: var(--mv-fs-hola); font-weight: 650; letter-spacing: var(--mv-ls-tit); line-height: var(--mv-lh-cab); }
-.mv-hobra { display: flex; align-items: center; gap: var(--e2); font-size: var(--mv-fs-sec); font-weight: 500; color: var(--t2); line-height: var(--mv-lh-op); min-width: 0; margin: 0; }
-.mv-hobra code { font-family: var(--f-sans); font-weight: 650; color: var(--tinta); letter-spacing: var(--mv-ls-rot); }
-.mv-hobra > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mv-hobra-chip { position: relative; isolation: isolate; align-self: flex-start; display: inline-flex; align-items: center; gap: var(--e1); max-width: 100%; min-height: var(--mv-alvo); margin: calc(-1 * var(--e2)) 0; padding: 0 var(--e3); border: 0; background: none; color: var(--tinta); text-align: left; font-size: var(--mv-fs-sec); font-weight: 500; }
-.mv-hobra-chip::before { content: ""; position: absolute; inset: var(--e2) 0; z-index: -1; border: 1px solid var(--filete); background: var(--papel); border-radius: var(--r-m); }
-.mv-hobra-chip .mv-ic { width: var(--mv-ic-pp); height: var(--mv-ic-pp); color: var(--t2); }
 .mv-hdata { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--e1); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-op); font-variant-numeric: tabular-nums; }
 .mv-hdata button { min-height: var(--mv-alvo); margin: calc((var(--mv-alvo) - var(--mv-fs-leg) * var(--mv-lh-op)) / -2) 0; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; }
 .mv-hdata.ama { color: var(--ama); font-weight: 600; }
-.mv-hoje .mv-faixa { margin: var(--e4) 0 0; }
-.mv-facao { display: flex; align-items: center; gap: var(--e3); min-height: var(--mv-facao-h); margin-top: var(--e5); padding: var(--e3); background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); }
-.mv-facao-ic { width: var(--mv-ic-xg); height: var(--mv-ic-xg); flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--navyF); color: var(--navy); }
-.mv-facao-ic .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
-.mv-facao.erro .mv-facao-ic { background: var(--amaF); color: var(--ama); }
-.mv-facao-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
-.mv-facao-t b { font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mv-facao-t small { font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-op); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mv-facao-b { flex: none; min-height: var(--mv-alvo); min-width: var(--mv-alvo); padding: 0 var(--e4); border: var(--mv-fino) solid transparent; background: var(--mv-tonal) padding-box; color: var(--mv-tonal-t); border-radius: var(--r-l); font-size: var(--mv-fs-sec); font-weight: 600; transition: filter var(--d-rapido) ease-out; }
-.mv-facao-b:active { filter: var(--mv-premido); }
-.mv-ponto { width: var(--e2); height: var(--e2); border-radius: 50%; flex: none; background: var(--t3); }
-.mv-ponto.ama { background: var(--ama); }
-.mv-embreve { margin: var(--e4) 0 0; font-size: var(--mv-fs-leg); color: var(--t3); line-height: var(--mv-lh-sec); }
 .mv-embreve-f { margin-top: var(--e4); }
 
 /* colunas de 7 dias: valor por cima, DOE em baixo e subempreiteiros por cima, linha tracejada da média */
@@ -559,22 +599,11 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 
 /* esqueleto estático da primeira leitura */
 .mv-sk { display: block; height: var(--e3); border-radius: var(--r-xs); background: var(--filete); }
-.mv-sk.w30 { width: 30%; } .mv-sk.w50 { width: 50%; } .mv-sk.w100 { width: 100%; }
-.mv-sk.num { width: var(--e7); height: var(--mv-fs-num-m); margin-top: var(--e2); border-radius: var(--r-m); }
-.mv-sk.leg { margin-top: var(--e2); }
-.mv-sk.graf { height: var(--e8); border-radius: var(--r-m); }
+.mv-sk.w30 { width: 30%; } .mv-sk.w50 { width: 50%; }
 
-/* entrada do Hoje (só na primeira abertura; nada com movimento reduzido) */
-@keyframes mv-sobe { from { opacity: 0; transform: translateY(var(--e2)); } }
-@keyframes mv-cresce-y { from { transform: scaleY(0); } }
-.mv-hoje.entra .mv-facao, .mv-hoje.entra .hd-pilha, .mv-hoje.entra .hd-sec { animation: mv-sobe var(--mv-d-entra) var(--curva) both; animation-delay: calc(var(--i, 0) * var(--mv-d-cascata)); }
-.mv-hoje.entra .mv-g7-c { animation: mv-cresce-y var(--mv-d-cresce) var(--curva) both; animation-delay: calc(var(--mv-d-entra) + var(--i, 0) * var(--mv-d-cascata) / 2); }
-@media (max-width: 23.125em) { .mv-hoje { margin: 0 calc(-1 * var(--e1)); } .mv-hoje .hd-cart-b { padding: var(--e4); } }
 
-/* ══════════ O Hoje da fatia 2a (12 nov 2026; desde 25 nov 2026 nos cartões do «Hoje 2026-11», abaixo): as cores do
-   estado, a barra alta dos trabalhos, a linha de tempo do cliente ══════════ */
+/* ══════════ As cores do estado (das listas e do Hoje) e a barra alta dos trabalhos em falta (trabalhos-ecra.js) ══════════ */
 .neg-t { color: var(--neg); font-weight: 600; } .pos-t { color: var(--pos); font-weight: 600; } .neu-t { color: var(--t2); font-weight: 600; } .nav-t { color: var(--navy); font-weight: 600; }
-.mv-ponto.neg { background: var(--neg); }
 /* barra alta de 20 px com os números dentro (trabalhos em falta) */
 .mv-b20 { display: flex; gap: var(--mv-fino); height: var(--mv-b20-h); width: 100%; border-radius: var(--r-s); overflow: hidden; }
 .mv-b20 > i { font-style: normal; display: flex; align-items: center; justify-content: center; min-width: var(--e5); height: 100%; transform-origin: left center; }
@@ -585,18 +614,6 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-b20 .nav { background: var(--navy); }
 .mv-b20 .cin { background: var(--neutro); }
 .mv-b20 .cin b { color: var(--tinta); }
-/* linha de tempo dos bloqueios do cliente (2 semanas até hoje): o ponto do mais antigo, com a idade */
-.mv-tl7 { display: flex; flex-direction: column; width: 100%; }
-.mv-tl7-a { position: relative; height: var(--mv-tl7-h); border-bottom: 1px solid var(--fileteF); }
-.mv-tl7-a > i { position: absolute; width: var(--mv-tl7-p); height: var(--mv-tl7-p); border-radius: 50%; transform-origin: center; }
-.mv-tl7-a > i.neg { background: var(--neg); } .mv-tl7-a > i.ama { background: var(--ama); } .mv-tl7-a > i.cin { background: var(--neutro); }
-.mv-tl7-a > i.conf { background: var(--papel); box-shadow: var(--mv-anel-ama); }   /* por confirmar: só o anel (protótipo) */
-.mv-tl7-v { position: absolute; top: 0; font-size: var(--mv-fs-ini); line-height: var(--e3); font-weight: 650; color: var(--tinta); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mv-tl7-d { display: flex; justify-content: space-between; margin-top: var(--e1); font-size: var(--mv-fs-ini); line-height: var(--e3); color: var(--t3); }
-.mv-hoje.entra .mv-b20 > i { animation: mv-cresce-x var(--mv-d-cresce) var(--curva) both; animation-delay: var(--mv-d-entra); }
-.mv-hoje.entra .mv-tl7-a > i { animation: mv-cresce var(--mv-d-cresce) var(--curva) both; animation-delay: calc(var(--mv-d-entra) + var(--i, 0) * var(--mv-d-cascata)); }
-@keyframes mv-cresce-x { from { transform: scaleX(0); } }
-@keyframes mv-cresce { from { transform: scale(0); } }
 /* folhas dos blocos: o total, os números por estado (com a parte, por baixo), por obra */
 .mv-rl > span small { display: block; font-size: var(--mv-fs-leg); color: var(--t3); }
 .mv-rl b.mv-rl-tot { font-size: var(--mv-fs-tit); font-weight: 650; }
@@ -608,80 +625,6 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-segm { display: flex; gap: var(--e1); padding: var(--e1); background: var(--papel2); border-radius: var(--r-l); }
 .mv-segm button { flex: 1; min-width: 0; min-height: var(--mv-alvo); border: 0; background: none; border-radius: var(--r-m); font-size: var(--mv-fs-sec); font-weight: 600; color: var(--t2); padding: 0 var(--e2); line-height: var(--mv-lh-op); }
 .mv-segm button[aria-pressed="true"] { background: var(--papel); color: var(--tinta); box-shadow: var(--mv-borda-fina); }
-
-/* ══════════ «Hoje 2026-11» (25 nov 2026; protótipo validado DOEX-Telemovel-Hoje-D-Prototipo.html, guia 13b): um só ecrã,
-   a pilha de cartões que desliza para o lado (um de cada vez, à largura toda, o seguinte não espreita), os pontos por
-   baixo e «As minhas obras» no fim ══════════ */
-.hd-volta { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--mv-fino); min-height: var(--mv-alvo); margin: calc(-1 * var(--e2)) 0 0 calc(-1 * var(--e2)); padding: 0 var(--e2); border: 0; background: none; color: var(--navy); font-size: var(--mv-fs-sec); font-weight: 600; border-radius: var(--r-m); }
-.hd-volta .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
-.hd-pilha { display: flex; flex-direction: column; gap: var(--e2); margin-top: var(--e5); }
-.hd-trilho { display: flex; align-items: stretch; gap: var(--e5); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
-.hd-trilho::-webkit-scrollbar { display: none; }
-.hd-cart { flex: 0 0 100%; min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
-.hd-cart-b { flex: 1; min-width: 0; min-height: var(--mv-hd-h); display: flex; flex-direction: column; gap: var(--e3); padding: var(--e5); background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); color: var(--tinta); font: inherit; text-align: left; }
-button.hd-cart-b:active { background: var(--papel2); }
-.hd-cart-b:focus-visible { outline-offset: calc(-1 * var(--mv-anel)); }   /* o anel por dentro: o trilho (overflow) cortava o de fora */
-.hd-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--e3); }
-.hd-esq { display: flex; flex-direction: column; min-width: 0; }
-.hd-rot { display: flex; align-items: center; gap: var(--e2); font-size: var(--mv-fs-leg); font-weight: 600; letter-spacing: var(--mv-ls-rot); color: var(--t2); }
-.hd-n { display: flex; align-items: baseline; gap: var(--e2); margin-top: var(--e1); font-size: var(--mv-fs-hd); font-weight: 700; letter-spacing: var(--mv-ls-num); line-height: var(--mv-lh-justo); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hd-n.nada { color: var(--t3); font-weight: 500; }
-.hd-n small { min-width: 0; font-size: var(--mv-fs-sec); font-weight: 500; letter-spacing: normal; line-height: var(--mv-lh-op); color: var(--t2); white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }   /* a 360 px «10 nov · hoje por fazer» ao lado da média passa a duas linhas, nunca corta o âmbar */
-.hd-med { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--mv-fino); text-align: right; }
-.hd-med b { font-size: var(--mv-fs-tit); font-weight: 700; line-height: var(--mv-lh-tit); font-variant-numeric: tabular-nums; }
-.hd-med span { font-size: var(--mv-fs-leg); color: var(--t2); white-space: nowrap; }
-.hd-z { margin-top: auto; display: flex; flex-direction: column; gap: var(--e2); }
-.hd-cap { display: block; font-size: var(--mv-fs-leg); font-weight: 500; line-height: var(--mv-lh-sec); color: var(--t2); }
-.hd-cap + .hd-cap { margin-top: calc(-1 * var(--e2)); }
-.hd-perc { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--e1); }
-.hd-perc > span { display: flex; flex-direction: column; gap: var(--mv-fino); min-width: 0; padding: var(--e2); background: var(--papel2); border-radius: var(--r-m); }
-.hd-perc > span b { font-size: var(--mv-fs-tit); font-weight: 700; line-height: var(--mv-lh-tit); font-variant-numeric: tabular-nums; }
-.hd-perc > span span { font-size: var(--mv-fs-ini); line-height: var(--mv-lh-cab); color: var(--t2); overflow-wrap: break-word; }
-.hd-perc > span.zero b { color: var(--t3); font-weight: 500; }
-.hd-perc > span.on { background: var(--posF); }
-.hd-perc > span.on b { color: var(--pos); }
-.hd-perc > span.fim { background: none; border: 1px dashed var(--fileteF); }
-.hd-nota { font-size: var(--mv-fs-leg); font-weight: 600; color: var(--pos); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-pontos { display: flex; justify-content: center; align-items: center; min-height: var(--e5); margin: calc(-1 * var(--e2)) 0; }   /* a margem negativa tira a folga dos alvos de 48 px: o espaço à vista fica o do protótipo */
-.hd-pontos button { display: grid; place-items: center; min-width: var(--mv-alvo); height: var(--mv-alvo); padding: 0; border: 0; background: none; border-radius: var(--r-m); }   /* o alvo de toque é o botão inteiro (48 × 48); o ponto, o <i> de dentro */
-.hd-pontos i { display: block; width: var(--mv-pag-ponto); height: var(--mv-pag-ponto); border-radius: var(--mv-pag-ponto); background: var(--fileteF); transition: width var(--d-normal) var(--curva), background-color var(--d-normal) var(--curva); }
-.hd-pontos > i { margin: 0 calc((var(--mv-alvo) - var(--mv-pag-ponto)) / 2); }
-.hd-pontos button[aria-current="true"] i, .hd-pontos > i.on { width: var(--mv-pag-ponto-on); background: var(--tinta); }
-.hd-pilha.sk .hd-cart-b { pointer-events: none; }
-.hd-pilha.sk .mv-sk.num { width: var(--e8); height: var(--mv-fs-hd); }
-.hd-embreve { margin-top: var(--e3); }
-.hd-sec { margin-top: var(--e6); }
-.hd-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e3); padding: 0 var(--e1); margin-bottom: var(--e2); }
-.hd-sec-h h2 { margin: 0; font-size: var(--mv-fs-tit); font-weight: 650; letter-spacing: var(--mv-ls-tit); }
-.hd-sec-h span { font-size: var(--mv-fs-sec); color: var(--t2); font-variant-numeric: tabular-nums; }
-.hd-grupo { display: flex; flex-direction: column; padding: var(--e1) 0; background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); }
-.hd-ob { display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: var(--mv-linha-g); padding: var(--e2) var(--e4); border: 0; background: none; color: var(--tinta); font: inherit; text-align: left; }
-.hd-ob:active { background: var(--papel2); }
-.hd-ob + .hd-ob { border-top: 1px solid var(--filete); }
-.hd-ci { flex: none; width: var(--mv-ic-xg); height: var(--mv-ic-xg); border-radius: 50%; display: grid; place-items: center; background: var(--navyF); color: var(--navy); font-size: var(--mv-fs-ini); font-weight: 700; letter-spacing: var(--mv-ls-rot); overflow: hidden; }
-.hd-ob-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
-.hd-ob-t b { font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-ob-t small { font-size: var(--mv-fs-leg); color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-ob-w { flex: none; max-width: 40%; font-size: var(--mv-fs-leg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* «Precisa de ti» (fatia 2 do Hoje 2026-11, 2 dez 2026; protótipo DOEX-Telemovel-Hoje-Fatia2-Prototipo.html): entre a pilha e
-   «As minhas obras». As linhas são as de «As minhas obras» (.hd-ob, alvo --mv-linha-g) com o ícone num círculo da cor do
-   estado e, à direita, o número e a palavra a cor. «Ver tudo (N)» no título; a folha agrupa por obra. */
-.hd-sec-lk { flex: none; display: inline-flex; align-items: center; min-height: var(--mv-alvo); margin: calc(-1 * var(--e3)) calc(-1 * var(--e2)) calc(-1 * var(--e3)) 0; padding: 0 var(--e2) 0 var(--e3); border: 0; background: none; color: var(--navy); font: inherit; font-size: var(--mv-fs-sec); font-weight: 600; border-radius: var(--r-m); white-space: nowrap; }
-.hd-ci.neg { background: var(--negF); color: var(--neg); }
-.hd-ci.ama { background: var(--amaF); color: var(--ama); }
-.hd-ci.pos { background: var(--posF); color: var(--pos); }
-.hd-ci .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
-.hd-ob-t small .hd-ti-cod { font-size: inherit; line-height: inherit; font-weight: 600; color: var(--tinta); }   /* o código da obra no pormenor (não o título da linha) */
-.hd-ti .hd-ob-t > b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }   /* a 360 px «2 bloqueios por confirmar» passa a duas linhas em vez de cortar */
-.hd-ti-v { flex: none; max-width: 34%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--mv-fino); text-align: right; }
-.hd-ti-v b { font-size: var(--mv-fs-txt); font-weight: 700; line-height: var(--mv-lh-op); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hd-ti-v span { font-size: var(--mv-fs-leg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.hd-ti-sk .hd-ob { pointer-events: none; }   /* o lugar das linhas que podem vir (as permissões dos bloqueios a caminho) */
-.hd-ti-sk .mv-sk.hd-ci { background: var(--filete); }
-.hd-ti-calmo { display: flex; align-items: center; gap: var(--e3); min-height: var(--mv-linha-g); margin: 0; padding: var(--e2) var(--e4); font-size: var(--mv-fs-sec); color: var(--t2); }
-.hd-ti-ob { display: flex; flex-direction: column; gap: var(--e2); margin-bottom: var(--e4); }
-.hd-ti-h { margin: var(--e2) var(--e1) 0; font-size: var(--mv-fs-sec); font-weight: 600; color: var(--t2); }
-.hd-ti-h b { color: var(--tinta); }
 
 /* Diário de obra: equipas com − n +, frases de um toque, Localizações, fotos já enviadas */
 .mv-como { margin: 0 0 var(--e2); }
@@ -936,7 +879,6 @@ button.mv-pes-l:active { filter: var(--mv-premido); }
 
 /* ── Pedidos de material (material-ecra.js, fatia 2b, entrega 1, 24 nov 2026; protótipo DOEX-Movel-Material-Prototipo.html).
    Prefixo pm- (verificado livre). Só tokens do guia (movel/estilo.css › :root): cor, espaço, raio, tipo de letra e alvos. ── */
-.mv-facao.nav .mv-facao-ic { background: var(--navyF); color: var(--navy); }
 .pm-lin { background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); padding: var(--e3); margin-bottom: var(--e2); }
 .pm-lin .mv-in { margin-bottom: var(--e3); }
 .pm-lin .mv-in.tentou { border-color: var(--neg); }
@@ -991,3 +933,126 @@ button.mv-pes-l:active { filter: var(--mv-premido); }
 .pm-perc span.zero { color: var(--t3); }
 .pm-perc span.zero i { background: var(--papel); box-shadow: var(--mv-borda-fina); }
 .pm-perc span.zero b { color: var(--t3); font-weight: 500; }
+
+/* ══════════ Peças base da direcção B «Marca» (7 dez 2026; protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html; guia 13b,
+   «Peças base mvb-»). A gramática de todos os ecrãs que passam a B: herói, acções redondas, cartão sem filete, linha sem
+   caixa, folha, botões principal / tonal / sobre o petróleo, selo e pílula de estado, contador ocre. Só tokens; claro e
+   escuro saem dos tokens. Letra do texto em três tamanhos (13 · 17 · 26; --mv-fs-leg · --mv-fs-txt · --mv-fs-saud) e o
+   número do herói. O primeiro ecrã a usá-las é o Hoje (V2, 7 dez 2026). ══════════ */
+/* herói: petróleo com a luz do canto e o anel decorativo; um número, nunca uma lista. Não sai sozinho do padding do
+   corpo: o ecrã que o usa põe-no à largura toda */
+.mvb-heroi { position: relative; overflow: hidden; padding: calc(var(--e7) + var(--e2) + var(--mv-sa-top)) calc(var(--e5) + var(--mv-sa-dir)) calc(var(--e7) + var(--e1)) calc(var(--e5) + var(--mv-sa-esq)); color: var(--mv-sh); background: var(--mv-heroi-a) var(--mv-heroi-luz); }
+.mvb-heroi::after { content: ""; position: absolute; right: calc(-1 * (var(--e6) + var(--e2))); top: calc(var(--e6) + var(--e2)); width: var(--mv-heroi-anel); height: var(--mv-heroi-anel); border-radius: 50%; border: 1px solid var(--mv-sh-fio); box-shadow: var(--mv-heroi-anel-sombra); pointer-events: none; }
+.mvb-heroi :focus-visible { outline-color: var(--marca-ocre-c); }
+.mvb-heroi-barra { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--e2); min-height: var(--mv-alvo); }
+.mvb-heroi-ib { position: relative; width: var(--mv-alvo); height: var(--mv-alvo); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--mv-sh-campo); color: var(--mv-sh); }
+.mvb-heroi-ib > i { position: absolute; top: var(--e3); right: var(--e3); width: var(--e2); height: var(--e2); border-radius: 50%; background: var(--marca-ocre-c); box-shadow: 0 0 0 var(--mv-fino) var(--mv-heroi-a); }   /* há novidades */
+.mvb-heroi-barra .mv-av span { background: var(--mv-cta); color: var(--mv-cta-t); }   /* a conta (as iniciais) no herói */
+.mvb-heroi-data { position: relative; margin-top: var(--e4); font-size: var(--mv-fs-txt); line-height: var(--mv-lh-op); color: var(--mv-sh-t2); }
+.mvb-heroi-tit { position: relative; margin-top: var(--mv-fino); font-size: var(--mv-fs-saud); font-weight: 600; line-height: var(--mv-lh-tit); letter-spacing: var(--mv-ls-num); }
+.mvb-heroi-tit em, .mvb-heroi-num em { font-style: normal; color: var(--marca-ocre-c); }   /* a palavra que pede acção («por fazer») */
+.mvb-heroi-sub { position: relative; margin-top: var(--e2); font-size: var(--mv-fs-txt); line-height: var(--mv-lh-op); color: var(--mv-sh-t2); }   /* a frase de apoio por baixo do título */
+.mvb-heroi > .mvb-btn { position: relative; margin-top: var(--e5); }   /* o botão .sobre: um só, por baixo da frase */
+.mvb-heroi-num { position: relative; display: flex; align-items: baseline; gap: var(--e2); margin-top: var(--e5); }
+.mvb-heroi-num b { font-size: var(--mv-fs-heroi); font-weight: 600; line-height: var(--mv-lh-justo); letter-spacing: var(--mv-ls-heroi); font-variant-numeric: tabular-nums; }
+.mvb-heroi-num span { min-width: 0; font-size: var(--mv-fs-txt); line-height: var(--mv-lh-op); color: var(--mv-sh-t2); }
+button.mvb-heroi-num { width: 100%; min-height: var(--mv-alvo); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--r-l); }   /* o número que abre o pormenor */
+.mvb-heroi-num span > .mv-ic { display: inline-block; vertical-align: var(--mv-ic-desce); width: var(--mv-ic-n); height: var(--mv-ic-n); margin-left: var(--e1); }   /* a seta do número que abre: no fim do texto */
+.mvb-heroi-chip { position: relative; display: inline-flex; align-items: center; gap: var(--e2); max-width: 100%; min-height: var(--e6); margin-top: var(--e3); padding: 0 var(--e3); border: 0; border-radius: var(--mv-r-pilula); background: var(--mv-sh-campo); font-size: var(--mv-fs-leg); line-height: var(--mv-lh-op); color: var(--mv-sh-t1); }
+.mvb-heroi-chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mvb-heroi-chip > .mv-ic { width: var(--mv-ic-pp); height: var(--mv-ic-pp); }
+button.mvb-heroi-chip { isolation: isolate; min-height: var(--mv-alvo); margin: calc(var(--e3) - var(--e2)) 0 calc(-1 * var(--e2)); background: none; }   /* que se toca: o alvo tem 48, a pílula à vista 32 */
+button.mvb-heroi-chip::before { content: ""; position: absolute; inset: var(--e2) 0; z-index: -1; border-radius: var(--mv-r-pilula); background: var(--mv-sh-campo); }
+.mvb-heroi-chip > i { width: var(--e2); height: var(--e2); border-radius: 50%; background: var(--marca-ocre-c); flex: none; }
+/* acções redondas: até 4 lado a lado, o círculo e a palavra por baixo; sobre o petróleo por omissão, .claro num cartão */
+.mvb-acoes { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--e1); margin-top: var(--e5); }   /* as que houver (1 a 4), sem lugar vazio */
+.mvb-acao { display: flex; flex-direction: column; align-items: center; gap: var(--e2); min-height: var(--mv-alvo); padding: var(--e1) var(--mv-fino); border: 0; background: none; color: var(--mv-sh-t1); font-size: var(--mv-fs-leg); line-height: var(--mv-lh-tit); text-align: center; border-radius: var(--r-l); }
+.mvb-acao > span { position: relative; width: var(--mv-acao); height: var(--mv-acao); display: grid; place-items: center; border-radius: 50%; background: var(--mv-sh-acao); color: var(--mv-sh); flex: none; }
+.mvb-acao > span > i { position: absolute; top: var(--e1); right: var(--e1); width: var(--e3); height: var(--e3); border-radius: 50%; background: var(--marca-ocre-c); box-shadow: 0 0 0 var(--mv-fino) var(--mv-heroi-a); }   /* há por fazer (o rótulo acessível diz quantos) */
+.mvb-acoes.claro .mvb-acao > span > i { box-shadow: 0 0 0 var(--mv-fino) var(--papel); }
+.mvb-acao:active > span { filter: var(--mv-premido); }
+.mvb-acoes.claro .mvb-acao { color: var(--tinta); }
+.mvb-acoes.claro .mvb-acao > span { background: var(--navyF); color: var(--navy); }
+/* cartão sem filete: profundidade em vez de caixa (sombra no claro, filete no escuro); sobe sobre o herói com .mvb-sobe */
+.mvb-sobe { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--e3); margin-top: calc(-1 * var(--e5)); }
+.mvb-cartao { padding: var(--e1) 0; background: var(--papel); border: 1px solid var(--mv-borda-cartao); border-radius: var(--mv-r-cartao); box-shadow: var(--mv-sombra-cartao); color: var(--tinta); }
+.mvb-cartao-h { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); min-height: var(--mv-alvo); padding: var(--e2) var(--e4) 0; }
+.mvb-cartao-h h2 { display: flex; align-items: center; gap: var(--e2); margin: 0; font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); }
+.mvb-cartao-lk { display: inline-flex; align-items: center; min-height: var(--mv-alvo); padding: 0 var(--e2); margin-right: calc(-1 * var(--e2)); border: 0; background: none; color: var(--navy); font-size: var(--mv-fs-txt); font-weight: 600; border-radius: var(--r-m); }
+/* contador ocre: o número de um título («Precisa de ti 3»); raro: um por cartão */
+.mvb-contador { display: inline-grid; place-items: center; min-width: var(--mv-contador); height: var(--mv-contador); padding: 0 var(--e2); border-radius: var(--mv-r-pilula); background: var(--marca-ocre-c); color: var(--marca-ocre-t); font-size: var(--mv-fs-leg); font-weight: 700; line-height: var(--mv-lh-justo); font-variant-numeric: tabular-nums; }
+/* linha sem caixa: selo, texto (título e pormenor), estado ou valor, seta; o fio entre linhas recolhe-se ao texto */
+.mvb-linha { position: relative; display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: var(--mv-linha); padding: var(--e2) var(--e4); border: 0; background: none; color: var(--tinta); font: inherit; text-align: left; }
+.mvb-linha + .mvb-linha::before { content: ""; position: absolute; top: 0; left: calc(var(--e4) + var(--mv-ic-xg) + var(--e3)); right: var(--e4); border-top: 1px solid var(--filete); }
+.mvb-linha.so-t + .mvb-linha.so-t::before { left: var(--e4); }
+button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
+.mvb-linha-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
+.mvb-linha-t b { font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); overflow-wrap: break-word; }
+.mvb-linha-t small { font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-sec); }
+.mvb-linha-v { flex: none; font-size: var(--mv-fs-txt); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mvb-linha > .mv-ic { flex: none; width: var(--mv-ic-n); height: var(--mv-ic-n); color: var(--t2); }
+/* selo: o ícone num quadrado de cantos redondos com a cor do estado (navy por omissão) */
+.mvb-selo { flex: none; width: var(--mv-ic-xg); height: var(--mv-ic-xg); display: grid; place-items: center; border-radius: var(--r-xl); background: var(--navyF); color: var(--navy); }
+.mvb-selo .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
+/* pílula de estado: a palavra, nunca só a cor */
+.mvb-estado { flex: none; display: inline-flex; align-items: center; min-height: var(--mv-pil-h); padding: 0 calc(var(--e2) + var(--mv-fino)); border-radius: var(--mv-r-pilula); background: var(--papel2); color: var(--t2); font-size: var(--mv-fs-leg); font-weight: 600; white-space: nowrap; }
+.mvb-selo.neg, .mvb-estado.neg { background: var(--negF); color: var(--neg); }
+.mvb-selo.ama, .mvb-estado.ama { background: var(--amaF); color: var(--ama); }
+.mvb-selo.pos, .mvb-estado.pos { background: var(--posF); color: var(--pos); }
+.mvb-selo.neu { background: var(--papel2); color: var(--t2); }
+/* botões: principal (.pri), tonal (.ton) e sobre o petróleo (.sobre); um só principal por ecrã */
+.mvb-btn { display: flex; align-items: center; justify-content: center; gap: var(--e2); width: 100%; min-height: var(--mv-alvo-g); padding: 0 var(--e5); border: 0; border-radius: var(--mv-r-b); background: var(--mv-ton); color: var(--mv-ton-t); font-size: var(--mv-fs-txt); font-weight: 600; text-align: center; }
+.mvb-btn.pri { background: var(--mv-pri); color: var(--mv-pri-t); }
+.mvb-btn.sobre { background: var(--mv-cta); color: var(--mv-cta-t); }
+.mvb-btn:active { filter: var(--mv-premido); }
+.mvb-btn:disabled, .mvb-btn.ocupado { opacity: var(--mv-op-ocupado); cursor: default; }
+.mvb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e3); margin-top: var(--e5); }
+/* folha: a <dialog class="mv-folha mvb-folha"> de sempre com os cantos de B; dentro, o título e o grupo de campos */
+.mvb-folha { border-radius: var(--mv-r-folha-b) var(--mv-r-folha-b) 0 0; }
+.mvb-folha-tit { margin: var(--e3) 0 0; font-size: var(--mv-fs-saud); font-weight: 600; line-height: var(--mv-lh-cab); letter-spacing: var(--mv-ls-num); }
+.mvb-folha-sub { margin-top: var(--e1); font-size: var(--mv-fs-sec); color: var(--t2); }
+.mvb-campos { margin-top: var(--e4); padding: var(--e1) var(--e4); border-radius: var(--mv-r-grupo); background: var(--papel2); }
+.mvb-campo { display: flex; justify-content: space-between; gap: var(--e4); padding: var(--e3) 0; font-size: var(--mv-fs-sec); }
+.mvb-campo + .mvb-campo { border-top: 1px solid var(--mv-campo-fio); }
+.mvb-campo > span { flex: none; color: var(--t2); }
+.mvb-campo > b { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: break-word; }
+
+/* ══════════ O Hoje, direcção B «Marca» (V2, 7 dez 2026; protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html, guia 13b,
+   «O Hoje da direcção B»): o herói (.mvb-heroi) à largura toda e até ao topo, os cartões (.mvb-cartao) a subir sobre ele.
+   Aqui só o que é do Hoje (prefixo hd-); o resto são as peças mvb-. Letra do texto em três tamanhos (13 · 17 · 26) e o
+   número do herói. ══════════ */
+.mv-hoje .hd-heroi { margin: calc(-1 * var(--e2)) calc(-1 * (var(--e4) + var(--mv-sa-dir))) 0 calc(-1 * (var(--e4) + var(--mv-sa-esq))); }   /* tira-o do padding do corpo */
+.hd-logo { display: block; height: var(--mv-logo-heroi); width: auto; }
+.hd-volta { display: inline-flex; align-items: center; gap: var(--mv-fino); min-height: var(--mv-alvo); margin-left: calc(-1 * var(--e2)); padding: 0 var(--e3) 0 var(--e1); border: 0; background: none; color: var(--mv-sh-t1); font-size: var(--mv-fs-txt); font-weight: 600; border-radius: var(--r-m); }
+.hd-volta .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
+.hd-data-b { min-height: var(--mv-alvo); margin: calc((var(--mv-alvo) - var(--mv-fs-txt) * var(--mv-lh-op)) / -2) 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: var(--mv-lh-op); text-align: left; }
+.hd-data-b + .hd-data-b { margin-left: var(--e1); }
+.hd-data em { font-style: normal; font-weight: 600; color: var(--marca-ocre-c); }   /* o estado dos dados, só quando é anormal */
+.hd-estado { margin-top: var(--e4); }
+.hd-corpo > .mv-faixa { margin: 0; }
+.hd-erro .mvb-linha-t b { color: var(--neg); }
+.hd-nada .mv-nada { margin: 0; padding: var(--e3) var(--e4); }
+.hd-reg .mvb-acoes { margin: 0; padding: var(--e1) var(--e3) var(--e3); }
+.hd-ti-calmo.mvb-linha { margin: 0; color: var(--t2); }
+.hd-sk-n { width: var(--e8); height: var(--mv-fs-heroi); border-radius: var(--r-m); }
+.hd-sk-t { width: calc(var(--e8) * 2); }
+.mvb-heroi .mv-sk { background: var(--mv-sh-campo); }
+.hd-sk .mv-sk.mvb-selo, .hd-ti-sk .mv-sk.mvb-selo { background: var(--filete); }
+.hd-sk .mvb-linha-t, .hd-ti-sk .mvb-linha-t { gap: var(--e2); }
+.hd-sk, .hd-ti-sk { pointer-events: none; }
+/* a folha «Ver tudo»: as linhas de «Precisa de ti» agrupadas por obra (nome · código) */
+.hd-ti-ob { display: flex; flex-direction: column; margin-bottom: var(--e4); }
+.hd-ti-h { margin: var(--e3) 0 0; font-size: var(--mv-fs-leg); font-weight: 600; color: var(--t2); }
+.hd-ti-h small { font-size: inherit; font-weight: 500; }
+/* entrada (só na primeira abertura; nada com movimento reduzido) */
+@keyframes mv-sobe { from { opacity: 0; transform: translateY(var(--e2)); } }
+.mv-hoje.entra .hd-corpo > * { animation: mv-sobe var(--mv-d-entra) var(--curva) both; }
+@media (prefers-reduced-motion: reduce) { .mv-hoje.entra .hd-corpo > * { animation: none; } }
+/* ecrã estreito ou baixo (360 × 640, 360 × 740): o herói compacto, para a primeira linha de «Precisa de ti» ficar acima da barra */
+@media (max-width: 23.75em), (max-height: 47.5em) {
+  .mv-hoje .hd-heroi { padding-top: calc(var(--e5) + var(--mv-sa-top)); padding-bottom: var(--e7); }
+  .hd-heroi .mvb-heroi-data { margin-top: var(--e2); }
+  .hd-heroi .mvb-heroi-num { margin-top: var(--e3); }
+  .hd-heroi .mvb-acoes { margin-top: var(--e4); }
+  .hd-heroi > .mvb-btn { margin-top: var(--e4); }
+}

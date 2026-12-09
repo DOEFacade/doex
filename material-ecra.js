@@ -3,7 +3,7 @@
    linha a linha ou «Aceitar tudo», com o motivo da recusa em frases de um toque; receber, linha a linha ou «Recebi tudo o
    que chegou»; «Há um problema» com as frases; corrigir, tirar e repor o que se pediu; o histórico), o formulário «Pedir
    material» (obra, materiais com quantidade e unidade, «Pedidos antes nesta obra», «Preciso até», nota; «Vai para Nome, GP
-   da obra») e, no Hoje, o bloco Material e as faixas «N materiais por decidir» e «Chega hoje». Desenho:
+   da obra») e, no Hoje, o bloco Material («N materiais por decidir» e «Chega hoje» estão em «Precisa de ti»). Desenho:
    docs/prototipos/DOEX-Movel-Material-Prototipo.html (validado pelo Pedro). A lógica é a de material.js; a casca dá-me o kit
    (`K`), o mesmo dos trabalhos. Regras: tudo o que vem do servidor entra por textContent; os botões são os do `pode` do
    servidor; cada acção é um COMANDO na fila da conta, as que têm Desfazer só seguem depois de o aviso acabar; sem rede ficam
@@ -436,7 +436,7 @@
       return { ic: 'caixa', titulo: P.tituloItem(q) + (o ? ' · ' + o.codigo : ''), resumo: P.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado };
     }
 
-    // ── O Hoje: o bloco Material e as faixas ──
+    // ── O Hoje: o bloco Material (a faixa de acção saiu do Hoje a 7 dez 2026: «Precisa de ti» mostra o mesmo) ──
     /** O bloco do mosaico a partir do `material` do Hoje (de uma obra, ou da soma): o número por receber e o percurso. */
     function bloco(mat) {
       if (!mat) return null;
@@ -444,27 +444,6 @@
       return { n: String(n), leg: n === 1 ? 'por receber' : 'por receber', est: Number(mat.atrasados) ? 'neg' : (Number(mat.porDecidir) ? 'ama' : ''),
         perc: [['', 'Pedido', Number(mat.porDecidir) || 0], ['ace', 'Aceite', Number(mat.aceites) || 0], ['cam', 'A caminho' + (Number(mat.chegaHoje) ? ' · ' + mat.chegaHoje + ' hoje' : ''), Number(mat.aCaminho) || 0], ['', 'Recebido', Number(mat.recebidosSemana) || 0]],
         aria: 'Material: ' + pl(n, 'material', 'materiais') + ' por receber' + (Number(mat.atrasados) ? ', ' + mat.atrasados + ' atrasado' + (Number(mat.atrasados) === 1 ? '' : 's') : '') + (Number(mat.porDecidir) ? ', ' + mat.porDecidir + ' por decidir' : '') + '. Ver os pedidos' };
-    }
-    /** A faixa de acção do Hoje: «N materiais por decidir» (só ao decisor: o servidor só lha dá a ele) e «Chega hoje». */
-    function faixa(mat, ob) {
-      if (!disponivel() || !mat) return null;
-      var d = mat.decidir, ch = mat.chega, alvo = ob || (d && d.obraId) || (ch && ch.obraId);
-      if (d && d.n > 0 && !pendenteSobre(d.pedidoId, ['aceitar', 'recusar'])) {
-        var o = K.obraDe(d.obraId || ob);
-        // ti: o tipo e a obra da linha de «Precisa de ti» que esta faixa já mostra (casca.js não a repete); só com uma obra
-        return { ti: !d.obras || d.obras === 1 ? { tipo: 'mat-decidir', obraId: d.obraId || ob, n: d.n } : null, ic: 'caixa', t: pl(d.n, 'material por decidir', 'materiais por decidir'), s: ((o && o.codigo) || d.obraCodigo || '') + ' · de ' + P.primeiro(d.autorNome) + (d.precisoAte ? ' · preciso até ' + (d.precisoAte === hoje() ? 'hoje' : D.textoDiaCurto(d.precisoAte)) : ''), b: 'Ver', bl: 'Ver e decidir o pedido de material', fn: function () { abrirPedido(d.pedidoId, d.obraId || alvo); } };
-      }
-      if (ch && ch.n > 0 && !pendenteSobre(ch.pedidoId, ['recebi', 'problema'])) {
-        return { ti: !ch.obras || ch.obras === 1 ? { tipo: 'mat-chega', obraId: ch.obraId || ob, n: ch.n } : null, ic: 'camiao', nav: true, t: ch.n > 1 ? pl(ch.n, 'material chega hoje', 'materiais chegam hoje') : 'Chega hoje', s: ch.texto + ' · ' + P.qtdUn(ch), b: 'Ver', bl: 'Ver o pedido do material que chega hoje', fn: function () { abrirPedido(ch.pedidoId, ch.obraId || alvo); } };
-      }
-      return null;
-    }
-    /** Um comando sobre esse pedido por enviar (no Desfazer, ou na fila) ou entregue e ainda não reflectido na leitura do Hoje
-        (casca.js pendentesHoje): a faixa sai já. Um PARADO (recusado, em conflito) não aconteceu: a faixa fica (revisão de 3 dez
-        2026; as mesmas acções de «Precisa de ti», hoje.js precisaDeTi). */
-    function pendenteSobre(id, accoes) {
-      var l = K.pendentesHoje ? K.pendentesHoje() : minhaFila();
-      return !!id && l.some(function (q) { return q && q.tipo === 'pm' && q.registoId === id && q.estado !== 'parado' && accoes.indexOf(q.accao) >= 0; });
     }
     function folhaObras(ms) {
       var l = (ms || []).filter(function (m) { return m.material; });
@@ -487,7 +466,7 @@
     return {
       VISTAS: ['v-pm', 'v-pm-form'], ROTULO: { 'v-pm': 'Material', 'v-pm-form': 'Pedir' }, TITULO: { 'v-pm': 'Material', 'v-pm-form': 'Pedir material' },
       disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirPedido: abrirPedido, folhaObras: folhaObras,
-      bloco: bloco, faixa: faixa,
+      bloco: bloco,
       desenhar: function (v) { if (v === 'v-pm') desenharLista(); else if (v === 'v-pm-form') desenharForm(); },
       temForm: function () { return !!S.form; },
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, redesenhar: function () { redesenharLista(); },

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https://nxavnxvcsfksvhtguvaq.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E1112" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F1F3F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#071012" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DOEX">
@@ -36,11 +36,14 @@
     <div id="faixa" class="mv-faixa ama" role="status" aria-live="polite" hidden></div>
     <div id="alheios" aria-live="polite" hidden></div>
 
-    <!-- Entrar (variante B do protótipo da entrada, validada a 11 nov 2026, sem texto de apresentação): o logótipo DOEX
-         oficial centrado, os dois campos, «Entrar», os estados e o rodapé com a versão da página -->
+    <!-- Entrar (variante B do protótipo da entrada, validada a 11 nov 2026; desde 7 dez 2026 em petróleo, direcção B «Marca»
+         do protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html): o logótipo DOEX claro nos dois temas, o traço ocre e o lema,
+         os dois campos, «Entrar», os estados e o rodapé com a versão da página -->
     <section id="v-login" class="mv-login" hidden aria-labelledby="t-login">
       <div class="mv-ent-topo">
-        <picture><source srcset="logo-doex-escuro.png" media="(prefers-color-scheme: dark)"><img class="mv-ent-logo" id="logo" src="logo-doex.png" alt="DOEX" width="154" height="40"></picture>
+        <img class="mv-ent-logo" id="logo" src="logo-doex-escuro.png" alt="DOEX" width="154" height="40">
+        <span class="mv-ent-regua" aria-hidden="true"></span>
+        <p class="mv-ent-lema">Engenharia de fachadas</p>
         <h1 id="t-login" class="mv-so-leitor" tabindex="-1">Entrar · DOEX</h1>
       </div>
       <div id="login-nota" hidden></div>

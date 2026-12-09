@@ -1,5 +1,5 @@
 /* DOE · Telemóvel — os ecrãs dos Trabalhos em falta (fatia 2a, parte 2, 13 nov 2026): a lista por Localização (a partir
-   do bloco Trabalhos do Hoje), o trabalho aberto numa folha, o dia previsto, o bloqueio (por quem bloqueia; o do cliente
+   de «Nesta obra» no Hoje), o trabalho aberto numa folha, o dia previsto, o bloqueio (por quem bloqueia; o do cliente
    liga-se a um que já existe ou nasce no servidor), o «feito» com Desfazer e a foto do depois, e o formulário de registo
    (foto, o que falta, Localização, «está bloqueado»), com «Outro» igual ao da última vez.
    Desenho: os ecrãs «Trabalhos em falta» do protótipo validado DOEX-Telemovel-App-Prototipo.html. A lógica é a de
@@ -759,22 +759,6 @@
       return { ic: q.accao === 'feito' ? 'ok' : (q.accao === 'planear' ? 'relogio' : 'falta'), titulo: T.tituloItem(q) + (o ? ' · ' + o.codigo : ''), resumo: T.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado };
     }
 
-    // ── Hoje: o bloco Trabalhos abre a lista (várias obras: primeiro a obra) ──
-    function folhaObras(ms) {
-      var l = (ms || []).filter(function (m) { return m.trabalhos; });
-      K.folha({ titulo: 'Trabalhos em falta', sub: 'Escolhe a obra', corpo: function (cc) {
-        l.forEach(function (m) {
-          var b = bt('mv-lo mv-lo-ir'); b.setAttribute('data-obra', m.id);
-          var n = el('span', 'mv-lo-n', m.nome), tr = m.trabalhos, pc = [];
-          pc.push(tr.abertos + ' em falta'); if (tr.atrasados) pc.push(tr.atrasados + (tr.atrasados === 1 ? ' atrasado' : ' atrasados')); if (tr.bloqueados) pc.push(tr.bloqueados + ' bloq.');
-          n.appendChild(el('small', null, pc.join(' · ')));
-          junta(b, el('code', null, m.codigo), n, ic('chev'));
-          b.addEventListener('click', function () { K.A.fecharFolhas(true); abrirLista(m.id); });
-          cc.appendChild(b);
-        });
-      } });
-    }
-
     function ligar() {
       var on = function (id, fn) { var i = $(id); if (i) i.addEventListener('change', function (ev) { Promise.resolve(fn(ev.target.files)).then(function () { ev.target.value = ''; }); }); };
       on('t-cam', juntarFotos); on('t-gal', juntarFotos); on('t-dep', fotoDepois);
@@ -784,7 +768,7 @@
     return {
       VISTAS: ['v-tf', 'v-tf-form', 'v-tf-envio'], ROTULO: { 'v-tf': 'Trabalhos', 'v-tf-form': 'Trabalho', 'v-tf-envio': 'Trabalho' },
       TITULO: { 'v-tf': 'Trabalhos em falta', 'v-tf-form': 'Trabalho em falta', 'v-tf-envio': 'Trabalho em falta' },
-      disponivel: disponivel, abrirLista: abrirLista, abrirForm: abrirForm, folhaObras: folhaObras, abrirTrabalhoDe: abrirTrabalhoDe,
+      disponivel: disponivel, abrirLista: abrirLista, abrirForm: abrirForm, abrirTrabalhoDe: abrirTrabalhoDe,
       carregarRascunhos: carregarRascunhos, gravarRascunhoJa: gravarRascunhoJa, temRascunho: function () { return meusRascunhos().length > 0; }, linhasRascunho: linhasRascunho,
       folhaCorrigir: folhaCorrigir, linkCorrigir: linkCorrigir, accoesFoto: accoesFoto, notaFotos: notaFotos, folhaConfirmar: folhaConfirmar, blobFoto: blobFoto,
       desenhar: function (v) { if (v === 'v-tf') desenharLista(); else if (v === 'v-tf-form') desenharForm(); else if (v === 'v-tf-envio') desenharEnvio(); },
