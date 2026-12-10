@@ -535,6 +535,7 @@
   }
   function aoFecharFolha(dlg) {   // a folha fechou mesmo (pelo nosso fecho, pelo Esc ou pelo gesto «voltar» do Android)
     clearTimeout(dlg._t); dlg.classList.remove('on');
+    dlg.classList.remove('mv-folha-topo'); dlg.style.top = ''; dlg.style.maxHeight = ''; dlg.style.height = '';   // sem o topo do teclado (garantirCampoVisivel) na próxima vez
     if (folhaAberta === dlg) folhaAberta = null;
     if (!folhaAberta) {
       $('app').removeAttribute('inert'); document.documentElement.classList.remove('mv-com-folha');
@@ -566,12 +567,28 @@
   // pessoa passam aqui (véu, Esc/«voltar», ✕); os do código (gravou, navegou) fecham sempre.
   function segura(dlg) { try { return !!(dlg && typeof dlg._segura === 'function' && dlg._segura() === true); } catch (e) { return false; } }
   function pedirFecho(dlg) { if (!segura(dlg)) fecharFolha(dlg); }
+  // Um toque no véu só é «fechar» quando a pessoa não está a escrever (10 dez 2026, iPhone: com o teclado a folha cola-se ao
+  // topo e o véu fica à vista entre ela e o teclado; tocar ali para baixar o teclado perguntava «Sair sem registar?»).
+  // Com um campo de texto da folha com foco, o toque só fecha o teclado. Um toque dentro da caixa da folha nunca fecha.
+  function campoTextoNa(dlg) { var a = document.activeElement; return a && dlg.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|password|email)$/.test(a.type))) ? a : null; }
+  function toqueNoVeu(dlg, ev) {
+    // no Chrome/Edge o pointerdown já tirou o foco ao campo antes do click: vale o que estava ao pousar o dedo
+    var estava = dlg._campoAoTocar; dlg._campoAoTocar = null;
+    var a = campoTextoNa(dlg) || estava;
+    if (a) { try { a.blur(); } catch (e) { /* nada */ } return false; }
+    if (ev && (ev.clientX || ev.clientY)) {
+      var r = dlg.getBoundingClientRect();
+      if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) return false;
+    }
+    return true;
+  }
   function ligarFolhas() {
     ['folha-obra', 'folha-prod', 'folha-conta', 'folha-casca'].forEach(function (id) {
       var d = $(id);
       d.addEventListener('close', function () { aoFecharFolha(d); });
       d.addEventListener('cancel', function (ev) { ev.preventDefault(); pedirFecho(d); });   // Esc (e o «voltar» do Android): com animação
-      d.addEventListener('click', function (ev) { if (ev.target === d) pedirFecho(d); });     // tocar no véu, fora da folha
+      d.addEventListener('pointerdown', function (ev) { d._campoAoTocar = ev.target === d ? campoTextoNa(d) : null; }, true);
+      d.addEventListener('click', function (ev) { if (ev.target === d && toqueNoVeu(d, ev)) pedirFecho(d); });     // tocar no véu, fora da folha
       Array.prototype.forEach.call(d.querySelectorAll('[data-fechar]'), function (b) { b.addEventListener('click', function () { pedirFecho(d); }); });
     });
     window.addEventListener('popstate', aoVoltar);
@@ -775,7 +792,9 @@
       var altVis = visFundo - visTopo, semEncolher = altVis >= (window.innerHeight || 0) - 60;   // o iPhone nem sempre encolhe o que se vê
       var altMax = semEncolher ? Math.floor((window.innerHeight || 0) * 0.46) : Math.floor(altVis - 16);
       dlg.classList.add('mv-folha-topo');
-      dlg.style.top = Math.round(visTopo + 8) + 'px'; dlg.style.maxHeight = Math.max(200, altMax) + 'px'; dlg.style.height = 'auto';
+      // a folha alta (a guia, o pedido) vai até ao teclado: sem a faixa de véu por baixo, que um toque lia como «fechar»
+      var altPx = Math.max(200, altMax) + 'px';
+      dlg.style.top = Math.round(visTopo + 8) + 'px'; dlg.style.maxHeight = altPx; dlg.style.height = dlg.classList.contains('alta') ? altPx : 'auto';
       r = a.getBoundingClientRect();
     }
     if (dentro) {   // numa folha: rola o corpo da folha, não a página

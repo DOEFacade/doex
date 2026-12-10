@@ -404,7 +404,9 @@
   // ── Folha genérica (o <dialog> #folha-casca, com o mecanismo das folhas de app.js) ──
   function folha(o) {
     var d = $('folha-casca');
-    d.className = 'mv-folha' + (o.alta ? ' alta' : '') + (o.b ? ' mvb-folha' : ''); d.removeAttribute('data-dono'); d.removeAttribute('data-dia');   // quem a abre marca-a de novo (bloqueios-ecra.js redesenha só a sua)
+    d.className = 'mv-folha' + (o.alta ? ' alta' : '') + (o.b ? ' mvb-folha' : ''); d.removeAttribute('data-dono');
+    d.style.top = ''; d.style.maxHeight = ''; d.style.height = '';   // a folha de antes podia estar colada ao topo pelo teclado (app.js); a nova sobe do fundo
+    d.removeAttribute('data-dia');   // quem a abre marca-a de novo (bloqueios-ecra.js redesenha só a sua)
     // o.b (9 dez 2026, entrega 2 do material): a folha da direcção B (guia 13b, «Folha»): os cantos, o título e o subtítulo de B
     $('fx-t').textContent = o.titulo; $('fx-t').className = o.b ? 'mvb-folha-tit' : ''; var s = $('fx-s'); s.textContent = o.sub || ''; s.hidden = !o.sub; s.className = o.b ? 'mvb-folha-sub' : '';
     d._segura = o.segura || null;   // o.segura (revisão de 9 dez 2026, C1): fechar pela pessoa com trabalho por enviar pergunta antes (app.js)
