@@ -404,8 +404,10 @@
   // ── Folha genérica (o <dialog> #folha-casca, com o mecanismo das folhas de app.js) ──
   function folha(o) {
     var d = $('folha-casca');
-    d.className = 'mv-folha' + (o.alta ? ' alta' : ''); d.removeAttribute('data-dono'); d.removeAttribute('data-dia');   // quem a abre marca-a de novo (bloqueios-ecra.js redesenha só a sua)
-    $('fx-t').textContent = o.titulo; var s = $('fx-s'); s.textContent = o.sub || ''; s.hidden = !o.sub;
+    d.className = 'mv-folha' + (o.alta ? ' alta' : '') + (o.b ? ' mvb-folha' : ''); d.removeAttribute('data-dono'); d.removeAttribute('data-dia');   // quem a abre marca-a de novo (bloqueios-ecra.js redesenha só a sua)
+    // o.b (9 dez 2026, entrega 2 do material): a folha da direcção B (guia 13b, «Folha»): os cantos, o título e o subtítulo de B
+    $('fx-t').textContent = o.titulo; $('fx-t').className = o.b ? 'mvb-folha-tit' : ''; var s = $('fx-s'); s.textContent = o.sub || ''; s.hidden = !o.sub; s.className = o.b ? 'mvb-folha-sub' : '';
+    d._segura = o.segura || null;   // o.segura (revisão de 9 dez 2026, C1): fechar pela pessoa com trabalho por enviar pergunta antes (app.js)
     var cc = limpar($('fx-c')), p = limpar($('fx-p'));
     if (o.corpo) o.corpo(cc);
     p.hidden = !o.pe; if (o.pe) o.pe(p);
@@ -474,13 +476,13 @@
   // ── Revisão de 3 dez 2026 (C): um comando de bloqueio ou de material ENTREGUE continua a descontar-se no Hoje («Precisa de ti»
   // e a faixa do material) até uma leitura do Hoje pedida depois da entrega: sem isto, ao sair da fila a linha voltava com os
   // números de antes. Guarda-se na cache da conta (cache.tiEntregues), para valer também numa página reaberta sem rede. ──
-  var TI_ENTREGUE = { bc: ['confirmar'], pm: ['aceitar', 'recusar', 'recebi', 'problema'] };
+  var TI_ENTREGUE = { bc: ['confirmar'], pm: ['aceitar', 'recusar', 'recebi', 'problema'], ent: ['criar'] };   // ent (entrega 2): a Entrega recebe as linhas dos pedidos `pmIds`
   var TI_ENTREGUE_MS = 2 * 864e5, TI_ENTREGUE_MAX = 200;   // revisão de 3 dez 2026: sem leituras do Hoje (fatia 1) a lista não cresce sem fim
   function entreguesVivos() { var ch = cache(), l = Array.isArray(ch.tiEntregues) ? ch.tiEntregues : [], limite = Date.now() - TI_ENTREGUE_MS, v = l.filter(function (x) { return x && x.em > limite; }).slice(-TI_ENTREGUE_MAX); if (v.length !== l.length) ch.tiEntregues = v; return v; }
   function marcarEntregue(q) {
     if (!q || !TI_ENTREGUE[q.tipo] || TI_ENTREGUE[q.tipo].indexOf(q.accao) < 0) return;
     var ch = cache(); ch.tiEntregues = entreguesVivos().slice(-(TI_ENTREGUE_MAX - 1));
-    ch.tiEntregues.push({ tipo: q.tipo, accao: q.accao, registoId: q.registoId, obraId: q.obraId, em: Date.now() });
+    ch.tiEntregues.push({ tipo: q.tipo, accao: q.accao, registoId: q.registoId, obraId: q.obraId, em: Date.now(), pmIds: Array.isArray(q.pmIds) ? q.pmIds.slice(0, 10) : undefined });
     gravarCache();
   }
   /** Uma leitura do Hoje pedida em t0 (ms) já traz o que se entregou antes dela, nas obras que trouxe; o que tem mais de 2 dias sai. */
@@ -492,8 +494,8 @@
   /** O que o Hoje ainda não reflecte: os comandos desta conta na fila (o estado diz se está parado: H.precisaDeTi ignora-o) e
       os entregues desde a última leitura. */
   function pendentesHoje() {
-    var l = minhaFila().map(function (q) { return { tipo: q.tipo, accao: q.accao, registoId: q.registoId, obraId: q.obraId, estado: q.estado }; });
-    entreguesVivos().forEach(function (x) { l.push({ tipo: x.tipo, accao: x.accao, registoId: x.registoId, obraId: x.obraId, estado: 'entregue' }); });
+    var l = minhaFila().map(function (q) { return { tipo: q.tipo, accao: q.accao, registoId: q.registoId, obraId: q.obraId, estado: q.estado, pmIds: q.pmIds }; });
+    entreguesVivos().forEach(function (x) { l.push({ tipo: x.tipo, accao: x.accao, registoId: x.registoId, obraId: x.obraId, estado: 'entregue', pmIds: x.pmIds }); });
     return l;
   }
   function porEnviar() {
@@ -1788,7 +1790,7 @@
           par ? [] : [['atual', 'Tentar agora', function () { if (!A.sessaoValida()) { A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } drenar(true); }]], saiu ? null : function () { apagarDaFila(q); });
         return;
       }
-      if (q.tipo === 'tf' || q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'aus' || q.tipo === 'desp') { var E = q.tipo === 'tf' ? TE : (q.tipo === 'bc' ? BE : (q.tipo === 'pm' ? ME : PE)); if (!E) return; var L = E.linhaFila(q, c.emCurso && c.atual === q.id); linha(L.ic, L.titulo, L.resumo, L.estado, L.cls, L.acoes, L.apagar ? function () { apagarDaFila(q); } : null); return; }   // os trabalhos em falta e os bloqueios do cliente (trabalhos-ecra.js, bloqueios-ecra.js)
+      if (q.tipo === 'tf' || q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'ent' || q.tipo === 'aus' || q.tipo === 'desp') { var E = q.tipo === 'tf' ? TE : (q.tipo === 'bc' ? BE : (q.tipo === 'pm' || q.tipo === 'ent' ? ME : PE)); if (!E) return; var L = E.linhaFila(q, c.emCurso && c.atual === q.id); linha(L.ic, L.titulo, L.resumo, L.estado, L.cls, L.acoes, L.apagar ? function () { apagarDaFila(q); } : null); return; }   // os trabalhos em falta e os bloqueios do cliente (trabalhos-ecra.js, bloqueios-ecra.js)
       var o = obraDe(q.obraId), parado = q.estado === 'parado', emCurso = c.emCurso && c.atual === q.id;
       var est = parado ? (q.erro || 'Não entrou') : (emCurso ? 'A enviar…' : (!A.sessaoValida() ? 'À espera de entrares' : (!online() ? 'À espera de rede' : (q.erro || 'Na fila'))));
       var acoes;
@@ -1805,7 +1807,7 @@
   }
   function apagarDaFila(q) {
     c.fila = c.fila.filter(function (x) { return x !== q; }); c.apagar[q.id] = true; desenharFila(); desenharHojeSeVisivel();
-    toast(q.tipo === 'pm' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItem(q).toLowerCase() : 'pedido de material') : q.tipo === 'desp' ? 'Apagado · ' + (self.DoeMovelDesp ? self.DoeMovelDesp.tituloItem(q).toLowerCase() : 'despesa') : q.tipo === 'aus' ? 'Apagado · ' + (self.DoeMovelAus ? self.DoeMovelAus.tituloItem(q).toLowerCase() : 'pedido do Pessoal') : q.tipo === 'tf' ? 'Apagado · ' + (self.DoeMovelTf ? self.DoeMovelTf.tituloItem(q).toLowerCase() : 'trabalho em falta') : (q.tipo === 'bc' ? 'Apagado · ' + (self.DoeMovelBc ? self.DoeMovelBc.tituloItem(q).toLowerCase() : 'bloqueio do cliente') : (q.tipo === 'diario-cmd' ? 'Apagado · ' + D.resumoComandoDiario(q).toLowerCase() : 'Apagado · diário de ' + D.textoDiaMes(q.dia))), { desfazer: function () { delete c.apagar[q.id]; c.fila.push(q); desenharFila(); }, aoFim: function () { if (c.apagar[q.id]) { delete c.apagar[q.id]; apagarItem(q.id); } } });
+    toast(q.tipo === 'ent' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItemEnt(q).toLowerCase() : 'entrega') : q.tipo === 'pm' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItem(q).toLowerCase() : 'pedido de material') : q.tipo === 'desp' ? 'Apagado · ' + (self.DoeMovelDesp ? self.DoeMovelDesp.tituloItem(q).toLowerCase() : 'despesa') : q.tipo === 'aus' ? 'Apagado · ' + (self.DoeMovelAus ? self.DoeMovelAus.tituloItem(q).toLowerCase() : 'pedido do Pessoal') : q.tipo === 'tf' ? 'Apagado · ' + (self.DoeMovelTf ? self.DoeMovelTf.tituloItem(q).toLowerCase() : 'trabalho em falta') : (q.tipo === 'bc' ? 'Apagado · ' + (self.DoeMovelBc ? self.DoeMovelBc.tituloItem(q).toLowerCase() : 'bloqueio do cliente') : (q.tipo === 'diario-cmd' ? 'Apagado · ' + D.resumoComandoDiario(q).toLowerCase() : 'Apagado · diário de ' + D.textoDiaMes(q.dia))), { desfazer: function () { delete c.apagar[q.id]; c.fila.push(q); desenharFila(); }, aoFim: function () { if (c.apagar[q.id]) { delete c.apagar[q.id]; apagarItem(q.id); } } });
   }
 
   // ── Conta (24 nov 2026; redesenho do Pessoal, direcção A, decisão do Pedro) ──
@@ -2090,7 +2092,7 @@
         var agoraIso = new Date().toISOString();
         // um trabalho ou bloqueio não espera por um parado do mesmo registo (2.ª revisão: cada comando decide-se no servidor pelo estado de agora); um diário sim
         var q = c.fila.filter(function (x) { return x.estado === 'a-enviar' && x.contaId === conta && !c.apagar[x.id] && !feitos[x.id] && !bloqueados[x.registoId] && !(x.adiadoAte && x.adiadoAte > agoraIso)   // adiadoAte: o comando com Desfazer só segue depois do aviso
-          && !(x.tipo === 'tf' && !(TE && TE.disponivel())) && !(x.tipo === 'bc' && !(BE && BE.disponivel())) && !(x.tipo === 'pm' && !(ME && ME.disponivel()))   // revisão da parte 4: sem a funcionalidade (Edge recuada), ficam; os diários seguem
+          && !(x.tipo === 'tf' && !(TE && TE.disponivel())) && !(x.tipo === 'bc' && !(BE && BE.disponivel())) && !(x.tipo === 'pm' && !(ME && ME.disponivel())) && !(x.tipo === 'ent' && !(ME && ME.entDisponivel()))   // revisão da parte 4: sem a funcionalidade (Edge recuada), ficam; os diários seguem
           && !(x.tipo === 'aus' && (!(PE && PE.ausDisponivel()) || PE.retido(x)))   // Pessoal, F2: sem `ausencias` (Edge recuada) ficam; o que se está a mudar no formulário espera
           && !(x.tipo === 'desp' && (!(PE && PE.despDisponivel && PE.despDisponivel()) || PE.retido(x)))   // Pessoal, F3: o mesmo com `despesas`
           // revisão (C1): só um DIÁRIO parado faz esperar o diário seguinte do mesmo registo; um comando decide-se pelo estado de agora
@@ -2100,13 +2102,13 @@
         if (!q || contaId() !== conta) break;
         c.atual = q.id; desenharFilaSeVisivel();
         var tk = A.token();
-        var res = q.tipo === 'tf' ? (TE ? await TE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'bc' ? (BE ? await BE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'pm' ? (ME ? await ME.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'aus' || q.tipo === 'desp' ? (PE ? await PE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'diario-cmd' ? await D.processarComandoDiario(q, deps()) : await D.processarDiario(q, deps())))));
+        var res = q.tipo === 'tf' ? (TE ? await TE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'bc' ? (BE ? await BE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'pm' || q.tipo === 'ent' ? (ME ? await ME.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'aus' || q.tipo === 'desp' ? (PE ? await PE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'diario-cmd' ? await D.processarComandoDiario(q, deps()) : await D.processarDiario(q, deps())))));
         c.atual = '';
-        if (res.estado === 'entregue' && (q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'tf') && contaId() === conta) { marcarEntregue(q); entregouHoje = true; }   // revisão de 3 dez 2026 (C): antes de aoResultado redesenhar o Hoje
+        if (res.estado === 'entregue' && (q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'ent' || q.tipo === 'tf') && contaId() === conta) { marcarEntregue(q); entregouHoje = true; }   // revisão de 3 dez 2026 (C): antes de aoResultado redesenhar o Hoje
         if (res.estado === 'login' && res.revogado && A.token() && A.token() !== tk && repete < 2) { repete++; continue; }   // B2: a palavra-passe mudou a meio: repete com o token novo
         if (q.tipo === 'tf') { if (TE) await TE.aoResultado(q, res); if (BE) BE.aoTrabalho(q, res); }   // um trabalho desbloqueado sai do bloqueio do cliente
         else if (q.tipo === 'bc') { if (BE) await BE.aoResultado(q, res); }
-        else if (q.tipo === 'pm') { if (ME) await ME.aoResultado(q, res); }   // fatia 2b, entrega 1
+        else if (q.tipo === 'pm' || q.tipo === 'ent') { if (ME) await ME.aoResultado(q, res); }   // fatia 2b, entregas 1 e 2
         else if (q.tipo === 'aus' || q.tipo === 'desp') { if (PE) await PE.aoResultado(q, res); }   // Pessoal, F2 e F3
         else if (q.tipo === 'diario-cmd') await aoComandoDiario(q, res);   // anular e tirar uma foto (13 nov 2026)
         else if (c.envio && c.envio.item.id === q.id) {
@@ -2116,7 +2118,7 @@
         } else if (res.estado === 'entregue') toast('Diário de ' + D.textoDiaMes(q.dia) + (obraDe(q.obraId) ? ' · ' + obraDe(q.obraId).codigo : '') + ': enviado', { ms: 3500 });
         if (res.estado === 'entregue') { c.fila = c.fila.filter(function (x) { return x !== q; }); apagarItem(q.id); c.tentativas = 0; continue; }
         if (res.estado === 'login') { parou = 'login'; talvezLogin({ accao: 'login', texto: res.mensagem, revogado: res.revogado }); break; }
-        if (res.estado === 'pendente') { feitos[q.id] = true; if (q.tipo !== 'diario-cmd') bloqueados[q.registoId] = true; q.erro = res.rede ? '' : (res.mensagem || ''); guardarItem(q); if (res.rede || (res.longo && !res.contrato && q.tipo !== 'tf' && q.tipo !== 'bc' && q.tipo !== 'pm' && q.tipo !== 'aus' && q.tipo !== 'desp' && q.tipo !== 'diario-cmd')) { parou = res; break; } parou = parou || res; continue; }   // rede: os outros também falhavam; senão segue para o próximo (um trabalho ou bloqueio com o servidor por preparar ou recuado não prende os diários)
+        if (res.estado === 'pendente') { feitos[q.id] = true; if (q.tipo !== 'diario-cmd') bloqueados[q.registoId] = true; q.erro = res.rede ? '' : (res.mensagem || ''); guardarItem(q); if (res.rede || (res.longo && !res.contrato && q.tipo !== 'tf' && q.tipo !== 'bc' && q.tipo !== 'pm' && q.tipo !== 'ent' && q.tipo !== 'aus' && q.tipo !== 'desp' && q.tipo !== 'diario-cmd')) { parou = res; break; } parou = parou || res; continue; }   // rede: os outros também falhavam; senão segue para o próximo (um trabalho ou bloqueio com o servidor por preparar ou recuado não prende os diários)
         feitos[q.id] = true; if (q.tipo === 'diario') bloqueados[q.registoId] = true;   // parado (dia fechado, obra, recusa): fica com o motivo e segue (os outros registos; num trabalho ou bloqueio, também os seguintes dele)
       }
     } finally { c.emCurso = false; c.atual = ''; }
@@ -2182,14 +2184,14 @@
       if (!r) return;
       if (r.tipo === 'diario-rascunho') { if (!r.mexidos || String(r.dia) < limiteRasc) { apagarItem(r.id); return; } c.rascunhos[r.id] = r; return; }   // mais de 7 dias (ou do formato antigo): sai, com as fotos
       if (r.tipo === 'tf-rascunho' || r.tipo === 'bc-rascunho') { rascF.push(r); return; }   // os dos formulários (fecho da 2a): ficam com os ecrãs deles
-      if (r.tipo !== 'diario' && r.tipo !== 'diario-cmd' && r.tipo !== 'tf' && r.tipo !== 'bc' && r.tipo !== 'pm' && r.tipo !== 'aus' && r.tipo !== 'desp') return;   // 'diario-cmd': anular e tirar uma foto do diário (13 nov 2026); 'aus': os pedidos de férias e faltas (Pessoal, F2, 17 nov 2026); 'desp': as despesas (Pessoal, F3, 23 nov 2026)   // (numa base partilhada, como a dos testes, há também as ocorrências: não são daqui; 'tf' = os trabalhos em falta, 'bc' = os bloqueios do cliente)
+      if (r.tipo !== 'diario' && r.tipo !== 'diario-cmd' && r.tipo !== 'tf' && r.tipo !== 'bc' && r.tipo !== 'pm' && r.tipo !== 'ent' && r.tipo !== 'aus' && r.tipo !== 'desp') return;   // 'ent': a Entrega em obra com a foto da guia (entrega 2, 9 dez 2026)   // 'diario-cmd': anular e tirar uma foto do diário (13 nov 2026); 'aus': os pedidos de férias e faltas (Pessoal, F2, 17 nov 2026); 'desp': as despesas (Pessoal, F3, 23 nov 2026)   // (numa base partilhada, como a dos testes, há também as ocorrências: não são daqui; 'tf' = os trabalhos em falta, 'bc' = os bloqueios do cliente)
       if (r.estado === 'entregue') { apagarItem(r.id); return; }
       c.fila.push(r);
     });
     c.rotaInicial = rotaDoEndereco();
     if (self.DoeMovelTfEcra) { TE = self.DoeMovelTfEcra.criar(kitTf()); TE.ligar(); TE.carregarRascunhos(rascF); Object.assign(ROTULO, TE.ROTULO); Object.assign(TITULO, TE.TITULO); }
     if (self.DoeMovelBcEcra) { BE = self.DoeMovelBcEcra.criar(kitTf()); BE.ligar(); BE.carregarRascunhos(rascF); Object.assign(ROTULO, BE.ROTULO); Object.assign(TITULO, BE.TITULO); }
-    if (self.DoeMovelPmEcra) { ME = self.DoeMovelPmEcra.criar(kitTf()); Object.assign(ROTULO, ME.ROTULO); Object.assign(TITULO, ME.TITULO); }   // fatia 2b, entrega 1 (24 nov 2026)
+    if (self.DoeMovelPmEcra) { ME = self.DoeMovelPmEcra.criar(kitTf()); if (ME.ligar) ME.ligar(); Object.assign(ROTULO, ME.ROTULO); Object.assign(TITULO, ME.TITULO); }   // fatia 2b, entrega 1 (24 nov 2026); ligar: as fotos da guia (entrega 2)
     if (self.DoeMovelPesEcra) { PE = self.DoeMovelPesEcra.criar(Object.assign(kitTf(), { funcsPessoal: funcsPessoal, desenharNav: desenharNav, voltar: voltar, irPessoal: irPessoal, contaTopo: contaTopo, seccaoConta: seccaoConta })); Object.assign(ROTULO, PE.ROTULO); Object.assign(TITULO, PE.TITULO); }   // Pessoal, F1
     window.addEventListener('popstate', aoVoltarHist);
     window.addEventListener('online', function () { c.tentativas = 0; c.falhasLer = 0; if (c.vista === 'v-obra-ler' && c.obraLer && !c.obraLer.o && !c.obraLer.lendo) lerObraLer(); redesenhar(); if (PE) PE.aoMudarRede(); if (c.vista === 'v-diario') desenharBarraDia(); if (tem('diario') && A.sessaoValida()) ler(true); else drenar(false); });   // 3.ª revisão: primeiro LER (o contrato), a fila segue no fim da leitura

@@ -511,7 +511,11 @@
   // página: ao abrir empurra-se uma entrada no histórico; ao fechar por outro caminho, tira-se essa entrada.
   function aoVoltar(ev) {
     var st = ev && ev.state;
-    if (folhaAberta && !(st && st.mvFolha)) { folhaHist = false; fecharFolha(folhaAberta); }   // saiu da entrada da folha: fecha-a
+    if (folhaAberta && !(st && st.mvFolha)) {   // saiu da entrada da folha: fecha-a (ou pergunta, e a entrada volta)
+      folhaHist = false; var dl = folhaAberta;
+      if (segura(dl)) { if (!folhaHist) { try { history.pushState({ mvFolha: true }, ''); folhaHist = true; } catch (e) { folhaHist = false; } } return; }
+      fecharFolha(dl);
+    }
   }
   function abrirFolha(dlg, foco, depois) {
     if (folhaAberta && folhaAberta !== dlg) fecharFolha(folhaAberta, null, true);
@@ -557,17 +561,22 @@
   // semVoltar: quem fecha vai abrir um ecrã que fica no lugar da entrada da folha no histórico (a casca), sem history.back()
   // (o back é assíncrono e desfazia o ecrã que se abre logo a seguir)
   function fecharFolhas(semVoltar) { if (semVoltar === true) folhaHist = false; ['folha-obra', 'folha-prod', 'folha-conta', 'folha-casca'].forEach(function (id) { var d = $(id); if (!d.hasAttribute('open')) return; d._semFoco = true; fecharFolha(d, null, true); }); }
+  // Fechar com trabalho por enviar pergunta antes (AGENTS.md; revisão de 9 dez 2026, C1 da guia): quem abre uma folha com
+  // trabalho que se perde põe-lhe `_segura`, que devolve true quando ficou com o fecho (abriu a pergunta). Só os fechos da
+  // pessoa passam aqui (véu, Esc/«voltar», ✕); os do código (gravou, navegou) fecham sempre.
+  function segura(dlg) { try { return !!(dlg && typeof dlg._segura === 'function' && dlg._segura() === true); } catch (e) { return false; } }
+  function pedirFecho(dlg) { if (!segura(dlg)) fecharFolha(dlg); }
   function ligarFolhas() {
     ['folha-obra', 'folha-prod', 'folha-conta', 'folha-casca'].forEach(function (id) {
       var d = $(id);
       d.addEventListener('close', function () { aoFecharFolha(d); });
-      d.addEventListener('cancel', function (ev) { ev.preventDefault(); fecharFolha(d); });   // Esc (e o «voltar» do Android): com animação
-      d.addEventListener('click', function (ev) { if (ev.target === d) fecharFolha(d); });     // tocar no véu, fora da folha
-      Array.prototype.forEach.call(d.querySelectorAll('[data-fechar]'), function (b) { b.addEventListener('click', function () { fecharFolha(d); }); });
+      d.addEventListener('cancel', function (ev) { ev.preventDefault(); pedirFecho(d); });   // Esc (e o «voltar» do Android): com animação
+      d.addEventListener('click', function (ev) { if (ev.target === d) pedirFecho(d); });     // tocar no véu, fora da folha
+      Array.prototype.forEach.call(d.querySelectorAll('[data-fechar]'), function (b) { b.addEventListener('click', function () { pedirFecho(d); }); });
     });
     window.addEventListener('popstate', aoVoltar);
     document.addEventListener('keydown', function (ev) {   // sem showModal (browsers antigos): o Esc faz-se aqui
-      if (ev.key === 'Escape' && folhaAberta && typeof folhaAberta.showModal !== 'function') { ev.preventDefault(); fecharFolha(folhaAberta); }
+      if (ev.key === 'Escape' && folhaAberta && typeof folhaAberta.showModal !== 'function') { ev.preventDefault(); pedirFecho(folhaAberta); }
     });
   }
   // O corpo da conta (#conta-corpo) é um só: com a casca vive no fim do Pessoal (ou no ecrã Conta); a folha só o mostra na

@@ -48,6 +48,7 @@
   --mv-borda-cartao: transparent;   /* no escuro passa a filete: a sombra não se vê */
   --mv-linha: 68px;         /* linha sem caixa */
   --mv-pil-h: 28px;         /* pílula de estado */
+  --mv-guia-h: 216px; --mv-pag-w: var(--mv-alvo); --mv-pag-h: 64px;   /* entrega 2 do material: a página grande da guia e a miniatura (o alvo de um toque, 3 × 4) */
   --mv-contador: 26px;      /* contador ocre */
   --mv-campo-fio: var(--filete);   /* fio entre campos de uma folha */
   --mv-cta: #FFFFFF; --mv-cta-t: var(--mv-heroi-a);   /* o botão sobre o petróleo (branco com petróleo) */
@@ -704,6 +705,9 @@ html.mv-teclado #b-dia { min-height: var(--mv-alvo); }
 .mv-tf-fotos { display: grid; gap: var(--e2); }
 .mv-tf-foto { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-l); background: var(--papel2); }
 span.mv-tf-foto { display: grid; place-items: center; color: var(--t3); font-size: var(--mv-fs-sec); }
+/* a mesma frase sem imagem dentro de uma foto do material (célula quadrada, página grande da guia; revisão de 9 dez 2026, P2) */
+.mv-foto > span.mv-tf-foto, .mvb-guia > span.mv-tf-foto { position: absolute; inset: 0; width: auto; aspect-ratio: auto; border-radius: 0; padding: var(--e2); text-align: center; }
+.mv-foto > span.mv-tf-foto { font-size: var(--mv-fs-leg); line-height: var(--mv-lh-sec); }
 .mv-hist { list-style: none; margin: 0; padding: 0; }
 .mv-hist li { display: flex; flex-direction: column; padding: var(--e2) 0; border-top: 1px solid var(--filete); font-size: var(--mv-fs-sec); }
 .mv-hist li:first-child { border-top-color: transparent; }
@@ -1016,6 +1020,26 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .mvb-campo + .mvb-campo { border-top: 1px solid var(--mv-campo-fio); }
 .mvb-campo > span { flex: none; color: var(--t2); }
 .mvb-campo > b { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: break-word; }
+/* entrega 2 do material (9 dez 2026; guia 13b, «Peças base mvb-»: folha da casca, página da guia, botões empilhados): a folha
+   B aberta pela casca (K.folha({ b: true }): o título e o subtítulo de B sobre o cabeçalho de sempre, o pé sem filete), a
+   página grande da guia com a tira das páginas (a escolhida com o anel) e os botões um por baixo do outro */
+.mvb-folha .mv-folha-h .mvb-folha-tit { margin: var(--e1) 0 0; font-size: var(--mv-fs-saud); font-weight: 600; letter-spacing: var(--mv-ls-num); }
+.mvb-folha .mv-folha-h .mvb-folha-sub { margin-top: var(--e1); font-size: var(--mv-fs-sec); }
+.mvb-folha .mv-folha-p { border-top-color: transparent; }
+.mvb-folha .mv-folha-c > .mv-link { margin-top: var(--e2); }
+.mvb-folha .mv-segm + .mv-chips, .mvb-folha .mv-chips + .mv-campo { margin-top: var(--e3); }
+.mvb-folha .mv-in + .mv-chips { margin-top: var(--e2); }
+.mvb-folha label.mv-lh { display: block; }   /* o rótulo de um campo (<label>, não <p>) fica na sua linha */
+.mvb-btn[aria-disabled="true"] { opacity: var(--mv-op-ocupado); }
+.mvb-pilha { display: grid; gap: var(--e2); }
+.mvb-pilha > .mv-fotos-nota { margin: 0 0 var(--e1); }
+.mvb-guia { position: relative; height: var(--mv-guia-h); border-radius: var(--r-xl); overflow: hidden; background: var(--papel2); }
+.mvb-guia img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.mvb-pags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin: var(--e2) 0 var(--e3); }
+.mvb-pag { flex: none; width: var(--mv-pag-w); height: var(--mv-pag-h); padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--papel2); }
+.mvb-pag img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mvb-pag[aria-pressed="true"] { box-shadow: 0 0 0 var(--mv-anel) var(--navy); }
+.mvb-pags > .mv-link { margin-left: auto; }
 
 /* ══════════ O Hoje, direcção B «Marca» (V2, 7 dez 2026; protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html, guia 13b,
    «O Hoje da direcção B»): o herói (.mvb-heroi) à largura toda e até ao topo, os cartões (.mvb-cartao) a subir sobre ele.

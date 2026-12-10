@@ -174,7 +174,8 @@
     var pend = (o.pendentes || []).filter(function (q) { return q && q.estado !== 'parado'; });   // o parado não aconteceu (revisão de 3 dez 2026)
     var certo = !!(ab.trabalhos && ab.cliente && ab.material) && o.fresco !== false, lendo = false, porSaber = 0;
     var idade = function (d) { if (!d || !hoje) return ''; var n = Math.max(0, D.difDias(d, hoje)); return n === 0 ? 'de hoje' : 'há ' + pl(n, 'dia', 'dias'); };
-    var pendSobre = function (id, accoes) { return !!id && pend.some(function (q) { return q && q.tipo === 'pm' && q.registoId === id && accoes.indexOf(q.accao) >= 0; }); };
+    // entrega 2 (9 dez 2026): uma Entrega por enviar (ou entregue há pouco) recebe as linhas dos pedidos dela (`pmIds`): conta como «recebi»
+    var pendSobre = function (id, accoes) { return !!id && pend.some(function (q) { return q && ((q.tipo === 'pm' && q.registoId === id && accoes.indexOf(q.accao) >= 0) || (q.tipo === 'ent' && q.accao === 'criar' && accoes.indexOf('recebi') >= 0 && Array.isArray(q.pmIds) && q.pmIds.indexOf(id) >= 0)); }); };
     (ms || []).forEach(function (m, iObra) {
       if (!m) return;
       var t = m.trabalhos, c = m.cliente, mat = m.material, bcPode, bcLido = false;

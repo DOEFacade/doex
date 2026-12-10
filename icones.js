@@ -44,6 +44,7 @@ self.DOE_MOVEL_ICONES = {
     falta: [['rect',{x:'5.5',y:'4.5',width:'13',height:'16',rx:'2'}],['path',{d:'M9 4.5V3h6v1.5M12 9v5M12 17v.1'}]],
     camiao: [['path',{d:'M2 6h11v10H2zM13 9h4l4 4v3h-8'}],['circle',{cx:'6',cy:'17.5',r:'1.8'}],['circle',{cx:'17',cy:'17.5',r:'1.8'}]],   // fatia 2b, entrega 1: «Chega hoje» (o do protótipo dos pedidos de material)
     caixa: [['path',{d:'M3.5 8L12 4l8.5 4v8.5L12 20.5 3.5 16.5z'}],['path',{d:'M3.5 8L12 12l8.5-4M12 12v8.5'}]],
+    guia: [['path',{d:'M6 3h9l4 4v14H6z'}],['path',{d:'M15 3v4h4M9 11h7M9 14h7M9 17h4'}]],   // entrega 2 (9 dez 2026): a guia de remessa (o do protótipo da entrega 2)
   },
   produto: {
     'Vidro': [['rect',{x:'4.5',y:'3.5',width:'15',height:'17',rx:'1.5'}],['path',{d:'M8.5 10.5l4-4M8.5 15.5l7-7'}]],
