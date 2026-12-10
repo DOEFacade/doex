@@ -24,18 +24,22 @@
   var ROTA = '/movel/pessoal/ausencias', FUNC = 'ausencias';
   var LIMITES = { nota: 500, texto: 200, diasMax: 366, obras: 20, visitas: 20 };
   var RE_DIA = /^\d{4}-\d{2}-\d{2}$/, RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
-  // Os tipos do computador (ABSENCE_TYPE_CFG, ferias-helpers.js), menos «Ausência» (só leitura, redigida): a mesma ordem.
+  // Os tipos do computador (ABSENCE_TYPE_CFG, ferias-helpers.js), menos «Ausência» (só leitura, redigida): a MESMA ordem
+  // (pedido do Pedro, 10 dez 2026: os mais comuns primeiro; as Férias têm ecrã próprio). «Por justificar» (soPorOutro) só a
+  // regista a chefia ou o RH por outra pessoa: está aqui para o nome se ler no Pessoal, nunca se oferece ao próprio
+  // (pessoal-ecra.js filtra-o; o servidor também o recusa no comando, regrasAusencias.js › TIPOS_AUSENCIA).
   var TIPOS = [
+    { k: 'OUT_OFFICE', l: 'Out of Office', presenca: true, horas: true, oo: true },
+    { k: 'TELETRABALHO', l: 'Teletrabalho', presenca: true },
     { k: 'DOENCA', l: 'Doença', motivos: ['Baixa SNS', 'Exames/Tratamentos', 'Consulta/Cirurgia'] },
     { k: 'ASSISTENCIA_FAMILIAR', l: 'Assistência a Familiar', parentesco: true },
+    { k: 'SEM_JUSTIFICACAO', l: 'Sem Justificação', horas: true },
+    { k: 'POR_JUSTIFICAR', l: 'Por justificar', horas: true, soPorOutro: true },
+    { k: 'OBRIGACOES_LEGAIS', l: 'Obrigações Legais', especificar: true },
+    { k: 'TRABALHADOR_ESTUDANTE', l: 'Trabalhador Estudante' },
     { k: 'FALECIMENTO', l: 'Falecimento de Parentes e Afins', parentesco: true },
     { k: 'LICENCA_PARENTAL', l: 'Licença Parental' },
     { k: 'CASAMENTO', l: 'Casamento' },
-    { k: 'TRABALHADOR_ESTUDANTE', l: 'Trabalhador Estudante' },
-    { k: 'OBRIGACOES_LEGAIS', l: 'Obrigações Legais', especificar: true },
-    { k: 'SEM_JUSTIFICACAO', l: 'Sem Justificação', horas: true },
-    { k: 'TELETRABALHO', l: 'Teletrabalho', presenca: true },
-    { k: 'OUT_OFFICE', l: 'Out of Office', presenca: true, horas: true, oo: true },
   ];
   var FERIAS = { k: 'FERIAS', l: 'Férias', ferias: true };
   var MODOS_OO = [['OBRA', 'Obra'], ['VISITAS', 'Visitas'], ['SEDE', 'Sede DOE']];
@@ -340,6 +344,7 @@
     MES_FECHADO: 'Este mês já fechou: só o RH marca ou corrige ausências nele.',
     FALTA_DECIDIDA: 'Esta falta já foi validada pelo RH: para a mudar, fala com o RH.',
     BLOQUEADA_RH: 'Esta ausência foi registada pelo RH: para a mudar, fala com o RH.',
+    REGISTADA_POR_OUTRO: 'Esta falta foi registada pela chefia ou pelo RH: para a mudar ou cancelar, fala com os RH.',
     JA_COMECOU: 'Já começou: para mudar, fala com a tua chefia ou com o RH.',
     ACIMA_DO_SALDO: 'O saldo mudou: este pedido fica agora acima do saldo. Confirma outra vez.',
     MUDOU: 'Isto mudou entretanto (no computador ou noutro telemóvel). Revê e envia outra vez.',
@@ -357,7 +362,7 @@
   };
   // Os que se resolvem a mudar o pedido («Mudar»: o formulário com o que se tinha, um pedidoId novo); os outros só «Desistir».
   var MUDAVEIS = { SOBREPOSICAO: true, MES_FECHADO: true, ACIMA_DO_SALDO: true, MUDOU: true, VALIDATION_ERROR: true, TEXTO_PERIGOSO: true };
-  var PARAM = ['SOBREPOSICAO', 'MES_FECHADO', 'FALTA_DECIDIDA', 'BLOQUEADA_RH', 'JA_COMECOU', 'ACIMA_DO_SALDO', 'MUDOU', 'TRANSICAO_INVALIDA', 'NAO_ENCONTRADO', 'ID_ALHEIO', 'ID_EM_USO', 'ID_INVALIDO', 'VALIDATION_ERROR', 'TEXTO_PERIGOSO', 'SEM_PESSOAL', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA'];
+  var PARAM = ['SOBREPOSICAO', 'MES_FECHADO', 'FALTA_DECIDIDA', 'BLOQUEADA_RH', 'REGISTADA_POR_OUTRO', 'JA_COMECOU', 'ACIMA_DO_SALDO', 'MUDOU', 'TRANSICAO_INVALIDA', 'NAO_ENCONTRADO', 'ID_ALHEIO', 'ID_EM_USO', 'ID_INVALIDO', 'VALIDATION_ERROR', 'TEXTO_PERIGOSO', 'SEM_PESSOAL', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA'];
   var A_PREPARAR = 'As férias e faltas pelo telemóvel ainda estão a ser preparadas no servidor. Fica no telemóvel; tento mais tarde.';
   /** O texto da sobreposição com os detalhes do servidor (o pedido com que choca é sempre da própria pessoa). */
   function textoSobreposicao(dt) {

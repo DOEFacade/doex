@@ -421,6 +421,8 @@
   function novoIdEnt(novoId) { return ('ent-' + uuid(novoId)).slice(0, 64); }
   /** A página só oferece a guia quando o servidor serve as entregas (Edge ∩ SQL): `entregas` nas funcionalidades. */
   function entregasDisponivel(funcs) { return disponivel(funcs) && funcs.indexOf('entregas') >= 0; }
+  /** A Entrega sem pedido (10 dez 2026) só aparece quando o servidor a serve: `entregas-livres` (Edge ∩ SQL), por cima das entregas. */
+  function entregasLivresDisponivel(funcs) { return entregasDisponivel(funcs) && funcs.indexOf('entregas-livres') >= 0; }
   function nomeFraseEnt(f) { var x = FRASES_ENT.filter(function (p) { return p[0] === f; })[0]; return x ? x[1] : f; }
   /** O estado de uma Entrega (o do servidor; a regra dele, doe_ent: sem «ok» é com problema, com nota é com nota). */
   function estadoEnt(e) { if (e && ESTADO_ENT[e.estado]) return e.estado; return e && e.ok === false ? 'COM_PROBLEMA' : (e && e.nota ? 'COM_NOTA' : 'REGISTADA'); }
@@ -442,9 +444,9 @@
   }
 
   // ── A folha da guia (em memória; as fotos são as de A.comprimir: {blob, sha256, tipo, tamanho}) ──
-  /** o: { obraId, linhas: [{pmId, n, texto, quantidade, unidade}], fornecedores? (sugestões) } */
+  /** o: { obraId, linhas: [{pmId, n, texto, quantidade, unidade}], livre? (a Entrega sem pedido: só a guia, sem linhas) } */
   function formGuia(o) {
-    return { obraId: (o && o.obraId) || '', receber: ((o && o.linhas) || []).map(function (l) { return { pmId: l.pmId, n: l.n, texto: l.texto, quantidade: l.quantidade, unidade: l.unidade }; }),
+    return { obraId: (o && o.obraId) || '', livre: !!(o && o.livre), receber: ((o && o.linhas) || []).map(function (l) { return { pmId: l.pmId, n: l.n, texto: l.texto, quantidade: l.quantidade, unidade: l.unidade }; }),
       paginas: [], problemas: [], ok: true, frases: [], fornecedor: '', guia: '', nota: '', mais: false, aPreparar: 0, erroFoto: '' };
   }
   /** Os chips de fornecedor: os da encomenda de cada linha (origem OC) e os que esta obra já escreveu (o servidor, até 4). */
@@ -459,7 +461,7 @@
     if (!f) return { campo: 'paginas', texto: 'Registar entrega · falta a foto da guia' };
     if (f.aPreparar) return { campo: 'paginas', texto: 'A preparar a foto…', espera: true };
     if (!(f.paginas || []).length) return { campo: 'paginas', texto: 'Registar entrega · falta a foto da guia' };
-    if (!(f.receber || []).length) return { campo: 'receber', texto: 'Escolhe o que chegou' };
+    if (!f.livre && !(f.receber || []).length) return { campo: 'receber', texto: 'Escolhe o que chegou' };
     if (f.ok === false && !(f.frases || []).length) return { campo: 'frases', texto: 'Diz qual é o problema' };
     var tx = [['fornecedor', 'O fornecedor', LIMITES_ENT.fornecedor], ['guia', 'O n.º da guia', LIMITES_ENT.guia], ['nota', 'A nota', LIMITES_ENT.nota]];
     for (var i = 0; i < tx.length; i++) {
@@ -472,7 +474,8 @@
   }
   /** Os campos do `criar` (a lista fechada do contrato; as fotos vão no item). */
   function camposEnt(f) {
-    var c = { obraId: f.obraId, ok: f.ok !== false, receber: (f.receber || []).map(function (x) { return { pmId: x.pmId, n: x.n }; }) };
+    var c = { obraId: f.obraId, ok: f.ok !== false };
+    if ((f.receber || []).length) c.receber = f.receber.map(function (x) { return { pmId: x.pmId, n: x.n }; });   // sem pedido: não vai
     if (!c.ok) { c.frases = FRASES_ENT.map(function (p) { return p[0]; }).filter(function (k) { return (f.frases || []).indexOf(k) >= 0; }); var nt = String(f.nota || '').replace(/\s+/g, ' ').trim(); if (nt) c.nota = nt.slice(0, LIMITES_ENT.nota); }
     var fo = String(f.fornecedor || '').replace(/\s+/g, ' ').trim(), g = String(f.guia || '').replace(/\s+/g, ' ').trim();
     if (fo) c.fornecedor = fo.slice(0, LIMITES_ENT.fornecedor);
@@ -504,7 +507,7 @@
     if (item.accao === 'criar') {
       c.obraId = item.obraId; c.ok = k.ok !== false;
       ['frases', 'fornecedor', 'guia', 'nota'].forEach(function (x) { if (k[x] !== undefined && k[x] !== null && k[x] !== '') c[x] = k[x]; });
-      c.receber = k.receber || [];
+      if ((k.receber || []).length) c.receber = k.receber;   // a Entrega sem pedido não leva «receber» (10 dez 2026)
       c.fotos = fs.map(function (f) { return { n: f.nPedido != null ? f.nPedido : f.n, papel: f.papel || 'guia', sha256: f.sha256, tipo: f.tipo, tamanho: f.tamanho }; });
     } else if (item.accao === 'foto-juntar') {
       c.fotos = fs.map(function (f) { return { n: f.nPedido != null ? f.nPedido : f.n, sha256: f.sha256, tipo: f.tipo, tamanho: f.tamanho }; });
@@ -532,6 +535,9 @@
     if (c === 'ULTIMA_PAGINA' || c === 'NADA_A_RECEBER' || c === 'FOTOS_DEMAIS' || c === 'SEM_PAPEL' || c === 'FOTO_ARQUIVADA') return { accao: 'parar', texto: m || 'O servidor não aceitou isto nesta entrega.' };
     if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: m || 'Já passaram os 7 dias em que quem registou a entrega lhe junta páginas.' };
     if (c === 'ID_EM_USO') return item && item.accao === 'criar' ? { accao: 'novo-id', texto: 'Identificador repetido; gero outro.' } : { accao: 'parar', texto: m || 'Recarrega e tenta outra vez.' };
+    // 10 dez 2026: a Edge de 7 dez (recuo) recusa o criar SEM linhas com 400 VALIDATION_ERROR «receber»: fica e tenta mais tarde
+    if (c === 'VALIDATION_ERROR' && item && item.accao === 'criar' && !((item.campos || {}).receber || []).length && e.details && e.details.campo === 'receber')
+      return { accao: 'repetir', longo: true, texto: 'As entregas sem pedido ainda estão a ser preparadas no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'ENTREGAS_POR_INSTALAR') return { accao: 'repetir', longo: true, texto: 'As entregas ainda estão a ser preparadas no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'TOKEN_DE_AMBITO') return { accao: 'repetir', longo: true, recuada: true, texto: 'As entregas estão a ser atualizadas no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'CONTA_EXTERNA') return { accao: 'parar', externa: true, texto: 'As entregas são só das contas da DOE.' };
@@ -622,7 +628,7 @@
     if (q.accao === 'foto-juntar') return q.resumo + ' · ' + pl(g, 'página junta', 'páginas juntas');
     if (q.accao === 'foto-tirar') return q.resumo + ' · página tirada';
     var n = (c.receber || []).length, env = q.resposta && fs.length ? ' · ' + fs.filter(function (f) { return f.estado === 'confirmada' || f.estado === 'servidor'; }).length + ' de ' + pl(fs.length, 'foto enviada', 'fotos enviadas') : '';
-    return (q.criadoEm ? D.horaDe(q.criadoEm) + ' · ' : '') + pl(g, 'página', 'páginas') + ' · recebe ' + pl(n, 'material', 'materiais') + (c.ok === false ? ' · com problema' : '') + env;
+    return (q.criadoEm ? D.horaDe(q.criadoEm) + ' · ' : '') + pl(g, 'página', 'páginas') + (n ? ' · recebe ' + pl(n, 'material', 'materiais') : ' · sem pedido') + (c.ok === false ? ' · com problema' : '') + env;
   }
   function tituloEnt2(q) { var c = q.campos || {}; return q.accao === 'criar' ? 'Entrega' + (c.fornecedor ? ' · ' + c.fornecedor : '') : (q.accao === 'foto-juntar' ? 'Página da guia' : 'Página tirada da guia'); }
 
@@ -638,7 +644,7 @@
     nomeAccao: nomeAccao, textoConflito: textoConflito, resumoItem: resumoItem, tituloItem: tituloItem, disponivel: disponivel,
     textoGuiaLinha: textoGuiaLinha, fotosAtivas: fotosAtivas, aplicarFotos: aplicarFotos,
     // entrega 2 (9 dez 2026): a Entrega em obra com a foto da guia
-    LIMITES_ENT: LIMITES_ENT, FRASES_ENT: FRASES_ENT, ESTADO_ENT: ESTADO_ENT, NAO_RECEBIDO: NAO_RECEBIDO, novoIdEnt: novoIdEnt, entregasDisponivel: entregasDisponivel, nomeFraseEnt: nomeFraseEnt,
+    LIMITES_ENT: LIMITES_ENT, FRASES_ENT: FRASES_ENT, ESTADO_ENT: ESTADO_ENT, NAO_RECEBIDO: NAO_RECEBIDO, novoIdEnt: novoIdEnt, entregasDisponivel: entregasDisponivel, entregasLivresDisponivel: entregasLivresDisponivel, nomeFraseEnt: nomeFraseEnt,
     estadoEnt: estadoEnt, palavraEnt: palavraEnt, tituloEnt: tituloEnt, paginasDe: paginasDe, problemasDe: problemasDe, envioEnt: envioEnt, textoRecebeu: textoRecebeu, subGuia: subGuia,
     formGuia: formGuia, sugestoesFornecedor: sugestoesFornecedor, faltaGuia: faltaGuia, camposEnt: camposEnt, fotosGuia: fotosGuia,
     itemEnt: itemEnt, corpoEnt: corpoEnt, textoNaoRecebidos: textoNaoRecebidos, aplicarRespostaEnt: aplicarRespostaEnt, mensagemEnt: mensagemEnt, CFG_ENT: CFG_ENT, processarEnt: processarEnt,

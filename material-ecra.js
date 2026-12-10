@@ -124,10 +124,18 @@
     function desenharBarraLista() {
       var box = $('barra-pm-l'); if (!box) return;
       limpar(box);
-      var x = lista(S.obra);
-      if (x && x.data.podePedir === false) return;
-      var b = bt('mv-btn pri'); b.id = 'b-pm-pedir'; b.appendChild(ic('mais')); b.appendChild(document.createTextNode('Pedir material'));
-      b.addEventListener('click', function () { abrirForm(S.obra, {}); }); box.appendChild(b);
+      var x = lista(S.obra), livre = entLivreDisponivel(S.obra);
+      if (x && x.data.podePedir === false && !livre) return;
+      var dest = box;
+      if (livre) { dest = el('div', 'mv-btns'); box.appendChild(dest); }   // dois botões: o grupo do kit (o principal primeiro, com o espaço entre eles)
+      if (!(x && x.data.podePedir === false)) {
+        var b = bt('mv-btn pri'); b.id = 'b-pm-pedir'; b.appendChild(ic('mais')); b.appendChild(document.createTextNode('Pedir material'));
+        b.addEventListener('click', function () { abrirForm(S.obra, {}); }); dest.appendChild(b);
+      }
+      if (livre) {   // 10 dez 2026: a Entrega sem pedido (só a guia), ao lado do pedido
+        var g = bt('mv-btn'); g.id = 'b-ent-livre'; g.appendChild(ic('guia')); g.appendChild(document.createTextNode('Registar entrega'));
+        g.addEventListener('click', function () { abrirGuiaLivre(S.obra, true); }); dest.appendChild(g);   // no Material a obra vem fixada
+      }
       K.A.medirBarra();
     }
 
@@ -373,6 +381,15 @@
     //    com `entregas` nas funcionalidades (o servidor tem a Edge e o SQL); sem ela, o «Recebi» é o de antes. A guia nasce
     //    SÓ pelo «Recebi» de um pedido. A imagem da guia só a vê quem a tirou (`ver`); as outras contas lêem que existe. ══
     function entDisponivel() { return disponivel() && K.tem('entregas') && !S.semEnt; }
+    /** A Entrega sem pedido (10 dez 2026): só com `entregas-livres` (o servidor tem o SQL de 10 dez e a Edge). Regista quem recebe
+        ou pede material na obra (escrita e ver); quem não, recebe a LEITURA recusada (SEM_PAPEL ver, OBRA_INVALIDA), que se guarda
+        por obra nesta abertura (S.semLivre). Sem leitura (sem rede), oferece-se e o servidor decide. */
+    function entLivreDisponivel(ob) {
+      if (!ob || !entDisponivel() || !K.tem('entregas-livres')) return false;   // sem obra (conta sem obras) não se oferece
+      if (S.semLivre && S.semLivre[ob]) return false;
+      var x = P.entregasDe(K.cache(), ob);
+      return !(x && x.data && x.data.podeRegistarLivre === false);
+    }
     function depsEnt() {
       var dp = K.deps(), conta = K.contaId();
       dp.aoGravado = function (item, data) {
@@ -389,10 +406,11 @@
       try {
         var r = await P.lerEntregas(depsEnt(), ob);
         if (K.contaId() !== conta) return false;
-        if (r.ok) { P.guardarEntregas(K.cache(), ob, r.data); K.gravarCache(); S.erroEnt = ''; return true; }
+        if (r.ok) { P.guardarEntregas(K.cache(), ob, r.data); K.gravarCache(); if (S.semLivre) delete S.semLivre[ob]; if (ob === S.obra) S.erroEnt = ''; return true; }
+        if (r.code === 'SEM_PAPEL' || r.code === 'OBRA_INVALIDA') { (S.semLivre = S.semLivre || {})[ob] = true; }   // esta conta não vê os pedidos desta obra
         if (r.code === 'ENTREGAS_POR_INSTALAR' || r.code === 'CONTA_EXTERNA' || r.code === 'TOKEN_DE_AMBITO') { S.semEnt = true; return false; }   // a guia sai nesta abertura; o «Recebi» volta ao de antes
         if (K.talvezLogin(D.mensagemDiario(r))) return false;
-        S.erroEnt = r.rede ? '' : P.mensagemEnt(r).texto;
+        if (ob === S.obra) S.erroEnt = r.rede ? '' : P.mensagemEnt(r).texto;   // o erro de outra obra (a escolha da guia) não vai para esta lista
         return false;
       } finally { S.lendoEnt = false; redesenharLista(); redesenharEnt(); }
     }
@@ -513,10 +531,55 @@
       if (!P.entregasDe(K.cache(), p.obraId)) lerEnt(p.obraId);   // as sugestões de fornecedor desta obra
       mostrarGuia();
     }
+    /** A Entrega sem pedido (10 dez 2026): a mesma folha da guia, sem linhas. Entra pelo «+» e pelo «Registar entrega» do Material. */
+    /** fixa (o ecrã Material): a obra vem da lista e não se troca; pelo «+» troca-se na própria folha (10 dez, decisão do Pedro). */
+    function abrirGuiaLivre(ob, fixa) {
+      if (!ob || !entLivreDisponivel(ob)) return;
+      var f = P.formGuia({ obraId: ob, livre: true }); f.obraFixa = !!fixa;
+      S.guia = { f: f, p: null, ls: [] }; S.prob = null;
+      if (!P.entregasDe(K.cache(), ob)) lerEnt(ob);   // as sugestões de fornecedor desta obra
+      mostrarGuia();
+    }
+    function tituloGuia(f) { return f.livre ? 'Entrega em obra' : 'A guia desta entrega'; }
+    function subGuia(f) { return f.livre ? '' : P.subGuia(f.receber, !f.paginas.length); }   // sem pedido, a obra vai no corpo (com «Mudar»)
+    /** A obra da Entrega sem pedido: o botão do formulário do pedido (mv-obra), com «Mudar» quando há mais de uma e não vem fixada. */
+    function obraGuia(cc, f) {
+      var o = K.obraDe(f.obraId), muda = !f.obraFixa && K.obras().length > 1;
+      var bo = bt('mv-obra'); bo.id = 'c-ent-obra'; bo.setAttribute('data-k', 'obra');
+      var oi = el('span', 'mv-obra-ic'); oi.appendChild(ic('obra')); bo.appendChild(oi);
+      var tt = el('span', 'mv-obra-t'), oc = el('span', 'mv-obra-cod'); if (o && o.codigo) oc.appendChild(el('code', null, o.codigo)); tt.appendChild(oc); tt.appendChild(el('span', 'mv-obra-n', o ? o.nome : f.obraId));
+      bo.appendChild(tt); bo.appendChild(el('span', 'mv-obra-acc', muda ? 'Mudar' : ''));
+      if (muda) { bo.setAttribute('aria-label', 'Obra: ' + (o ? o.nome : '') + '. Mudar'); bo.addEventListener('click', folhaObraGuia); } else bo.disabled = true;
+      cc.appendChild(bo);
+    }
+    /** «Escolher a obra» na mesma folha; fechar sem escolher volta à guia com tudo o que lá estava. Antes de aceitar uma obra ainda
+        não lida, lê-se (com rede): se o servidor recusa a leitura, esta conta não regista ali e diz-se porquê; sem rede, escolhe-se
+        e o servidor decide. */
+    function folhaObraGuia() {
+      var g = S.guia; if (!g) return;
+      var d = K.folha({ titulo: 'Escolher a obra', alta: K.obras().length > 6, segura: function () { mostrarGuia(); return true; }, corpo: function (cc) {
+        K.obras().forEach(function (o) {
+          var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === g.f.obraId)); b.setAttribute('data-obra', o.id); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
+          b.addEventListener('click', async function () {
+            if (o.id !== g.f.obraId) {
+              if (!P.entregasDe(K.cache(), o.id) && K.online() && !(S.semLivre && S.semLivre[o.id])) {
+                b.setAttribute('aria-busy', 'true'); await lerEnt(o.id); b.removeAttribute('aria-busy');
+                if (S.guia !== g) return;   // a guia fechou entretanto
+              }
+              if (!entLivreDisponivel(o.id)) { K.toast('Nesta obra não registas entregas sem pedido.', { ms: 3500 }); return; }
+              g.f.obraId = o.id;
+            }
+            mostrarGuia();
+          });
+          cc.appendChild(b);
+        });
+      } });
+      if (d) d.setAttribute('data-dono', 'ent-guia-obra');
+    }
     /** A folha da guia (S.guia): ao abrir e ao voltar da pergunta «Sair sem registar?», com o que já lá estava. */
     function mostrarGuia() {
       var g = S.guia; if (!g) return;
-      var d = K.folha({ b: true, alta: true, titulo: 'A guia desta entrega', sub: P.subGuia(g.f.receber, !g.f.paginas.length), corpo: corpoGuia, pe: peGuia, segura: function () {
+      var d = K.folha({ b: true, alta: true, titulo: tituloGuia(g.f), sub: subGuia(g.f), corpo: corpoGuia, pe: peGuia, segura: function () {
         var perde = S.guia && trabalhoGuia(S.guia.f); if (!perde) return false;   // C1: sem nada por perder, fecha
         perguntarSair({ titulo: 'Sair sem registar a entrega?', texto: 'Se saíres, perde-se o que tens nesta guia: ' + perde + '.', botao: 'Sair sem registar', voltar: 'Continuar a guia',
           sair: function () { S.guia = null; K.fecharFolha(); }, ficar: mostrarGuia });
@@ -528,7 +591,7 @@
     function redesenharGuia() {
       if (!guiaAberta()) return;
       var c = $('fx-c'), v = $('fx-s'), ae = document.activeElement, k = ae && c.contains(ae) ? ae.getAttribute('data-k') : null, pos = ae && typeof ae.selectionStart === 'number' ? ae.selectionStart : null, top = c.scrollTop;
-      if (v) { v.textContent = P.subGuia(S.guia.f.receber, !S.guia.f.paginas.length); v.hidden = !v.textContent; }
+      if (v) { v.textContent = subGuia(S.guia.f); v.hidden = !v.textContent; }
       limpar(c); corpoGuia(c); c.scrollTop = top; desenharPeGuia();
       if (k) { var y = c.querySelector('[data-k="' + k + '"]'); if (y) { try { y.focus({ preventScroll: true }); } catch (e) { y.focus(); } if (pos != null && typeof y.setSelectionRange === 'function') try { y.setSelectionRange(pos, pos); } catch (e) { /* nada */ } } }
     }
@@ -542,6 +605,7 @@
     function corpoGuia(cc) {
       var g = S.guia; if (!g) return;
       var f = g.f, n = f.paginas.length, prep = f.aPreparar || 0, L = P.LIMITES_ENT;
+      if (f.livre) obraGuia(cc, f);
       if (!n && !prep) {
         var vz = el('div', 'mv-fotos-vazio');
         vz.appendChild(botaoAdd('cam', 'cam', 'Fotografar a guia', '', 'm-cam', 'guia', 'b-ent-cam'));
@@ -588,7 +652,7 @@
       var g = S.guia; if (!g) return;
       var f = g.f, fl = P.faltaGuia(f), w = el('div', 'mvb-pilha');
       var b = bt('mvb-btn pri', fl ? fl.texto : 'Registar entrega'); b.id = 'b-ent-registar'; b.setAttribute('aria-disabled', fl ? 'true' : 'false'); b.addEventListener('click', registarEnt); w.appendChild(b);
-      if (!f.paginas.length && !f.aPreparar) { var s = bt('mvb-btn', 'Não há guia · só receber'); s.id = 'b-ent-sem'; s.addEventListener('click', semGuia); w.appendChild(s); }
+      if (!f.livre && !f.paginas.length && !f.aPreparar) { var s = bt('mvb-btn', 'Não há guia · só receber'); s.id = 'b-ent-sem'; s.addEventListener('click', semGuia); w.appendChild(s); }
       pe.appendChild(w);
     }
     /** «Não há guia · só receber»: o «recebi» da entrega 1, com Desfazer. */
@@ -603,18 +667,19 @@
       var f = g.f, fl = P.faltaGuia(f);
       if (fl) {
         if (fl.espera) return;
-        K.toast(fl.campo === 'paginas' ? 'Fotografa a guia: é obrigatória. Sem guia, toca em «Não há guia · só receber».' : fl.texto + '.', { ms: 3500 });
+        K.toast(fl.campo === 'paginas' ? (f.livre ? 'Fotografa a guia: é obrigatória.' : 'Fotografa a guia: é obrigatória. Sem guia, toca em «Não há guia · só receber».') : fl.texto + '.', { ms: 3500 });
         var y = $(fl.campo === 'paginas' ? 'b-ent-cam' : (fl.campo === 'fornecedor' ? 'c-ent-forn' : (fl.campo === 'guia' ? 'c-ent-guia' : (fl.campo === 'nota' ? 'c-ent-nota' : 'fr-FALTA')))); if (y && typeof y.focus === 'function') y.focus();
         return;
       }
+      if (f.livre && !entLivreDisponivel(f.obraId)) { K.toast('Nesta obra não registas entregas sem pedido. Muda a obra.', { ms: 3500 }); return; }
       aRegistar = true;
       try {
-        var s = K.sessao(), c = P.camposEnt(f), n = c.receber.length;
+        var s = K.sessao(), c = P.camposEnt(f), n = (c.receber || []).length;
         var it = P.itemEnt({ accao: 'criar', ent: { id: P.novoIdEnt(K.novoId), obraId: f.obraId }, obraId: f.obraId, campos: c, fotos: P.fotosGuia(f), recebeu: f.receber,
           contaId: K.contaId(), contaNome: s && s.nome, novoId: K.novoId, adiarMs: ADIAR, resumo: P.tituloEnt(c) });
         await porNaFila(it);
         S.guia = null; K.fecharFolha(); redesenharLista(); K.redesenharHoje();
-        comDesfazer(it, K.online() ? 'Entrega registada · ' + pl(n, 'material recebido', 'materiais recebidos') : 'Entrega guardada no telemóvel');
+        comDesfazer(it, K.online() ? 'Entrega registada' + (n ? ' · ' + pl(n, 'material recebido', 'materiais recebidos') : '') : 'Entrega guardada no telemóvel');
         if (!K.A.sessaoValida()) K.A.pedirLogin('Guardado no telemóvel · entra outra vez para seguir.');
       } finally { aRegistar = false; }
     }
@@ -631,7 +696,7 @@
         var b = bt('mvb-linha'); b.setAttribute('data-k', 'ent-' + e.id); b.setAttribute('data-ent', e.id);
         var se = el('span', 'mvb-selo neu'); se.appendChild(ic('guia')); b.appendChild(se);
         var t = el('span', 'mvb-linha-t'); t.appendChild(el('b', null, P.tituloEnt(e)));
-        t.appendChild(el('small', null, quandoEnt(e) + ' · ' + pl(ps, 'página', 'páginas') + (rc.length ? ' · recebeu ' + (rc[0].texto || 'material') + (rc.length > 1 ? ' e mais ' + (rc.length - 1) : '') : '')));
+        t.appendChild(el('small', null, quandoEnt(e) + ' · ' + pl(ps, 'página', 'páginas') + (rc.length ? ' · recebeu ' + (rc[0].texto || 'material') + (rc.length > 1 ? ' e mais ' + (rc.length - 1) : '') : ' · sem pedido')));
         b.appendChild(t); b.appendChild(el('span', 'mvb-estado ' + w.c, w.p));
         b.addEventListener('click', function () { abrirEnt(e.id); });
         cx.appendChild(b);
@@ -685,6 +750,7 @@
       if (e.guia) campo('N.º da guia', e.guia);
       campo('Está tudo bem?', e.ok !== false ? 'Sim' : ((e.frases || []).map(P.nomeFraseEnt).join(' · ') || 'Há um problema') + (e.nota ? ': ' + e.nota : ''));
       var rc = e.recebeu || [];
+      if (!rc.length) campo('Pedido', 'Sem pedido');   // 10 dez 2026: registada só com a guia
       if (rc.length) campo('Recebeu', rc.map(function (x) { return P.textoRecebeu(x) + (x.resultado && x.resultado !== 'recebido' ? ' (não ficou recebido: ' + (P.NAO_RECEBIDO[x.resultado] || 'já tinha mudado') + ')' : ''); }).join('; '));
       if (P.problemasDe(e).length) campo('Fotos do problema', String(P.problemasDe(e).length));
       if (e.autor && e.autor.eu && ps.length) campo('Envio', P.envioEnt(e).texto);
@@ -908,7 +974,7 @@
       temForm: function () { return !!S.form; },
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, redesenhar: function () { redesenharLista(); redesenharEnt(); },
       aoSair: aoSair, _estado: function () { return S; },
-      entDisponivel: entDisponivel, abrirGuia: abrirGuia, abrirEnt: abrirEnt, ligar: ligar,   // entrega 2
+      entDisponivel: entDisponivel, entLivreDisponivel: entLivreDisponivel, abrirGuia: abrirGuia, abrirGuiaLivre: abrirGuiaLivre, abrirEnt: abrirEnt, ligar: ligar,   // entrega 2
     };
   }
   self.DoeMovelPmEcra = { criar: criar };

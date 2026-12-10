@@ -208,6 +208,7 @@ h1, h2, p { margin: 0; }
   transition: border-color var(--d-rapido) ease-out;
 }
 .mv-obra-ic, .mv-res-ic { width: var(--mv-alvo); height: var(--mv-alvo); border-radius: var(--r-l); display: grid; place-items: center; background: var(--navyF); color: var(--navy); flex: none; }
+#c-ent-obra { margin-bottom: var(--e3); }   /* 10 dez 2026: a obra da Entrega sem pedido, por cima das páginas da guia */
 .mv-obra-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
 .mv-obra-cod { font-size: var(--mv-fs-leg); color: var(--t2); display: flex; align-items: center; gap: var(--e2); white-space: nowrap; overflow: hidden; }
 .mv-obra-cod code { font-family: var(--f-mono); font-weight: 600; color: var(--t2); }

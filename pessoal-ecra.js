@@ -698,7 +698,9 @@
     function descTipo(t) { return t.motivos ? t.motivos.join(' · ') : (t.parentesco ? 'Pede o parentesco' : (t.especificar ? 'Pede o que é (ex.: tribunal, júri)' : (t.oo ? 'Obra, visitas a clientes ou Sede DOE · dia completo ou umas horas' : (t.horas ? 'Dia completo ou só umas horas' : (t.presenca ? 'Dia completo' : ''))))); }
     function faltaTipo(v, f) {
       cabecalhoPasso(v, f, 'Que tipo?', null);
-      [['Faltas · valida o RH', AU.TIPOS.filter(function (t) { return !t.presenca; })], ['Fora do escritório · sem aprovação, o RH é informado', AU.TIPOS.filter(function (t) { return t.presenca; })]].forEach(function (gr) {
+      // A ordem de AU.TIPOS (a do computador, pedido do Pedro de 10 dez 2026: os mais comuns primeiro), por isso o grupo
+      // «Fora do escritório» (Out of Office, Teletrabalho) vem antes das faltas. «Por justificar» nunca é do próprio.
+      [['Fora do escritório · sem aprovação, o RH é informado', AU.TIPOS.filter(function (t) { return t.presenca; })], ['Faltas · valida o RH', AU.TIPOS.filter(function (t) { return !t.presenca && !t.soPorOutro; })]].forEach(function (gr) {
         var s = el('section', 'mv-sec'), h = el('div', 'mv-sec-h'), h2 = el('h2', null, gr[0]); h.appendChild(h2); s.appendChild(h);
         var g = el('div', 'mv-grupo'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', gr[0]);
         gr[1].forEach(function (t) { g.appendChild(opcao({ k: 'tp-' + t.k, rot: t.l, desc: descTipo(t), on: f.tipo === t.k, fn: function () { if (f.tipo !== t.k) { f.tipo = t.k; f.motivo = ''; f.horasCompleto = true; } S.formErro = null; desenharForm(); } })); });

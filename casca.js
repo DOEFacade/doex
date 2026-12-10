@@ -453,6 +453,8 @@
     if (TE && TE.disponivel()) ops.push(['tf', 'falta', 'Trabalho em falta', 'Foto, o que falta e onde']);
     if (BE && BE.disponivel()) ops.push(['bc', 'obra', 'Bloqueio do cliente', 'O que precisamos do cliente, foto e onde']);
     if (ME && ME.disponivel()) ops.push(['pm', 'caixa', 'Pedir material', 'O que precisas e até quando']);   // fatia 2b, entrega 1 (24 nov 2026)
+    var entLivre = !!(ME && ME.entLivreDisponivel && ME.entLivreDisponivel(obraHoje()));
+    if (entLivre) ops.push(['ent', 'guia', 'Entrega', 'A guia do material que chegou']);   // 10 dez 2026: a Entrega sem pedido, só quando o servidor a serve
     // Férias, faltas e despesas vivem SÓ no separador Pessoal (pedido do Pedro, repetido a 25 nov): o «+» é o registo de obra.
     folha({ titulo: 'Registar', corpo: function (cc) {
       ops.forEach(function (o) {
@@ -461,10 +463,14 @@
         if (o[0] === 'diario') { var e = estadoDiarioHoje(obraHoje()); if (!aceitaNovo(obraHoje(), hojeDia().dia) && !e.meu && !e.pend && !e.rascunho) extra = el('span', 'mv-rasc neu', 'Fechado'); else if (e.anulando) extra = el('span', 'mv-rasc', 'Anulado, por enviar'); else if (e.rascunho) extra = el('span', 'mv-rasc', 'Rascunho'); else if (e.pend) extra = el('span', 'mv-rasc', 'Por enviar'); else if (e.meu) extra = el('span', 'mv-rasc neu', 'Feito'); }
         if ((o[0] === 'tf' && TE.temRascunho()) || (o[0] === 'bc' && BE.temRascunho())) extra = el('span', 'mv-rasc', 'Rascunho');   // fecho da 2a: o «+» continua-o
         var b = linhaOp(o[1], o[2], o[3], extra); b.setAttribute('data-reg', o[0]);
-        b.addEventListener('click', function () { A.fecharFolhas(true); if (o[0] === 'ocorrencia') abrir('v-registo', false, true); else if (o[0] === 'tf') TE.abrirForm(obraHoje(), { daFolha: true }); else if (o[0] === 'bc') BE.abrirForm(obraHoje(), { daFolha: true }); else if (o[0] === 'pm') ME.abrirForm(obraHoje(), { daFolha: true }); else abrirDiario(obraHoje(), false, true); });   // o ecrã fica no lugar da entrada da folha (abrirDeFolha do protótipo)
+        b.addEventListener('click', function () {
+          // a Entrega sem pedido (10 dez 2026) é uma folha: abre-se NA MESMA folha do «+» (fechá-la antes deixava o «close» do <dialog>, que
+          // chega depois, a esconder a folha nova: aberta, sem a classe «on», invisível)
+          if (o[0] === 'ent') { ME.abrirGuiaLivre(obraHoje()); return; }
+          A.fecharFolhas(true); if (o[0] === 'ocorrencia') abrir('v-registo', false, true); else if (o[0] === 'tf') TE.abrirForm(obraHoje(), { daFolha: true }); else if (o[0] === 'bc') BE.abrirForm(obraHoje(), { daFolha: true }); else if (o[0] === 'pm') ME.abrirForm(obraHoje(), { daFolha: true }); else abrirDiario(obraHoje(), false, true); });   // o ecrã fica no lugar da entrada da folha (abrirDeFolha do protótipo)
         cc.appendChild(b);
       });
-      var emb = (TE && TE.disponivel() ? [] : ['trabalho em falta']).concat(BE && BE.disponivel() ? [] : ['bloqueio do cliente'], ME && ME.disponivel() ? [] : ['material']);   // a despesa é do Pessoal (separador próprio), não do «+»; a entrega não tem entrada no «+» (nasce do «Recebi» de um pedido, 10 dez 2026)
+      var emb = (TE && TE.disponivel() ? [] : ['trabalho em falta']).concat(BE && BE.disponivel() ? [] : ['bloqueio do cliente'], ME && ME.disponivel() ? [] : ['material']);   // a despesa é do Pessoal (separador próprio), não do «+»; a entrega não tem entrada no «+» (10 dez 2026: com `entregas-livres` tem a sua; sem ela, nasce do «Recebi» de um pedido)
       if (c.externa) emb = [];   // revisão da parte 4: uma conta externa não chega a nada da fatia 2 (contrato): não se lhe promete
       if (emb.length) cc.appendChild(el('p', 'mv-folha-txt mv-embreve-f', 'Em breve: ' + (emb.length > 1 ? emb.slice(0, -1).join(', ') + ' e ' : '') + emb[emb.length - 1] + '.'));
     } });
