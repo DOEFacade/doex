@@ -1080,3 +1080,8 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
   .hd-heroi .mvb-acoes { margin-top: var(--e4); }
   .hd-heroi > .mvb-btn { margin-top: var(--e4); }
 }
+
+/* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
+   controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
+   num retângulo ocre (visto pelo Pedro a 10 dez 2026). Fica no fim para ganhar a .mvb-heroi :focus-visible. */
+[data-foco-inicial]:focus, [data-foco-inicial]:focus-visible { outline: none; }
