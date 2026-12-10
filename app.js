@@ -752,14 +752,16 @@
     if (!b || b.hidden) return;
     var h = b.offsetHeight; if (h > 0) document.documentElement.style.setProperty('--mv-barra-h', h + 'px');
   }
-  // Teclado aberto: no iPhone o teclado não encolhe a página e a barra fixa ficava por baixo dele; sobe-se pelo
-  // visualViewport (--mv-tecl). No Android, o meta viewport (interactive-widget=resizes-content) encolhe a página.
+  // Teclado aberto: nos iPhone até ao iOS 18 o teclado não encolhe a página e a barra fixa ficava por baixo dele; sobe-se
+  // pelo visualViewport (--mv-tecl). No Android e no iOS 26 a página encolhe (interactive-widget=resizes-content).
+  var alturaSemTeclado = 0;   // a maior altura da janela vista sem campo com foco (ligarTeclado); garantirCampoVisivel compara com ela
   function ligarTeclado() {
     var vv = window.visualViewport, raiz = document.documentElement, alturaMax = window.innerHeight || 0, tAj = null;
     var campoComFoco = function () { var a = document.activeElement; return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|password|email)$/.test(a.type))); };
     var ajustar = function () {
       var tapado = vv ? Math.max(0, Math.round((window.innerHeight || 0) - vv.height - vv.offsetTop)) : 0;
       if (!campoComFoco() && (window.innerHeight || 0) > alturaMax) alturaMax = window.innerHeight;
+      alturaSemTeclado = alturaMax;
       var aberto = campoComFoco() && (tapado > 80 || (alturaMax - (window.innerHeight || 0)) > 120);
       raiz.style.setProperty('--mv-tecl', (aberto ? tapado : 0) + 'px');
       raiz.classList.toggle('mv-teclado', aberto);
@@ -788,13 +790,19 @@
     var visTopo = vv ? vv.offsetTop : 0, visFundo = (vv ? vv.offsetTop + vv.height : window.innerHeight);
     var raiz = document.documentElement, dentro = a.closest ? a.closest('.mv-folha-c') : null, r = a.getBoundingClientRect();
     var dlg = a.closest ? a.closest('.mv-folha') : null;
-    if (dlg) {   // a folha com um campo de texto ancora-se ao TOPO do que se vê (o teclado nunca tapa o topo; não depende de medir o teclado)
-      var altVis = visFundo - visTopo, semEncolher = altVis >= (window.innerHeight || 0) - 60;   // o iPhone nem sempre encolhe o que se vê
-      var altMax = semEncolher ? Math.floor((window.innerHeight || 0) * 0.46) : Math.floor(altVis - 16);
-      dlg.classList.add('mv-folha-topo');
-      // a folha alta (a guia, o pedido) vai até ao teclado: sem a faixa de véu por baixo, que um toque lia como «fechar»
-      var altPx = Math.max(200, altMax) + 'px';
-      dlg.style.top = Math.round(visTopo + 8) + 'px'; dlg.style.maxHeight = altPx; dlg.style.height = dlg.classList.contains('alta') ? altPx : 'auto';
+    if (dlg) {
+      // Com o teclado a tapar ou a encolher o ecrã, a folha ocupa o que se vê acima dele, colada ao topo; sem teclado fica em
+      // baixo, como sempre. Compara-se com a altura SEM teclado (alturaSemTeclado): o iPhone do iOS 26 encolhe a página como
+      // o Android, e a regra antiga («não encolheu → 46 % do ecrã») deixava a folha com o cabeçalho e o botão e sem o campo
+      // (10 dez 2026, guia da entrega).
+      var altVis = visFundo - visTopo, cheia = Math.max(alturaSemTeclado || 0, window.innerHeight || 0);
+      if (altVis < cheia - 120) {
+        var altPx = Math.max(200, Math.floor(altVis - 16)) + 'px';
+        dlg.classList.add('mv-folha-topo');
+        dlg.style.top = Math.round(visTopo + 8) + 'px'; dlg.style.maxHeight = altPx; dlg.style.height = dlg.classList.contains('alta') ? altPx : 'auto';
+      } else if (dlg.classList.contains('mv-folha-topo')) {
+        dlg.classList.remove('mv-folha-topo'); dlg.style.top = ''; dlg.style.maxHeight = ''; dlg.style.height = '';
+      }
       r = a.getBoundingClientRect();
     }
     if (dentro) {   // numa folha: rola o corpo da folha, não a página
