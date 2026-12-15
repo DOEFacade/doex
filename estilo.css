@@ -533,6 +533,7 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 /* barra de destinos */
 .mv-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr var(--mv-linha-g) 1fr 1fr; align-items: center; min-height: calc(var(--mv-nav-h) + var(--mv-sa-bot)); padding: 0 calc(var(--e2) + var(--mv-sa-dir)) var(--mv-sa-bot) calc(var(--e2) + var(--mv-sa-esq)); background: var(--fundo); border-top: 1px solid var(--filete); }
 .mv-nav.quatro > .mv-dest:first-child { grid-column: span 2; }   /* a conta só de telemóvel (24 nov 2026): Hoje · + · Obras · Conta; o «+» fica no meio, onde está para todos */
+.mv-nav.tres > .mv-dest { grid-column: span 2; }   /* o Diretor de Produção (15 dez 2026): Hoje · + · Obras, o «+» ao centro */
 .mv-dest { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--mv-fino); min-height: var(--mv-alvo-g); min-width: var(--mv-alvo); border: 0; background: none; color: var(--t2); font-size: var(--mv-fs-leg); font-weight: 600; border-radius: var(--r-l); padding: 0; }
 .mv-dest[aria-current="page"] { color: var(--navy); font-weight: 650; }
 .mv-dest { position: relative; }
@@ -1146,6 +1147,33 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .trf-erro { margin-top: var(--e2); }
 .trf-op { border-radius: var(--r-m); }
 .trf-outro { margin-top: var(--e2); }
+
+/* ── «Por validar» (Diretor de Produção, entrega 1, 15 dez 2026; protótipo movel-perfis, perfil «7 · Diretor de Produção»;
+   validar-ecra.js). Prefixo vld-. As peças são as de B (mvb-: herói, cartão, linha, selo, campos, botões, folha) e as do
+   kit (mv-chips, mv-campo, mv-faixa, mv-erro), na letra de B (13 · 17); aqui só o que é desta página: «acima do saldo», os
+   fornecedores do mapa em linhas compactas (o adjudicado com o fundo pos e o visto) e os motivos. Só tokens. ── */
+.mvb-linha-t small.vld-alerta { color: var(--ama); font-weight: 600; }
+.vld-msg { margin: 0; padding: var(--e3) var(--e4); }
+.vld-nota { margin: var(--e3) 0 0; padding: 0 var(--e1); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-txt); }
+.vld-sec > .vld-nota { padding: 0 var(--e4) var(--e3); }
+.vld-sec > .mv-faixa.vld-faixa { margin: 0 var(--e4) var(--e3); }
+.mv-faixa.vld-faixa { margin: var(--e3) 0 0; }   /* na folha */
+.vld-sec-h { margin: var(--e5) 0 var(--e2); font-size: var(--mv-fs-leg); font-weight: 600; color: var(--t2); }
+.mvb-campo.vld-bloco { flex-direction: column; align-items: flex-start; gap: var(--mv-fino); }
+.mvb-campo.vld-bloco > b { text-align: left; font-weight: 400; }
+.vld-forn { display: grid; gap: var(--e1); }
+.vld-f { padding: var(--e2) var(--e3); border-radius: var(--r-m); background: var(--papel2); }
+.vld-f.on { background: var(--posF); }
+.vld-f-l { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e3); }
+.vld-f-n { min-width: 0; display: flex; align-items: center; gap: var(--e1); font-size: var(--mv-fs-txt); font-weight: 600; overflow-wrap: anywhere; }
+.vld-f-n > .mv-ic { flex: none; width: var(--mv-ic-xp); height: var(--mv-ic-xp); color: var(--pos); stroke-width: var(--mv-traco-forte); }
+.vld-f-v { flex: none; font-size: var(--mv-fs-txt); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vld-f > small { display: block; margin-top: var(--mv-fino); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-sec); }
+.vld-f.on > small { color: var(--tinta); }
+.vld-motivos { margin: 0; padding: 0 0 0 var(--e5); font-size: var(--mv-fs-txt); line-height: var(--mv-lh-txt); }
+.vld-motivos li + li { margin-top: var(--e1); }
+.vld-obs { margin-top: var(--e4); }
+.vld-erro { margin-top: var(--e2); }
 
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
