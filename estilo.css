@@ -882,6 +882,20 @@ button.mv-pes-l:active { filter: var(--mv-premido); }
 .mv-pes-cal + .mv-leg { margin-top: var(--e3); }
 .mv-leg i.sel { background: var(--navy); }
 
+/* ── Pessoal, F4 (14 dez 2026): as horas e os atrasos (pessoal-ecra.js, horas.js; protótipo telemovel-perfis/pessoal.js,
+   pes-hora-nova). Prefixo mv-hr- (verificado livre). Só tokens: o − e o + de quarto em quarto de hora, o motivo em botões. ── */
+.mv-hr-acertar { display: flex; align-items: center; gap: var(--e3); margin-top: var(--e3); }
+.mv-hr-acertar > span { flex: 1; min-width: 0; font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-sec); }
+.mv-hr-passo { display: flex; align-items: center; flex: none; border: 1px solid var(--fileteF); border-radius: var(--r-l); overflow: hidden; }
+.mv-hr-passo > button { width: var(--mv-alvo); height: var(--mv-alvo); display: grid; place-items: center; color: var(--navy); background: none; border: 0; }
+.mv-hr-passo > button + button { border-left: 1px solid var(--filete); }
+.mv-hr-passo > button:active { filter: var(--mv-premido); }
+.mv-hr-passo .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
+.mv-hr-form .mv-segm.mv-hr-tipo { margin-top: var(--e3); }
+.mv-hr-form .mv-chips + .mv-in { margin-top: var(--e2); }
+.mv-pes-nota.mv-hr-obra { margin-top: var(--e2); }
+.mv-hr-mot { margin-bottom: var(--e3); }
+
 /* ── Pedidos de material (material-ecra.js, fatia 2b, entrega 1, 24 nov 2026; protótipo DOEX-Movel-Material-Prototipo.html).
    Prefixo pm- (verificado livre). Só tokens do guia (movel/estilo.css › :root): cor, espaço, raio, tipo de letra e alvos. ── */
 .pm-lin { background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); padding: var(--e3); margin-bottom: var(--e2); }

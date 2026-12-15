@@ -12,6 +12,12 @@
    Desfazer e o mesmo «Por enviar»; na folha de cada despesa as acções do `pode`. Corrigir uma despesa que já foi para a folha
    (Aguarda assinatura ou Paga) pede confirmação antes de enviar (`confirmouFolha`), e o 409 JA_NA_FOLHA leva ao mesmo aviso.
    Sem fotos de talão (decisão do Pedro): a fatura em papel é só sim/não, como no computador.
+   Fase 4 (14 dez 2026): as HORAS da própria pessoa, lidas a pedido da tabela do servidor (horas.js, GET e POST
+   /movel/pessoal/horas: registar, «Como ontem», corrigir e anular, só com a funcionalidade `horas`), e os ATRASOS (ver e
+   justificar, POST /movel/pessoal/atrasos, com `atrasos`). Antes da passagem (503 HORAS_POR_INSTALAR) ou com uma Edge antiga o
+   ecrã das horas diz que ainda não estão ligadas, nunca zero horas; a conta que o servidor recusa lê a razão dele. A cópia das
+   horas vive numa chave própria (`doeMovel.horas`, com a conta dentro) e sai com as outras leituras. As linhas «Horas» e
+   «Atrasos» do Pessoal só aparecem quando o servidor já conhece a F4 (`horas` ou `atrasos`).
    Desenho: o protótipo validado pelo Pedro (docs/prototipos/telemovel-perfis/pessoal.js). A lógica é a de pessoal.js e de
    ausencias.js (puras, testadas em Node); a casca dá o kit (`K`).
    Regras:
@@ -29,16 +35,18 @@
      (TOKEN_REVOGADO), ao Sair e quando entra outra conta, a casca apaga-a com as outras leituras. */
 (function () {
   'use strict';
-  var P = self.DoeMovelPessoal, D = self.DoeMovelDiario, AU = self.DoeMovelAus || null, DS = self.DoeMovelDesp || null;
+  var P = self.DoeMovelPessoal, D = self.DoeMovelDiario, AU = self.DoeMovelAus || null, DS = self.DoeMovelDesp || null, HR = self.DoeMovelHoras || null;
   if (!P || !D) return;
   var MS_RELER = 30 * 1000, ESPERAS = self.DOE_MOVEL_ESPERAS_LER || [5000, 30000, 120000], ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000;
-  var VISTAS = ['v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form'];   // + o formulário das despesas (F3)
+  var VISTAS = ['v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-pes-horas', 'v-pes-hora-form', 'v-pes-atrasos'];   // + o formulário das despesas (F3); as horas, o formulário delas e os atrasos (F4)
   var TIPO_EMPRESA = { ARQUITETO: 'Arquitecto', PROMOTOR: 'Promotor', CONSTRUTOR: 'Construtor', GESTOR_PROJECTO: 'Gestor de Projecto', PROJETISTA: 'Projectista' };
 
   function criar(K) {
     var S = estadoNovo();
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
-    function estadoNovo() { return { lendo: false, erro: '', fora: false, recusa: '', semLigacao: false, lidoMs: 0, falhas: 0, timer: null, filtroFer: 'seguir', vistaFer: 'lista', filtroFt: 'mes', filtroDp: 'reemb', copia: null, soMemoria: false, form: null, formErro: null, feito: null, dform: null, dformErro: null }; }
+    function estadoNovo() { return { lendo: false, erro: '', fora: false, recusa: '', semLigacao: false, lidoMs: 0, falhas: 0, timer: null, filtroFer: 'seguir', vistaFer: 'lista', filtroFt: 'mes', filtroDp: 'reemb', copia: null, soMemoria: false, form: null, formErro: null, feito: null, dform: null, dformErro: null,
+      // F4: as horas (os meses lidos vivem em hr.meses, a cópia da conta hr.conta; lendo e lidoMs por mês)
+      hr: { conta: '', meses: null, lendo: {}, lidoMs: {}, erro: '', porInstalar: '', recusa: '', semLigacao: false, falhas: 0, timer: null, mes: '' }, hform: null, hformErro: null }; }
     function feriados() { return self.DOE_MOVEL_FERIADOS || {}; }
     // ── A cópia da conta: em memória e no localStorage, na chave própria (P1) ──
     function lsLer() { try { return localStorage.getItem(P.LS_PESSOAL); } catch (e) { return null; } }
@@ -73,7 +81,11 @@
     /** A cópia do servidor, tal e qual (a base dos comandos: a `versao` que a pessoa viu). */
     function dados() { var c = copia(); return c ? c.data : null; }
     /** O que se mostra: a cópia com os comandos por enviar por cima (um pedido por enviar vê-se logo). */
-    function dadosVista() { var d = dados(); if (AU && d) d = AU.comPendentes(d, K.fila(), K.contaId(), feriados()); if (DS && d) d = DS.comPendentes(d, K.fila(), K.contaId()); return d; }
+    function dadosVista() {
+      var d = dados(); if (AU && d) d = AU.comPendentes(d, K.fila(), K.contaId(), feriados()); if (DS && d) d = DS.comPendentes(d, K.fila(), K.contaId());
+      if (HR && d && Array.isArray(d.atrasos)) d = Object.assign({}, d, { atrasos: HR.atrasosComPendentes(d.atrasos, K.fila(), K.contaId()) });   // F4: as justificações por enviar
+      return d;
+    }
     function naVista() { return VISTAS.indexOf(K.vista()) >= 0; }
 
     // ── Quem tem Pessoal (o servidor decide; a casca junta o quemVe()) ──
@@ -101,13 +113,15 @@
       if (r.ok) {
         guardarCopia(r.data);
         S.erro = ''; S.recusa = ''; S.semLigacao = false; S.falhas = 0; S.lidoMs = Date.now();
-        redesenhar(); return;
+        redesenhar();
+        if (horDisponivel()) lerHorasMes(mesAtual(), false);   // F4: o total do mês na linha «Horas» (a pedido, com o Pessoal)
+        return;
       }
       var f = P.falha(r);
       if (f.tipo === 'rede') { S.semLigacao = K.online(); redesenhar(); return; }
       if (f.tipo === 'embreve') { S.fora = true; S.foraTexto = f.texto; sair(f.texto); return; }
       if (f.tipo === 'recusa') {
-        apagarCopia();   // a conta deixou de ter Pessoal: a cópia não fica no telemóvel
+        apagarCopia(); apagarHoras();   // a conta deixou de ter Pessoal: a cópia (e a das horas) não fica no telemóvel
         S.recusa = f.code;
         if (f.tirar) { sair(f.texto); return; }
         S.erro = f.texto; K.desenharNav(); redesenhar(); return;   // revisão de 48b0111b (P2): a barra marca-o e o ecrã da conta diz este motivo
@@ -224,7 +238,8 @@
     //   (4) «A seguir», de 1 a 3 linhas: o que espera decisão, as próximas férias, o próximo feriado (o nome primeiro);
     //   (5) um só grupo de acessos (Férias · Faltas e ausências · Despesas) com o número vivo à direita;
     //   (6) «A minha conta ›» (a casca: uma linha que abre a folha da conta; o círculo do topo também).
-    // O nome aparece uma vez, na folha da conta. «Horas» e «Horas e atrasos» saem até existirem.
+    // O nome aparece uma vez, na folha da conta. «Horas» e «Horas e atrasos» saíram até existirem; voltam na F4 (14 dez 2026)
+    // como a acção «Horas» (só quando o servidor as recebe) e as linhas «Horas» e «Atrasos» dos acessos (quando conhece a F4).
     function desenharTopo() {
       var v = $('v-pessoal'); if (!v) return;
       comFoco(v, function () { corpoTopo(v); if (K.seccaoConta) K.seccaoConta(v); });
@@ -270,6 +285,7 @@
       var l = [];
       if (podeEscrever()) { l.push(['ferias', 'cal', 'Pedir férias', function () { abrirPedir('FERIAS'); }]); l.push(['falta', 'falta', 'Falta ou ausência', function () { abrirPedir(''); }]); }
       if (despPodeEscrever()) l.push(['despesa', 'etiqueta', 'Despesa', function () { abrirDespesa(); }]);
+      if (horPodeEscrever()) l.push(['horas', 'relogio', 'Horas', function () { abrirHoraNova(); }]);   // F4: o registo de hoje (pes-hora-nova)
       if (!l.length) return null;
       var w = el('div', 'mv-pes-acoes');
       l.forEach(function (a) { var b = bt('mv-pes-ab'); b.setAttribute('data-k', 'rap-' + a[0]); b.appendChild(ic(a[1])); b.appendChild(el('span', null, a[2])); b.addEventListener('click', a[3]); w.appendChild(b); });
@@ -313,6 +329,7 @@
       var vf = [[fm.mes + ': '], [fm.faltas, true], [fm.faltas === 1 ? ' falta' : ' faltas']]; if (fm.fora) vf.push([' · '], [fm.fora, true], [' fora']);
       g.appendChild(linha({ ico: 'falta', t: 'Faltas e ausências', v: valorEl(vf), k: 'ir-faltas', fn: function () { K.abrir('v-pes-faltas'); } }));
       g.appendChild(linha({ ico: 'etiqueta', t: 'Despesas', v: nd || Number(pr.valor) ? valorEl([[P.eur(pr.valor), true], [' por reembolsar']]) : valorEl([['nada por reembolsar']]), k: 'ir-despesas', fn: function () { K.abrir('v-pes-despesas'); } }));
+      acessosHoras(g, d);   // F4: Horas e Atrasos, só quando o servidor já os conhece
       s.appendChild(g);
       return s;
     }
@@ -533,10 +550,11 @@
 
     // ════════════════ F2: pedir, corrigir e cancelar (ausencias.js) ════════════════
     /** Os comandos desta conta na fila: os das ausências (tipo 'aus') e, desde a F3, os das despesas (tipo 'desp'). */
-    function meusNaFila() { return (AU ? AU.meus(K.fila(), K.contaId()) : []).concat(DS ? DS.meus(K.fila(), K.contaId()) : []).filter(function (q) { return !K.apagar[q.id]; }); }
-    /** A lógica de um item da fila: despesas.js para os 'desp', ausencias.js para os outros. */
-    function logica(q) { return q && q.tipo === 'desp' && DS ? DS : AU; }
-    function icItem(q) { return q.tipo === 'desp' ? 'etiqueta' : (AU && AU.cfg(q.tipoAus || (q.campos && q.campos.tipo)).ferias ? 'cal' : 'falta'); }
+    function meusNaFila() { return (AU ? AU.meus(K.fila(), K.contaId()) : []).concat(DS ? DS.meus(K.fila(), K.contaId()) : []).concat(HR ? HR.meus(K.fila(), K.contaId()) : []).filter(function (q) { return !K.apagar[q.id]; }); }
+    /** A lógica de um item da fila: despesas.js para os 'desp', horas.js para os 'hor' e 'atr' (F4), ausencias.js para os outros. */
+    function ehHoras(q) { return !!q && (q.tipo === 'hor' || q.tipo === 'atr'); }
+    function logica(q) { return q && q.tipo === 'desp' && DS ? DS : (ehHoras(q) && HR ? HR : AU); }
+    function icItem(q) { return q.tipo === 'desp' ? 'etiqueta' : (ehHoras(q) ? (q.tipo === 'atr' ? 'alerta' : 'relogio') : (AU && AU.cfg(q.tipoAus || (q.campos && q.campos.tipo)).ferias ? 'cal' : 'falta')); }
     function itemDaFila(id) { return id ? (K.fila().filter(function (q) { return q.id === id; })[0] || null) : null; }
     function agoraIso() { return new Date().toISOString(); }
     function estadoFila(q, emCurso) {
@@ -545,7 +563,7 @@
       if (q.adiadoAte && q.adiadoAte > agoraIso()) return 'Ainda dá para desfazer';
       if (!K.A.sessaoValida()) return 'À espera de entrares';
       if (!K.online()) return 'À espera de rede';
-      if (q.tipo === 'desp' ? !despDisponivel() : !ausDisponivel()) return 'À espera do servidor';
+      if (q.tipo === 'desp' ? !despDisponivel() : (q.tipo === 'hor' ? !horDisponivel() : (q.tipo === 'atr' ? !atrDisponivel() : !ausDisponivel()))) return 'À espera do servidor';
       return q.erro || 'Na fila';
     }
     function tirarDaFila(q) { K.tirarDaFila(q); K.apagarItem(q.id); }
@@ -969,9 +987,11 @@
 
     // ── «Por enviar»: um comando desta conta (a folha, e a linha do «Por enviar» da casca) ──
     /** Um comando à espera tem «Mudar»? (o de uma despesa só quando é um formulário: registar ou corrigir) */
-    function mudavel(q) { return q.tipo !== 'desp' || q.accao === 'registar' || q.accao === 'corrigir'; }
+    function mudavel(q) { return q.tipo === 'hor' ? (q.accao === 'criar' || q.accao === 'corrigir') : (q.tipo === 'atr' || q.tipo !== 'desp' || q.accao === 'registar' || q.accao === 'corrigir'); }
     function rotMudar(q) {
       if (q.tipo === 'desp') return q.confirmarFolha ? 'Confirmar e gravar' : (q.accao === 'registar' || q.accao === 'corrigir' ? 'Mudar' : 'Tentar outra vez');
+      if (q.tipo === 'hor') return q.confirmarFolha ? 'Confirmar e gravar' : (q.accao === 'criar' || q.accao === 'corrigir' ? 'Mudar' : (q.accao === 'anular' ? 'Anular outra vez' : 'Tentar outra vez'));
+      if (q.tipo === 'atr') return 'Mudar';
       return q.confirmar ? 'Confirmar e enviar' : (q.accao === 'cancelar' ? 'Cancelar outra vez' : 'Mudar');
     }
     function folhaItem(q) {
@@ -979,7 +999,7 @@
       K.folha({ titulo: L.tituloItem(q), sub: L.resumoItem(q) || q.resumo || '', corpo: function (cc) {
         if (par) cc.appendChild(faixa('neg', 'alerta', q.erro || 'Não entrou', 'Não foi aceite'));
         else cc.appendChild(el('p', 'mv-folha-txt', saiu ? 'Pode já ter seguido: a resposta do servidor ainda não chegou. Tenta outra vez quando houver rede.' : estadoFila(q, false) + '. Segue sozinho quando houver rede, com a app aberta.'));
-        if (par && !q.mudar) cc.appendChild(el('p', 'mv-folha-txt', q.tipo === 'desp' ? 'Isto não se resolve a mudar a despesa. Desiste aqui; se precisares, trata dela no computador.' : 'Isto não se resolve a mudar o pedido. Desiste dele aqui; se precisares, fala com o RH ou com a tua chefia.'));
+        if (par && !q.mudar) cc.appendChild(el('p', 'mv-folha-txt', q.tipo === 'desp' ? 'Isto não se resolve a mudar a despesa. Desiste aqui; se precisares, trata dela no computador.' : (q.tipo === 'hor' ? 'Isto não se resolve a mudar a linha. Desiste aqui; se as horas contam, regista-as outra vez ou trata delas no computador.' : (q.tipo === 'atr' ? 'Isto não se resolve a mudar a justificação. Desiste aqui; se precisares, fala com o RH.' : 'Isto não se resolve a mudar o pedido. Desiste dele aqui; se precisares, fala com o RH ou com a tua chefia.'))));
       }, pe: function (p) {
         var bts = [];
         if (par && q.mudar) { var bm = bt('mv-btn pri', rotMudar(q)); bm.id = 'b-pes-mudar'; bm.addEventListener('click', function () { K.fecharFolha(); mudar(q); }); bts.push(bm); }
@@ -993,6 +1013,8 @@
         do servidor; num cancelar que mudou, outra vez com a versão de agora. */
     function mudar(q, o) {
       if (q.tipo === 'desp') { mudarDesp(q, o); return; }
+      if (q.tipo === 'hor') { mudarHora(q, o); return; }
+      if (q.tipo === 'atr') { mudarAtraso(q); return; }
       var raw = registoBase(q.registoId);
       if (q.estado === 'parado' && q.confirmar) {
         var ex = (q.details && q.details.excesso) || [];
@@ -1014,19 +1036,21 @@
     }
     function linhaFila(q, emCurso) {
       var par = q.estado === 'parado', saiu = !par && (emCurso || !!q.tentou), acoes = [];
-      if (par && q.mudar) acoes.push(['lapis', q.tipo === 'desp' ? (q.confirmarFolha ? 'Confirmar' : rotMudar(q)) : (q.confirmar ? 'Confirmar' : (q.accao === 'cancelar' ? 'Cancelar outra vez' : 'Mudar')), function () { mudar(q); }]);
+      if (par && q.mudar) acoes.push(['lapis', q.tipo === 'desp' || ehHoras(q) ? (q.confirmarFolha ? 'Confirmar' : rotMudar(q)) : (q.confirmar ? 'Confirmar' : (q.accao === 'cancelar' ? 'Cancelar outra vez' : 'Mudar')), function () { mudar(q); }]);
       else if (!par && !saiu) { if (mudavel(q)) acoes.push(['lapis', 'Mudar', function () { mudar(q); }]); acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } q.adiadoAte = ''; K.drenar(true); }]); }
       else if (!par) acoes.push(['atual', 'Tentar agora', function () { K.drenar(true); }]);
       var L = logica(q);
       return { ic: icItem(q), titulo: L.tituloItem(q), resumo: L.resumoItem(q) || q.resumo || '', estado: estadoFila(q, emCurso) + (saiu && !emCurso ? ' · pode já ter seguido' : ''), cls: par ? 'neg' : null, acoes: acoes, apagar: par || !saiu };
     }
     /** O comando que se está a mudar não sai enquanto o formulário dele está aberto (só nesta abertura, em memória). */
-    function retido(q) { return !!(S.form && S.form.deItem === q.id && K.vista() === 'v-pes-form') || !!(S.dform && S.dform.deItem === q.id && K.vista() === 'v-pes-desp-form'); }
+    function retido(q) { return !!(S.form && S.form.deItem === q.id && K.vista() === 'v-pes-form') || !!(S.dform && S.dform.deItem === q.id && K.vista() === 'v-pes-desp-form') || !!(S.hform && S.hform.deItem === q.id && K.vista() === 'v-pes-hora-form') || S.atrRetido === q.id; }
 
     // ── O envio (chamado pelo drenar da casca, item a item) ──
     function processar(q) { return logica(q).processar(q, K.deps()); }
     async function aoResultado(q, res) {
       if (q.tipo === 'desp') { aoResultadoDesp(q, res); return; }
+      if (q.tipo === 'hor') { aoResultadoHora(q, res); return; }
+      if (q.tipo === 'atr') { aoResultadoAtraso(q, res); return; }
       var noFeito = S.feito && S.feito.itemId === q.id && K.vista() === 'v-pes-feito';
       if (res.estado === 'entregue' && q.registo) {
         atualizarCopia(q.registo);
@@ -1226,28 +1250,510 @@
       redesenhar();
     }
 
-    function desenhar(v) { if (v === 'v-pessoal') desenharTopo(); else if (v === 'v-pes-ferias') desenharFerias(); else if (v === 'v-pes-faltas') desenharFaltas(); else if (v === 'v-pes-despesas') desenharDespesas(); else if (v === 'v-pes-form') desenharForm(); else if (v === 'v-pes-feito') desenharFeito(); else if (v === 'v-pes-desp-form') desenharDespForm(); }
+    // ════════════════ F4: as horas (horas.js) e os atrasos ════════════════
+    // Desenho: docs/prototipos/telemovel-perfis/pessoal.js (pes-horas, pes-hora-nova, pes-hora-det, pes-hora-anular, pes-atrasos,
+    // pes-atraso-det). O detalhe de uma linha e o de um atraso são folhas (como os de férias, faltas e despesas), não ecrãs.
+    /** O servidor recebe as horas desta conta (`horas`: o SQL da F4 e a passagem feita). */
+    function horDisponivel() { return !!HR && HR.disponivel(K.funcsPessoal()); }
+    /** E justifica os atrasos (`atrasos`: o SQL da F4). */
+    function atrDisponivel() { return !!HR && HR.atrDisponivel(K.funcsPessoal()); }
+    /** O servidor já conhece a F4: as linhas «Horas» e «Atrasos» aparecem (antes da passagem, as horas dizem que não estão ligadas). */
+    function f4Conhecida() { return horDisponivel() || atrDisponivel(); }
+    function horPodeEscrever() { return horDisponivel() && ativo() && !S.hr.porInstalar && !S.hr.recusa; }
+    function hojeTxt() { return K.hojeDia().dia; }   // nunca o da cópia do Pessoal, que pode ser de ontem
+    function mesAtual() { return String(hojeTxt()).slice(0, 7); }
+    // ── A cópia das horas: em memória e no localStorage, na chave própria, com a conta dentro ──
+    function hrLsLer() { try { return localStorage.getItem(HR.LS_HORAS); } catch (e) { return null; } }
+    function hrLsApagar() { try { localStorage.removeItem(HR.LS_HORAS); } catch (e) { /* sem armazenamento */ } }
+    function horasMeses() {
+      var conta = K.contaId(); if (!conta || !HR) return {};
+      if (S.hr.meses && S.hr.conta === conta) return S.hr.meses;
+      var t = hrLsLer(), m = t ? HR.deGuardado(t, conta) : null;
+      if (t && !m) hrLsApagar();   // de outra conta (ou estragada): sai do telemóvel
+      S.hr.conta = conta; S.hr.meses = m || {};
+      return S.hr.meses;
+    }
+    function gravarHoras() { var t = HR.paraGuardar(K.contaId(), horasMeses()), ok = false; if (t) { try { localStorage.setItem(HR.LS_HORAS, t); ok = true; } catch (e) { ok = false; } } if (!ok) hrLsApagar(); }
+    function apagarHoras() { if (!HR) return; S.hr.meses = null; S.hr.conta = ''; hrLsApagar(); }
+    function mesLido(m) { var x = horasMeses()[m]; return x ? x.data : null; }
+    /** O mês m como se mostra: a leitura com os comandos por enviar por cima (ou só eles, sem leitura: `semLeitura`). */
+    function mesVista(m) { var d = mesLido(m); return HR.comPendentes(d, m, K.fila(), K.contaId(), function (id) { return HR.rotuloObra(id, (dados() || {}).obras, horasMeses()); }); }
+    function registoHoraBase(id) {
+      var ms = horasMeses(), r = null;
+      Object.keys(ms).forEach(function (k) { var d = ms[k] && ms[k].data; if (!d) return; (d.linhas || []).concat((d.ontem && d.ontem.linhas) || []).forEach(function (h) { if (h && h.id === id) r = h; }); });
+      return r;
+    }
+    /** Lê um mês das horas (a pedido: ao abrir as horas, ao mudar de mês, com o Pessoal para o total do mês). */
+    async function lerHorasMes(m, forcar) {
+      if (!HR || !horDisponivel() || S.hr.lendo[m] || !K.sessao()) return;
+      if (!K.online() || !K.A.sessaoValida()) { redesenhar(); return; }
+      if (!forcar && Date.now() - (S.hr.lidoMs[m] || 0) < MS_RELER && mesLido(m)) { redesenhar(); return; }
+      var conta = K.contaId();
+      S.hr.lendo[m] = true; clearTimeout(S.hr.timer); redesenhar();
+      var r;
+      try { r = await HR.lerHoras(K.deps(), m); } finally { S.hr.lendo[m] = false; }
+      if (K.contaId() !== conta) return;   // entrou outra conta entretanto: esta leitura não é dela
+      if (r.ok && r.data && Array.isArray(r.data.linhas)) {
+        horasMeses()[HR.mesOk(r.data.mes) ? r.data.mes : m] = { data: r.data, lidoEm: r.data.lidoEm || new Date().toISOString() };
+        gravarHoras();
+        S.hr.erro = ''; S.hr.porInstalar = ''; S.hr.recusa = ''; S.hr.semLigacao = false; S.hr.falhas = 0; S.hr.lidoMs[m] = Date.now();
+        redesenhar(); if (K.vista() === 'v-pes-hora-form') desenharOntem();
+        return;
+      }
+      var f = HR.falha(r);
+      if (f.tipo === 'rede') { S.hr.semLigacao = K.online(); redesenhar(); return; }
+      // antes da passagem, depois de um recuo ou com uma Edge antiga: a cópia já não é a verdade (o computador é); nunca zero horas
+      if (f.tipo === 'porInstalar') { S.hr.porInstalar = f.texto; apagarHoras(); redesenhar(); return; }
+      if (f.tipo === 'recusa') { S.hr.recusa = f.texto; apagarHoras(); redesenhar(); return; }
+      if (f.tipo === 'login') { K.talvezLogin({ accao: 'login', texto: f.texto, revogado: f.revogado }); return; }
+      S.hr.erro = f.texto;
+      if (f.tipo === 'repetir') {
+        var ms = Math.max(ESPERAS[Math.min(S.hr.falhas, ESPERAS.length - 1)], (f.retryAfter || 0) * 1000); S.hr.falhas++;
+        S.hr.timer = setTimeout(function () { if (naVista()) lerHorasMes(m, true); }, ms);
+      }
+      redesenhar();
+    }
+    /** A linha da data das horas: quando foi lido o mês, ou «sem rede · a cópia é das 08:12». Um toque volta a ler. */
+    function linhaDataHoras(m) {
+      var x = horasMeses()[m], d = el('div', 'mv-hdata'), t, ama = false, dd = x ? D.textoDados(x.lidoEm, new Date()) : '';
+      if (S.hr.lendo[m]) t = x ? 'a atualizar…' : 'a ler…';
+      else if (!K.online()) { t = x ? 'sem rede · a cópia é ' + dd : 'sem rede · ainda sem dados'; ama = true; }
+      else if (!K.A.sessaoValida()) { t = x ? 'sessão acabada · a cópia é ' + dd : 'sessão acabada · ainda sem dados'; ama = true; }
+      else if (S.hr.semLigacao) { t = x ? 'sem ligação ao servidor · a cópia é ' + dd : 'sem ligação ao servidor'; ama = true; }
+      else if (!x) t = 'ainda sem dados';
+      else if (/^de /.test(dd)) { t = 'a cópia é ' + dd; ama = true; }
+      else t = 'atualizado às ' + dd.replace(/^das /, '');
+      if (ama) d.classList.add('ama');
+      var b = bt('', t); b.setAttribute('data-k', 'hr-data'); b.setAttribute('aria-label', t + '. Tocar para atualizar');
+      b.addEventListener('click', function () { if (!K.online()) { K.toast('Sem rede. Fica a cópia que já tinhas.'); return; } if (!K.A.sessaoValida()) { entrarOutraVez(); return; } lerHorasMes(m, true); });
+      d.appendChild(b);
+      return d;
+    }
+    // ── As linhas «Horas» e «Atrasos» do Pessoal ──
+    function acessosHoras(g, d) {
+      if (!HR || !f4Conhecida()) return;
+      var vh, m = mesAtual();
+      if (!horDisponivel() || S.hr.porInstalar) vh = valorEl([['ainda não ligadas']]);
+      else if (S.hr.recusa) vh = valorEl([['sem acesso']]);
+      else {
+        var x = mesVista(m);
+        if (x && !x.semLeitura) { var t = HR.totais(x.linhas), p = [[HR.rotuloMes(m) + ': '], [HR.hTxt(t.total), true]]; if (t.extra) p.push([' · '], [HR.hTxt(t.extra), true], [' extra']); vh = valorEl(p); }
+        else vh = valorEl([[!K.online() ? 'sem rede' : (S.hr.erro && !S.hr.lendo[m] ? 'por ler' : 'a ler…')]]);   // «A ler…» nunca é zero
+      }
+      g.appendChild(linha({ ico: 'relogio', t: 'Horas', v: vh, k: 'ir-horas', fn: function () { abrirHoras(); } }));
+      if (!Array.isArray(d.atrasos)) return;   // null: o SQL da F4 ainda não está lá
+      var ca = HR.contaAtrasos(d.atrasos);
+      g.appendChild(linha({ ico: 'alerta', t: 'Atrasos', v: valorEl(ca.semJust ? [[ca.semJust, true], [' por justificar']] : (ca.n ? [[ca.n, true], [' em ' + d.ano]] : [['nenhum em ' + d.ano]])), k: 'ir-atrasos', fn: function () { K.abrir('v-pes-atrasos'); } }));
+    }
+    function abrirHoras() {
+      S.hr.mes = S.hr.mes || mesAtual();
+      K.abrir('v-pes-horas');
+      lerHorasMes(S.hr.mes, false);
+    }
+
+    // ── O registo de horas (pes-horas) ──
+    function estadoHora(h) {
+      if (h.comErro) return { t: 'Não entrou', cls: 'neg' };
+      if (h.anulada && h.porEnviar) return { t: 'A anular', cls: 'ama' };
+      if (h.porEnviar) return { t: 'Por enviar', cls: 'ama' };
+      return h.tipo === 'EXTRA' ? { t: 'Extra', cls: 'ama' } : { t: 'Normal', cls: 'nav' };
+    }
+    function linhaHora(h) {
+      var e = estadoHora(h);
+      return linha({ ic: 'relogio', cls: e.cls === 'neg' ? 'neg' : (h.tipo === 'EXTRA' || h.porEnviar ? 'ama' : ''), t: HR.obraCurta(h) + ' · ' + HR.hTxt(h.horas),
+        s: (h.descricao || 'Sem descrição') + (h.folha ? ' · na folha' : ''), est: e, k: 'hr-' + h.id, fn: aoTocar(h, folhaHora) });
+    }
+    function linkAtrasos(v) {
+      var d = dadosVista(); if (!d || !Array.isArray(d.atrasos)) return;
+      v.appendChild(grupo('Atrasos', [linha({ ic: 'alerta', t: 'Os meus atrasos', s: 'Lançados pelo RH ou pelo chefe de equipa', k: 'hr-atrasos', fn: function () { K.abrir('v-pes-atrasos'); } })]));
+    }
+    function desenharHoras() {
+      var v = $('v-pes-horas'); if (!v || !HR) return;
+      comFoco(v, function () {
+        var m = S.hr.mes || mesAtual();
+        var ld = el('p', 'mv-lead', 'Registo de horas · só as tuas'); ld.tabIndex = -1; ld.setAttribute('data-foco-inicial', ''); v.appendChild(ld);
+        if (!horDisponivel() || S.hr.porInstalar) {   // antes da passagem (ou depois de um recuo): nada de zeros
+          v.appendChild(faixa('ama', 'alerta', S.hr.porInstalar || HR.POR_INSTALAR, 'Ainda não ligado'));
+          linkAtrasos(v); return;
+        }
+        if (S.hr.recusa) { v.appendChild(faixa('ama', 'alerta', S.hr.recusa)); return; }
+        v.appendChild(linhaDataHoras(m));
+        if (S.hr.erro) v.appendChild(faixa('ama', 'alerta', S.hr.erro));
+        var ma = mesAtual();
+        v.appendChild(segm('Mês', [[ma, 'Este mês'], [HR.mesAnterior(ma), 'Mês passado']], m, 'hm', function (x) { S.hr.mes = x; desenharHoras(); lerHorasMes(x, false); }));
+        var d = mesVista(m), nomeMes = HR.rotuloMes(m, String(ma).slice(0, 4));
+        if (!d) {
+          v.appendChild(el('p', 'mv-nada', S.hr.lendo[m] || (K.online() && K.A.sessaoValida() && !S.hr.erro) ? 'A ler as tuas horas…' : 'Ainda não tenho as tuas horas de ' + nomeMes + ' neste telemóvel: aparecem quando houver rede.'));
+        } else {
+          HR.avisosLeitura(d.avisos).forEach(function (a) { v.appendChild(faixa(a.cls, 'alerta', a.texto, a.titulo)); });
+          if (d.semLeitura) v.appendChild(el('p', 'mv-pes-nota', 'Ainda não li as tuas horas de ' + nomeMes + ': o total aparece quando houver rede. Abaixo, só o que tens por enviar.'));
+          else {
+            var t = HR.totais(d.linhas), cart = el('div', 'mv-grupo mv-pes-cart'), tot = el('div', 'mv-pes-tot');
+            tot.appendChild(el('small', null, 'Total de ' + nomeMes)); tot.appendChild(el('b', null, HR.hTxt(t.total)));
+            tot.appendChild(el('small', null, HR.hTxt(t.normais) + ' normais · ' + HR.hTxt(t.extra) + ' extra · ' + t.n + (t.n === 1 ? ' registo' : ' registos')));
+            cart.appendChild(tot); v.appendChild(cart);
+          }
+        }
+        if (horPodeEscrever()) { var bn = bt('mv-btn pri mv-pes-acao', 'Novo registo'); bn.setAttribute('data-k', 'hr-novo'); bn.insertBefore(ic('mais'), bn.firstChild); bn.addEventListener('click', function () { abrirHoraNova(); }); v.appendChild(bn); }
+        if (d) {
+          var gs = HR.porDia(d.linhas);
+          if (!gs.length && !d.semLeitura) v.appendChild(el('p', 'mv-nada', 'Sem horas registadas em ' + nomeMes + '.'));
+          gs.forEach(function (g) { v.appendChild(grupo(g.dia ? D.textoDiaCurto(g.dia) : 'Sem data', g.itens.map(linhaHora), HR.hTxt(g.total))); });
+        }
+        linkAtrasos(v);
+        v.appendChild(el('p', 'mv-pes-nota', 'A folha do mês imprime-se e assina-se no computador (Registo de horas › Imprimir Folha).'));
+      });
+    }
+    // ── Uma linha (pes-hora-det), Corrigir e Anular (pes-hora-anular) ──
+    function folhaHora(id) {
+      var m = S.hr.mes || mesAtual(), d = mesVista(m), h = d && porId(d.linhas, id); if (!h) return;
+      var raw = registoHoraBase(id), pode = (raw && raw.pode) || [], podeMexer = horPodeEscrever() && !h.porEnviar && !!raw;
+      K.folha({ titulo: HR.hTxt(h.horas) + ' · ' + HR.obraCurta(h), sub: D.textoDiaCurto(h.dia), alta: true, corpo: function (cc) {
+        cc.appendChild(pilula(estadoHora(h)));
+        faixaErroRegisto(cc, h);
+        cc.appendChild(K.rlinha('Data', D.textoDiaCurto(h.dia)));
+        cc.appendChild(K.rlinha('Obra', h.obraId ? (h.obraRotulo || 'Obra') : HR.INTERNO));
+        cc.appendChild(K.rlinha('Descrição', h.descricao || '—'));
+        cc.appendChild(K.rlinha('Horas', HR.hTxt(h.horas)));
+        cc.appendChild(K.rlinha('Tipo', h.tipo === 'EXTRA' ? 'Extra' : 'Normal'));
+        if (h.notas) cc.appendChild(K.rlinha('Notas', h.notas));
+        if (h.folha) cc.appendChild(faixa('ama', 'alerta', 'Já foi para a folha de horas impressa' + (h.folha.em ? ' (' + P.quando(h.folha.em) + ')' : '') + '. Se a corrigires ou anulares, a folha em papel não muda: imprime outra no computador.', 'Na folha'));
+      }, pe: !podeMexer || (pode.indexOf('corrigir') < 0 && pode.indexOf('anular') < 0) ? null : function (pe) {
+        var dois = el('div', 'mv-pe2');
+        if (pode.indexOf('corrigir') >= 0) { var bc = bt('mv-btn', 'Corrigir'); bc.id = 'b-hr-corrigir'; bc.addEventListener('click', function () { K.fecharFolha(); abrirHoraForm(HR.formDoRegisto(raw)); }); dois.appendChild(bc); }
+        if (pode.indexOf('anular') >= 0) { var ba = bt('mv-btn neg', 'Anular'); ba.id = 'b-hr-anular'; ba.addEventListener('click', function () { folhaAnularHora(raw); }); dois.appendChild(ba); }
+        pe.appendChild(dois.children.length === 1 ? dois.firstChild : dois);
+      } });
+    }
+    var TEXTO_HORA = { criar: 'Registo de horas guardado', corrigir: 'Registo corrigido', anular: 'Registo anulado · fica guardado', 'copiar-dia': 'A copiar o dia' };
+    /** Anular: o motivo é obrigatório (um toque ou escrito), como no computador; nada se apaga. Uma linha já na folha leva a
+        confirmação na mesma folha (a pessoa lê-a antes de anular). */
+    function folhaAnularHora(raw) {
+      var motivo = '';
+      var erro = function (t) { var e = $('pes-h-motivo-erro'); if (!e) return; limpar(e); e.hidden = !t; if (t) { e.appendChild(ic('alerta')); e.appendChild(el('span', null, t)); } };
+      K.folha({ titulo: 'Anular este registo de horas?', corpo: function (cc) {
+        cc.appendChild(el('p', 'mv-folha-txt', [D.textoDiaCurto(raw.dia), HR.obraCurta(raw), HR.hTxt(raw.horas)].join(' · ') + '. Deixa de contar nas tuas horas. Fica guardado, com o motivo, quem anulou e quando: nada é apagado. Se as horas contarem afinal, regista-as outra vez.'));
+        if (raw.folha) cc.appendChild(faixa('ama', 'alerta', 'Já foi para a folha de horas impressa: a folha em papel não muda. Depois de anular, imprime outra no computador.', 'Na folha'));
+        cc.appendChild(rotulo('Porquê?', null, true));
+        var w = el('div', 'mv-chips envolve mv-hr-mot'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Porquê?');
+        HR.MOTIVOS_ANULAR.forEach(function (x, i) { var b = bt('mv-chip', x); b.setAttribute('aria-pressed', 'false'); b.setAttribute('data-k', 'hr-mot-' + i); b.addEventListener('click', function () { motivo = motivo === x ? '' : x; [].forEach.call(w.children, function (y) { y.setAttribute('aria-pressed', String(y.textContent === motivo)); }); erro(''); }); w.appendChild(b); });
+        cc.appendChild(w);
+        cc.appendChild(rotulo('Ou escreve', 'pes-h-motivo'));
+        var t = el('textarea', 'mv-campo curto'); t.id = 'pes-h-motivo'; t.maxLength = HR.LIMITES.motivo; t.placeholder = 'Ex.: registei o mesmo dia duas vezes'; t.setAttribute('autocapitalize', 'sentences'); t.setAttribute('aria-describedby', 'pes-h-motivo-erro'); t.setAttribute('data-k', 'hr-motivo');
+        t.addEventListener('input', function () { erro(''); });
+        cc.appendChild(t);
+        var e = el('p', 'mv-erro'); e.id = 'pes-h-motivo-erro'; e.setAttribute('role', 'alert'); e.hidden = true; cc.appendChild(e);
+      }, pe: function (p) {
+        var dois = el('div', 'mv-pe2'), a = bt('mv-btn', 'Manter'), b = bt('mv-btn neg', 'Anular registo'); b.id = 'b-hr-anular-ok';
+        a.addEventListener('click', function () { K.fecharFolha(); });
+        b.addEventListener('click', function () {
+          var tx = String(($('pes-h-motivo') || {}).value || '').trim();
+          if ((!motivo || motivo === 'Outro') && !tx) { erro(motivo === 'Outro' ? 'Escreve porquê.' : 'Escolhe porquê, ou escreve.'); K.A.focar(motivo === 'Outro' ? $('pes-h-motivo') : b); return; }
+          var mf = motivo && motivo !== 'Outro' ? motivo + (tx ? ': ' + tx : '') : tx;
+          if (mf.length > HR.LIMITES.motivo) { erro('O motivo tem mais de ' + HR.LIMITES.motivo + ' caracteres.'); return; }
+          K.fecharFolha();
+          porComando(HR.itemComando({ accao: 'anular', registo: raw, motivo: mf, confirmouFolha: !!raw.folha, contaId: K.contaId(), contaNome: contaNome(), novoId: K.novoId, adiarMs: ADIAR }), TEXTO_HORA.anular);
+        });
+        dois.appendChild(a); dois.appendChild(b); p.appendChild(dois);
+      } });
+    }
+    /** Já foi para a folha (a correcção, e o 409 JA_NA_FOLHA): avisa antes de gravar. */
+    function folhaConfirmarHoras(h, aoConfirmar) {
+      var fo = (h && h.folha) || null;
+      K.folha({ titulo: 'Já foi para a folha', corpo: function (cc) {
+        cc.appendChild(el('p', 'mv-folha-txt', 'Esta linha já foi para a folha de horas impressa' + (fo && fo.em ? ' (' + P.quando(fo.em) + ')' : '') + '. A folha em papel não muda: depois de gravar, imprime outra no computador e, se a outra já estava assinada, leva a nova a assinar.'));
+      }, pe: function (p) {
+        var dois = el('div', 'mv-pe2'), a = bt('mv-btn', 'Rever'), b = bt('mv-btn pri', 'Confirmar e gravar'); b.id = 'b-hr-folha-ok';
+        a.addEventListener('click', function () { K.fecharFolha(); }); b.addEventListener('click', function () { K.fecharFolha(); aoConfirmar(); });
+        dois.appendChild(a); dois.appendChild(b); p.appendChild(dois);
+      } });
+    }
+    // ── Registar e corrigir (pes-hora-nova) ──
+    function abrirHoraNova(o) {
+      if (!horPodeEscrever()) { K.toast(S.hr.porInstalar || S.hr.recusa || HR.POR_INSTALAR); return; }
+      var f = HR.formNovo(hojeTxt()); f.diaModo = 'hoje';
+      abrirHoraForm(f, o);
+      lerHorasMes(mesAtual(), false);   // para o «Como ontem» (o dia útil de antes vem com o mês)
+    }
+    function abrirHoraForm(f, o) {
+      var hoje = hojeTxt();
+      if (!f.diaModo) f.diaModo = f.dia === hoje ? 'hoje' : (f.dia === D.somarDias(hoje, -1) ? 'ontem' : 'outro');
+      S.hform = f; S.hformErro = null; K.abrir('v-pes-hora-form', !!(o && o.substituir), !!(o && o.daFolha));
+    }
+    /** «Como ontem»: o dia útil anterior (o que o servidor dá com o mês de hoje), só num registo novo. */
+    function desenharOntem() {
+      var w = $('pes-h-ontem'), f = S.hform; if (!w || !f) return;
+      limpar(w); w.hidden = true;
+      if (f.accao !== 'criar' || f.deItem || !horPodeEscrever()) return;
+      var lm = mesLido(mesAtual()), o = lm && lm.ontem, hoje = hojeTxt();
+      if (!o || !o.dia || o.dia >= hoje || !(o.linhas || []).length) return;
+      if (K.fila().some(function (q) { return q.tipo === 'hor' && q.accao === 'copiar-dia' && q.contaId === K.contaId() && q.registoId === 'copiar:' + o.dia + '>' + hoje && q.estado !== 'entregue'; })) return;
+      var quando = o.dia === D.somarDias(hoje, -1) ? 'ontem' : D.textoDiaCurto(o.dia);
+      var g = el('div', 'mv-grupo mv-pes-cart');
+      g.appendChild(linha({ ic: 'atual', cls: 'nav', t: 'Repetir ' + (quando === 'ontem' ? 'o dia de ontem' : quando) + ' · ' + HR.hTxt(o.total), s: o.linhas.map(function (h) { return HR.obraCurta(h) + ' ' + HR.hTxt(h.horas); }).join(' + '), k: 'hr-como-ontem', fn: function () { comoOntem(o, hoje); } }));
+      w.appendChild(rotulo('Como ' + quando)); w.appendChild(g); w.hidden = false;
+    }
+    function comoOntem(o, hoje) {
+      var q = HR.itemComando({ accao: 'copiar-dia', de: o.dia, para: hoje, linhasOrigem: o.linhas, contaId: K.contaId(), contaNome: contaNome(), novoId: K.novoId, adiarMs: ADIAR });
+      S.hform = null; K.voltar();
+      porComando(q, (o.linhas.length === 1 ? '1 registo' : o.linhas.length + ' registos') + ' de ' + D.textoDiaCurto(o.dia) + ' para hoje · ' + HR.hTxt(o.total));
+    }
+    function obrasForm() { var d = dados(); return ((d && d.obras) || []).filter(function (o) { return o && o.id; }); }
+    function folhaObrasHora() {
+      var f = S.hform; if (!f) return;
+      K.folha({ titulo: 'Em que obra?', alta: true, corpo: function (cc) {
+        var g = el('div', 'mv-grupo mv-pes-oo'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', 'Obra');
+        var escolher = function (id, rot) { return function () { f.obraId = id; f.obraRotulo = rot; S.hformErro = null; K.fecharFolha(); desenharHoraForm(); }; };
+        g.appendChild(opcao({ k: 'hf-oo-INT', rot: HR.INTERNO, desc: 'Sem obra', on: !f.obraId, fn: escolher('', HR.INTERNO) }));
+        var os = obrasForm();
+        if (!os.length) g.appendChild(linha({ ic: 'obra', t: 'Sem obras na leitura', s: 'Com rede, a lista atualiza-se' }));
+        os.forEach(function (o) { var rot = (o.codigo || '') + ' — ' + (o.nome || ''); g.appendChild(opcao({ k: 'hf-oo-' + o.id, rot: (o.codigo ? o.codigo + ' · ' : '') + (o.nome || ''), desc: o.estado === 'PAUSED' ? 'Pausada' : '', on: f.obraId === o.id, fn: escolher(o.id, rot) })); });
+        cc.appendChild(g);
+      } });
+    }
+    function rotuloBotaoHora(f) { var h = HR.lerHorasTexto(f.horas); return (f.accao === 'corrigir' ? 'Guardar' : 'Registar') + (HR.horasValidas(h) || (f.accao === 'corrigir' && f.base && h === f.base.horas) ? ' · ' + HR.hTxt(h) : ''); }
+    function desenharHoraForm() {
+      var v = $('v-pes-hora-form'); if (!v || !S.hform || !HR) return;
+      var f = S.hform, hoje = hojeTxt();
+      comFoco(v, function () {
+        var raw = f.accao === 'corrigir' ? registoHoraBase(f.id) : null;
+        var ld = el('p', 'mv-lead', f.accao === 'corrigir' ? D.textoDiaCurto(f.base ? f.base.dia : f.dia) + ' · ' + (f.obraId ? HR.obraCurta({ obraId: f.obraId, obraRotulo: f.obraRotulo }) : HR.INTERNO) + ' · corriges a linha; o histórico guarda o que mudou.' : 'Só as tuas · hoje, ' + D.textoDiaCurto(hoje)); ld.tabIndex = -1; ld.setAttribute('data-foco-inicial', ''); v.appendChild(ld);
+        if (f.servidorMudou && f.servidorMudou.length) v.appendChild(faixa('ama', 'alerta', HR.mensagem({ code: 'MUDOU', details: { campos: f.servidorMudou } }).texto.replace(' Revê o que lá está agora e envia outra vez.', '') + ' O formulário tem a linha de agora, com o que mudaste por cima: revê e envia.', 'Mudou entretanto'));
+        if ((raw && raw.folha) || f.folha) v.appendChild(faixa('ama', 'alerta', 'Esta linha já foi para a folha de horas impressa. Podes corrigi-la: a folha em papel não muda, e confirmas antes de gravar.', 'Na folha'));
+        var on = el('div'); on.id = 'pes-h-ontem'; on.hidden = true; v.appendChild(on);
+        // Data
+        v.appendChild(rotulo('Data', null, true));
+        v.appendChild(chips('Data', [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['outro', 'Outro dia']], f.diaModo, 'hf-dia', function (x) {
+          f.diaModo = x; if (x === 'hoje') f.dia = hoje; else if (x === 'ontem') f.dia = D.somarDias(hoje, -1); S.hformErro = null; desenharHoraForm();
+          if (x === 'outro') { var y = $('pes-h-dia'); if (y) K.A.focar(y); }
+        }));
+        if (f.diaModo === 'outro') { var cd = campoData('pes-h-dia', 'hf-dia-data', f.dia, null, function (x) { f.dia = x; S.hformErro = null; }); cd.max = hoje; cd.setAttribute('aria-label', 'O dia'); v.appendChild(cd); }
+        // Obra: as mais usadas, «Interno / Geral» e «Outra obra…»
+        v.appendChild(rotulo('Obra', null));
+        var rec = HR.obrasRecentes(horasMeses(), 3).filter(function (o) { return o.rotulo !== 'Projeto removido'; }), ops = rec.map(function (o) { return [o.id, o.curta]; });
+        if (f.obraId && !rec.some(function (o) { return o.id === f.obraId; })) ops.unshift([f.obraId, HR.obraCurta({ obraId: f.obraId, obraRotulo: f.obraRotulo })]);
+        ops.push(['INT', HR.INTERNO], ['outra', 'Outra obra…']);
+        v.appendChild(chips('Obra', ops, f.obraId || 'INT', 'hf-obra', function (x) {
+          if (x === 'outra') { folhaObrasHora(); return; }
+          if (x === 'INT') { f.obraId = ''; f.obraRotulo = HR.INTERNO; } else { var o = rec.filter(function (y) { return y.id === x; })[0]; f.obraId = x; if (o) f.obraRotulo = o.rotulo; }
+          S.hformErro = null; desenharHoraForm();
+        }));
+        if (f.obraId) v.appendChild(el('p', 'mv-pes-nota mv-hr-obra', f.obraRotulo || f.obraId));
+        // Descrição
+        v.appendChild(rotulo('Descrição (opcional)', 'pes-h-desc'));
+        var t = el('textarea', 'mv-campo curto'); t.id = 'pes-h-desc'; t.maxLength = HR.LIMITES.descricao; t.value = f.descricao || ''; t.placeholder = 'O que fizeste…'; t.setAttribute('data-k', 'hf-desc'); t.setAttribute('autocapitalize', 'sentences');
+        t.addEventListener('input', function () { f.descricao = t.value; S.hformErro = null; });
+        v.appendChild(t);
+        // Horas: 4 h, 8 h, escritas, ou −/+ de quarto em quarto de hora; Normal ou Extra
+        v.appendChild(rotulo('Horas', 'pes-h-horas', true));
+        var hv = HR.lerHorasTexto(f.horas);
+        var hc = chips('Horas', [['4', '4 h'], ['8', '8 h']], hv === 4 ? '4' : (hv === 8 ? '8' : ''), 'hf-h', function (x) { f.horas = x; S.hformErro = null; desenharHoraForm(); });
+        v.appendChild(hc);
+        var hi = el('input', 'mv-in'); hi.id = 'pes-h-horas'; hi.value = f.horas || ''; hi.setAttribute('inputmode', 'decimal'); hi.setAttribute('autocomplete', 'off'); hi.setAttribute('enterkeyhint', 'done'); hi.setAttribute('data-k', 'hf-horas'); hi.setAttribute('aria-describedby', 'pes-h-horas-aj');
+        hi.addEventListener('input', function () {
+          f.horas = hi.value; S.hformErro = null; var n = HR.lerHorasTexto(hi.value);
+          [].forEach.call(hc.children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-k') === 'hf-h-' + n)); });
+          var bb = $('b-hr-enviar'); if (bb) bb.textContent = rotuloBotaoHora(f);
+        });
+        v.appendChild(hi);
+        var ac = el('div', 'mv-hr-acertar'), aj = el('span', null, 'De 0,25 a 24, de quarto em quarto de hora. Acertar:'); aj.id = 'pes-h-horas-aj'; ac.appendChild(aj);
+        var ps = el('div', 'mv-hr-passo'); ps.setAttribute('role', 'group'); ps.setAttribute('aria-label', 'Acertar as horas de quarto em quarto de hora');
+        [['menos', -1, 'Menos um quarto de hora'], ['mais', 1, 'Mais um quarto de hora']].forEach(function (z) {
+          var b = bt(''); b.appendChild(ic(z[0])); b.setAttribute('aria-label', z[2]); b.setAttribute('data-k', 'hf-' + z[0]);
+          b.addEventListener('click', function () { f.horas = HR.passoHoras(f.horas, z[1]); S.hformErro = null; desenharHoraForm(); });
+          ps.appendChild(b);
+        });
+        ac.appendChild(ps); v.appendChild(ac);
+        var sg = segm('Tipo', [['NORMAL', 'Normal'], ['EXTRA', 'Extra']], f.tipo, 'hf-tipo', function (x) { f.tipo = x; desenharHoraForm(); }); sg.classList.add('mv-hr-tipo'); v.appendChild(sg);
+        if (!K.online()) v.appendChild(faixa('ama', 'alerta', 'Sem rede: o registo fica neste telemóvel e envia-se sozinho quando houver rede.'));
+        var e = el('p', 'mv-erro'); e.id = 'pes-h-erro'; e.setAttribute('role', 'alert');
+        if (S.hformErro) { e.appendChild(ic('alerta')); e.appendChild(el('span', null, S.hformErro.texto)); } else e.hidden = true;
+        v.appendChild(e);
+      });
+      desenharOntem();
+      barraHoraForm();
+    }
+    function barraHoraForm() {
+      var bb = $('barra-pes-hora'); if (!bb || !S.hform) return; limpar(bb);
+      var pri = bt('mv-btn pri', rotuloBotaoHora(S.hform)); pri.id = 'b-hr-enviar';
+      pri.addEventListener('click', function () { enviarHoraForm(); });
+      bb.appendChild(pri);
+      K.A.medirBarra();
+    }
+    function enviarHoraForm() {
+      var f = S.hform; if (!f) return;
+      var falta = HR.faltaNoForm(f);
+      if (falta) { S.hformErro = falta; desenharHoraForm(); var e = $('pes-h-erro'); if (e) K.A.focar(e); return; }
+      S.hformErro = null;
+      var q0 = f.deItem ? itemDaFila(f.deItem) : null, raw = f.accao === 'corrigir' ? registoHoraBase(f.id) : null;
+      if (f.accao === 'corrigir' && !raw && !q0) { K.toast('Esta linha já não está nas tuas horas: lê as horas outra vez.'); return; }
+      if (!HR.temMudancas(f)) { K.toast('Nada mudou: a linha já estava assim.'); return; }
+      var segue = function (confirmou) {
+        var fCopia = JSON.parse(JSON.stringify(f)), x = HR.camposDe(f);
+        if (q0 && K.fila().indexOf(q0) >= 0 && (q0.estado === 'parado' || !q0.tentou)) {   // «Mudar» um que não entrou (ou que ainda não saiu): o mesmo item, outra intenção
+          q0.obraRotulo = f.obraId ? f.obraRotulo : HR.INTERNO;
+          if (reporComando(q0, { campos: x.campos, antes: f.accao === 'corrigir' ? x.antes : undefined, versao: f.accao === 'corrigir' ? (raw ? raw.versao : f.versao) : undefined, base: f.accao === 'corrigir' ? (f.base || null) : undefined, confirmouFolha: confirmou, registo: raw || undefined }, TEXTO_HORA[f.accao]) === false) return;
+        } else {
+          var item = HR.itemComando({ accao: f.accao, registo: raw, form: f, confirmouFolha: confirmou, contaId: K.contaId(), contaNome: contaNome(), novoId: K.novoId, adiarMs: ADIAR, id: f.accao === 'criar' && f.id ? f.id : undefined });
+          porComando(item, TEXTO_HORA[f.accao], { desfeito: function () { var g = JSON.parse(JSON.stringify(fCopia)); g.deItem = ''; abrirHoraForm(g); } });
+        }
+        S.hform = null;
+        K.voltar();
+      };
+      if (f.accao === 'corrigir' && ((raw && raw.folha) || f.folha)) { folhaConfirmarHoras(raw || f, function () { segue(true); }); return; }
+      segue(false);
+    }
+    /** «Mudar» um comando das horas: a confirmação da folha (JA_NA_FOLHA), outra vez com a versão de agora (anular que mudou,
+        «Como ontem» que colidiu), ou o formulário com o que se tinha (criar, corrigir). */
+    function mudarHora(q, o) {
+      var agora = (q.details && q.details.registo) || registoHoraBase(q.registoId), versaoAgora = (agora && agora.versao) || q.versao;
+      if (q.estado === 'parado' && q.confirmarFolha) { folhaConfirmarHoras(agora || q, function () { reporComando(q, { versao: versaoAgora, confirmouFolha: true }, 'Confirmado · segue já'); }); return; }
+      if (q.accao === 'anular') {
+        if (!agora || agora.anulada) { K.toast('Esta linha já não está nas tuas horas (ou já foi anulada): lê as horas outra vez.'); return; }
+        reporComando(q, { versao: agora.versao, confirmouFolha: !!agora.folha || undefined }, 'Anular outra vez · segue já'); return;
+      }
+      if (q.accao === 'copiar-dia') { reporComando(q, {}, 'Outra vez · segue já'); return; }
+      var c = q.campos || {}, f;
+      if (q.accao === 'corrigir' && agora) {
+        f = HR.formDoRegisto(agora);
+        Object.keys(c).forEach(function (k) { if (k === 'horas') f.horas = String(c.horas).replace('.', ','); else if (k === 'obraId') { f.obraId = c.obraId || ''; f.obraRotulo = c.obraId ? (q.obraRotulo || c.obraId) : HR.INTERNO; } else f[k] = c[k]; });
+        f.servidorMudou = q.code === 'MUDOU' && q.details && Array.isArray(q.details.campos) ? q.details.campos : null;
+      } else {
+        f = HR.formNovo(c.dia); f.dia = c.dia || hojeTxt(); f.obraId = c.obraId || ''; f.obraRotulo = c.obraId ? (q.obraRotulo || c.obraId) : HR.INTERNO;
+        f.descricao = c.descricao || ''; f.horas = c.horas != null ? String(c.horas).replace('.', ',') : ''; f.tipo = c.tipo === 'EXTRA' ? 'EXTRA' : 'NORMAL';
+        if (q.accao === 'corrigir') { f.accao = 'corrigir'; f.id = q.registoId; f.versao = q.versao; f.base = q.base || null; } else f.id = q.registoId;
+      }
+      f.deItem = q.id; f.diaModo = '';
+      abrirHoraForm(f, o);
+    }
+    function aoResultadoHora(q, res) {
+      var ms = horasMeses();
+      if (res.estado === 'entregue') {
+        if (q.registo) HR.aplicarResposta(ms, q.registo);
+        (q.registos || []).forEach(function (h) { HR.aplicarResposta(ms, h); });
+        gravarHoras();
+        var av = (q.avisos || [])[0];
+        if (q.accao === 'copiar-dia') { var n = (q.copiadas && q.copiadas.n) || 0; K.toast((n ? (n === 1 ? '1 linha copiada' : n + ' linhas copiadas') + ' · ' + HR.hTxt(q.copiadas.total) : 'Nada copiado') + ((q.avisos || []).length ? '. ' + q.avisos.join(' ') : ''), { ms: (q.avisos || []).length ? 9000 : 3500 }); }
+        else K.toast(q.jaEntrou ? av : (av || HR.tituloItem(q) + ': enviado'), { ms: q.jaEntrou || av ? 8000 : 3500 });
+      }
+      if (res.estado === 'parar') {
+        if (q.details && q.details.registo && q.details.registo.id) { HR.aplicarResposta(ms, q.details.registo); gravarHoras(); }   // a linha de agora: é sobre ela que se decide outra vez
+        K.toast(HR.tituloItem(q) + ': não entrou. ' + (q.erro || ''), { ms: 6000, acao: { rot: 'Ver', fn: function () { folhaItem(q); } } });
+      }
+      redesenhar();
+    }
+
+    // ── Os atrasos (pes-atrasos, pes-atraso-det) ──
+    function linhaAtraso(a) {
+      var e = HR.estadoAtraso(a);
+      return linha({ ic: 'relogio', cls: e.cls, t: HR.diaTxt(a.data) + ' · ' + a.minutos + ' min', s: 'Lançado por ' + (a.porNome || '—') + (a.nota ? ' · ' + a.nota : ''), est: e, k: 'at-' + a.id, fn: aoTocar(a, function (id) { folhaAtraso(id); }) });
+    }
+    function desenharAtrasos() {
+      var v = $('v-pes-atrasos'); if (!v || !HR) return;
+      comFoco(v, function () {
+        var d = dadosVista();
+        lead(v, 'Os teus atrasos' + (d ? ' em ' + d.ano : '') + ' · só os teus');
+        faixaErro(v);
+        if (!d) { semDados(v); return; }
+        if (!Array.isArray(d.atrasos)) { v.appendChild(faixa('ama', 'alerta', HR.ATR_POR_INSTALAR, 'Ainda não ligado')); return; }
+        var c = HR.contaAtrasos(d.atrasos), cart = el('div', 'mv-grupo mv-pes-cart'), tot = el('div', 'mv-pes-tot');
+        tot.appendChild(el('small', null, 'Em ' + d.ano)); tot.appendChild(el('b', null, c.minutos + ' min'));
+        tot.appendChild(el('small', null, c.n + (c.n === 1 ? ' atraso' : ' atrasos') + (c.semJust ? ' · ' + c.semJust + ' por justificar' : '') + ' · lançados pelo RH ou pelo chefe de equipa'));
+        cart.appendChild(tot); v.appendChild(cart);
+        var l = d.atrasos.slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
+        if (!l.length) v.appendChild(el('p', 'mv-nada', 'Sem atrasos em ' + d.ano + '.'));
+        else v.appendChild(grupo('Atrasos', l.map(linhaAtraso), String(l.length)));
+        v.appendChild(el('p', 'mv-pes-nota', 'Um atraso não se regista nem se apaga no telemóvel: lança-o o RH, o chefe de equipa ou o director do departamento. Aqui vês os teus e dizes porquê.'));
+      });
+    }
+    /** Um atraso. Com `justificar` no `pode` e sem justificação, a folha traz o «Porquê?»; já justificado, mostra-a, com
+        «Corrigir a justificação» (o servidor aceita justificar outra vez). q: o comando parado a mudar (o «Mudar»). */
+    function folhaAtraso(id, comForm, q) {
+      var d = dadosVista(), a = d && Array.isArray(d.atrasos) ? porId(d.atrasos, id) : null; if (!a) { if (q) K.toast('Este atraso já não está nos teus: lê o Pessoal outra vez.'); return; }
+      var raw = (dados() && porId(dados().atrasos, id)) || a, e = HR.estadoAtraso(a);
+      var pode = atrDisponivel() && ativo() && (raw.pode || []).indexOf('justificar') >= 0 && (!a.porEnviar || !!q);
+      var form = pode && (comForm || !a.justificacao);
+      var j = q ? { motivo: q.campos.motivo, texto: q.campos.texto || '', comprovativo: !!q.campos.comprovativo } : (raw.justificacao ? { motivo: raw.justificacao.motivo, texto: raw.justificacao.texto || '', comprovativo: !!raw.justificacao.comprovativo } : { motivo: '', texto: '', comprovativo: false });
+      var erro = function (t) { var x = $('pes-a-erro'); if (!x) return; limpar(x); x.hidden = !t; if (t) { x.appendChild(ic('alerta')); x.appendChild(el('span', null, t)); } };
+      if (q) S.atrRetido = q.id;
+      K.folha({ titulo: a.minutos + ' min', sub: HR.diaTxt(a.data) + ' · lançado por ' + (a.porNome || '—'), alta: true, depois: function () { S.atrRetido = ''; return null; }, corpo: function (cc) {
+        cc.appendChild(pilula(e));
+        faixaErroRegisto(cc, a);
+        cc.appendChild(K.rlinha('Dia', HR.diaTxt(a.data)));
+        cc.appendChild(K.rlinha('Atraso', a.minutos + ' min'));
+        cc.appendChild(K.rlinha('Lançado por', a.porNome || '—'));
+        cc.appendChild(K.rlinha('Nota de quem lançou', a.nota || '—'));
+        if (a.comJustificativo) cc.appendChild(K.rlinha('Comprovativo', 'Justificativo no arquivo RH · abre-se no computador'));
+        if (a.justificacao && !form) {
+          cc.appendChild(K.rlinha('Porquê', a.justificacao.motivo + (a.justificacao.texto ? ' · ' + a.justificacao.texto : '')));
+          cc.appendChild(K.rlinha('Comprovativo', a.justificacao.comprovativo ? 'Tens documento (entregue ou a entregar ao RH)' : 'Sem documento'));
+          if (a.justificacao.em && !a.porEnviar) cc.appendChild(el('p', 'mv-folha-txt', 'Enviada ao RH ' + P.quando(a.justificacao.em, d.ano) + '. O RH vê-a no Monitor RH; a chefia não a recebe.'));
+        }
+        if (!form) return;
+        cc.appendChild(rotulo('Porquê?', null, true));
+        var w = el('div', 'mv-chips envolve mv-hr-mot'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Porquê?');
+        HR.MOTIVOS_ATRASO.forEach(function (x, i) { var b = bt('mv-chip', x); b.setAttribute('aria-pressed', String(j.motivo === x)); b.setAttribute('data-k', 'at-mot-' + i); b.addEventListener('click', function () { j.motivo = x; [].forEach.call(w.children, function (y) { y.setAttribute('aria-pressed', String(y.textContent === x)); }); erro(''); }); w.appendChild(b); });
+        cc.appendChild(w);
+        cc.appendChild(rotulo('Ou escreve (opcional)', 'pes-a-texto'));
+        var t = el('textarea', 'mv-campo curto'); t.id = 'pes-a-texto'; t.maxLength = HR.LIMITES.justificacao; t.value = j.texto; t.placeholder = 'Até ' + HR.LIMITES.justificacao + ' caracteres'; t.setAttribute('autocapitalize', 'sentences'); t.setAttribute('data-k', 'at-texto'); t.setAttribute('aria-describedby', 'pes-a-erro');
+        t.addEventListener('input', function () { j.texto = t.value; erro(''); });
+        cc.appendChild(t);
+        var gc = el('div', 'mv-grupo'), oc = opcao({ k: 'at-comprov', rot: 'Tenho documento comprovativo', desc: '(entregue ou a entregar ao RH)', multi: true, on: j.comprovativo, fn: function () { j.comprovativo = !j.comprovativo; oc.setAttribute('aria-checked', String(j.comprovativo)); } });
+        gc.appendChild(oc); cc.appendChild(gc);
+        cc.appendChild(el('p', 'mv-folha-txt', 'Sem foto: o documento entrega-se ao RH ou anexa-se no computador. Fica no arquivo RH.'));
+        var x = el('p', 'mv-erro'); x.id = 'pes-a-erro'; x.setAttribute('role', 'alert'); x.hidden = true; cc.appendChild(x);
+      }, pe: !pode ? null : function (p) {
+        if (!form) { var bc = bt('mv-btn', 'Corrigir a justificação'); bc.id = 'b-atr-corrigir'; bc.addEventListener('click', function () { folhaAtraso(id, true); }); p.appendChild(bc); return; }
+        var b = bt('mv-btn pri', 'Enviar ao RH'); b.id = 'b-atr-enviar';
+        b.addEventListener('click', function () {
+          if (!j.motivo) { erro('Escolhe porquê.'); return; }
+          if (j.motivo === 'Outro' && !String(j.texto).trim()) { erro('Escreve porquê.'); K.A.focar($('pes-a-texto')); return; }
+          K.fecharFolha();
+          var campos = { motivo: j.motivo, texto: String(j.texto).trim(), comprovativo: !!j.comprovativo };
+          if (q && K.fila().indexOf(q) >= 0) { reporComando(q, { versao: raw.versao, campos: campos }, 'Justificação enviada ao RH'); return; }
+          porComando(HR.itemAtraso(Object.assign({ registo: raw, contaId: K.contaId(), contaNome: contaNome(), novoId: K.novoId, adiarMs: ADIAR }, campos)), 'Justificação enviada ao RH');
+        });
+        p.appendChild(b);
+      } });
+    }
+    function mudarAtraso(q) { folhaAtraso(q.registoId, true, q); }
+    function aoResultadoAtraso(q, res) {
+      var c = copia();
+      if (res.estado === 'entregue' && q.registo) {
+        if (c) { HR.aplicarAtraso(c.data, q.registo); gravarLs(c.contaId, c.data, c.lidoEm); }
+        K.toast((q.avisos || [])[0] || 'Justificação entregue ao RH', { ms: 3500 });
+      }
+      if (res.estado === 'parar') {
+        if (c && q.details && q.details.registo && q.details.registo.id) { HR.aplicarAtraso(c.data, q.details.registo); gravarLs(c.contaId, c.data, c.lidoEm); }
+        K.toast(HR.tituloItem(q) + ': não entrou. ' + (q.erro || ''), { ms: 6000, acao: { rot: 'Ver', fn: function () { folhaItem(q); } } });
+      }
+      redesenhar();
+    }
+
+    function desenhar(v) { if (v === 'v-pessoal') desenharTopo(); else if (v === 'v-pes-ferias') desenharFerias(); else if (v === 'v-pes-faltas') desenharFaltas(); else if (v === 'v-pes-despesas') desenharDespesas(); else if (v === 'v-pes-form') desenharForm(); else if (v === 'v-pes-feito') desenharFeito(); else if (v === 'v-pes-desp-form') desenharDespForm(); else if (v === 'v-pes-horas') desenharHoras(); else if (v === 'v-pes-hora-form') desenharHoraForm(); else if (v === 'v-pes-atrasos') desenharAtrasos(); }
     function redesenhar() {
       var v = K.vista(); if (!naVista() || K.A.vista() !== v) return;
-      if (v === 'v-pes-form' || v === 'v-pes-desp-form') return;   // os formulários não se redesenham por fora (perdiam o que se está a escrever)
+      if (v === 'v-pes-form' || v === 'v-pes-desp-form' || v === 'v-pes-hora-form') return;   // os formulários não se redesenham por fora (perdiam o que se está a escrever)
       desenhar(v);
     }
-    function aoSair() { clearTimeout(S.timer); S = estadoNovo(); }   // a cópia guardada apaga-a a casca (apagarCache), com as outras leituras
+    function aoSair() { clearTimeout(S.timer); clearTimeout(S.hr.timer); S = estadoNovo(); }   // a cópia guardada (e a das horas) apaga-a a casca (apagarCache), com as outras leituras
 
     return {
-      VISTAS: VISTAS, ROTULO: { 'v-pessoal': 'Pessoal', 'v-pes-ferias': 'Férias', 'v-pes-faltas': 'Faltas', 'v-pes-despesas': 'Despesas', 'v-pes-form': 'Pedido', 'v-pes-feito': 'Pessoal', 'v-pes-desp-form': 'Despesa' },
-      TITULO: { 'v-pessoal': 'Pessoal', 'v-pes-ferias': 'Férias', 'v-pes-faltas': 'Faltas e ausências', 'v-pes-despesas': 'Despesas', 'v-pes-form': 'Pedido', 'v-pes-feito': 'Pessoal', 'v-pes-desp-form': 'Despesa' },
-      titulo: function (v) { if (v === 'v-pes-form' && S.form && AU) return tituloForm(); if (v === 'v-pes-desp-form' && S.dform) return S.dform.accao === 'corrigir' ? 'Corrigir despesa' : 'Registar despesa'; return ''; },
+      VISTAS: VISTAS, ROTULO: { 'v-pessoal': 'Pessoal', 'v-pes-ferias': 'Férias', 'v-pes-faltas': 'Faltas', 'v-pes-despesas': 'Despesas', 'v-pes-form': 'Pedido', 'v-pes-feito': 'Pessoal', 'v-pes-desp-form': 'Despesa', 'v-pes-horas': 'Horas', 'v-pes-hora-form': 'Horas', 'v-pes-atrasos': 'Atrasos' },
+      TITULO: { 'v-pessoal': 'Pessoal', 'v-pes-ferias': 'Férias', 'v-pes-faltas': 'Faltas e ausências', 'v-pes-despesas': 'Despesas', 'v-pes-form': 'Pedido', 'v-pes-feito': 'Pessoal', 'v-pes-desp-form': 'Despesa', 'v-pes-horas': 'Registo de horas', 'v-pes-hora-form': 'Registo de horas', 'v-pes-atrasos': 'Os meus atrasos' },
+      titulo: function (v) { if (v === 'v-pes-form' && S.form && AU) return tituloForm(); if (v === 'v-pes-desp-form' && S.dform) return S.dform.accao === 'corrigir' ? 'Corrigir despesa' : 'Registar despesa'; if (v === 'v-pes-hora-form' && S.hform) return S.hform.accao === 'corrigir' ? 'Corrigir registo' : 'Registo de horas'; return ''; },
       ativo: ativo, recusado: recusado, ler: ler,
       /** Porque é que o Pessoal não abre, com as palavras do servidor (a recusa ou o «em breve» desta abertura); '' = não se sabe. */
       motivo: function () { return S.recusa ? (S.erro || '') : (S.fora ? (S.foraTexto || '') : ''); }, desenhar: desenhar, redesenhar: redesenhar, aoSair: aoSair,
-      aoMudarRede: function () { S.semLigacao = false; if (naVista()) { if (K.online()) ler(true); else redesenhar(); } },
+      aoMudarRede: function () { S.semLigacao = false; S.hr.semLigacao = false; if (naVista()) { if (K.online()) { ler(true); if (K.vista() === 'v-pes-horas' && S.hr.mes && S.hr.mes !== mesAtual()) lerHorasMes(S.hr.mes, true); } else redesenhar(); } },
       // F2: os pedidos (a casca chama-os: o «+», o drenar e o «Por enviar»)
       ausDisponivel: ausDisponivel, podeEscrever: podeEscrever, abrirPedir: abrirPedir, retido: retido,
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila,
       temForm: function () { return !!S.form; }, temFeito: function () { return !!S.feito; },
       // F3: as despesas (a casca chama-as: o «+», o drenar e o «Por enviar»)
       despDisponivel: despDisponivel, despPodeEscrever: despPodeEscrever, abrirDespesa: abrirDespesa, temDespForm: function () { return !!S.dform; },
+      // F4: as horas e os atrasos (a casca chama-os: o drenar e o «Por enviar»)
+      horDisponivel: horDisponivel, atrDisponivel: atrDisponivel, horPodeEscrever: horPodeEscrever, abrirHoras: abrirHoras, abrirHoraNova: abrirHoraNova, temHoraForm: function () { return !!S.hform; },
       _estado: function () { return S; },
     };
   }
