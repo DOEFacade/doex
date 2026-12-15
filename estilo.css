@@ -1082,6 +1082,57 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
   .hd-heroi > .mvb-btn { margin-top: var(--e4); }
 }
 
+
+/* ── Tarefas (S6, 11 dez 2026; protótipo DOEX-Telemovel-Perfil-Tarefas-Prototipo.html; tarefas-ecra.js). Prefixo trf-.
+   As peças são as de B (mvb-: herói, cartão, linha, selo, estado, botões, folha) e as do kit (mv-chips, mv-in, mv-campo,
+   mv-faixa, mv-hist); aqui só o que é das Tarefas. Só tokens: o claro e o escuro saem deles. Divergências ao protótipo, de
+   propósito: a letra é a de B (13 · 17), não 14 e 15 (--mv-fs-det e --mv-fs-sec saíram das peças a 7 dez 2026); o círculo
+   de concluir é o --mv-circ dos trabalhos em falta, dentro de um alvo de 48. ── */
+.mv-trf .trf-hseg { position: relative; z-index: 1; display: flex; gap: var(--e2); margin-top: var(--e4); }
+.trf-hseg button { min-height: var(--mv-alvo); padding: 0 var(--e4); border: 0; border-radius: var(--mv-r-pilula); background: var(--mv-sh-campo); color: var(--mv-sh-t1); font: inherit; font-size: var(--mv-fs-leg); font-weight: 600; }
+.trf-hseg button[aria-pressed="true"] { background: var(--mv-cta); color: var(--mv-cta-t); }
+.trf-hseg button:focus-visible { outline: var(--mv-anel) solid var(--marca-ocre-c); outline-offset: var(--mv-anel); }
+.mv-trf .mvb-heroi-tit em { font-style: normal; }
+.trf-cartao-p { padding: var(--e3) var(--e4); }
+.trf-cartao-p > .mv-nada { margin: 0; padding: var(--e1) 0; }   /* a frase calma no cartão: sem o espaço de cima da lista vazia */
+.trf-semrede { display: flex; align-items: flex-start; gap: var(--e3); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-txt); }
+.trf-semrede > .mv-ic { flex: none; width: var(--mv-ic-p); height: var(--mv-ic-p); color: var(--ama); }
+.trf-corpo > .mv-faixa { margin: 0 0 var(--e3); }
+/* a linha de uma tarefa: o círculo (concluir) e o toque que abre o detalhe são dois alvos */
+.mvb-linha.trf-linha { padding-left: var(--e2); }
+.trf-linha > .trf-toque { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--e3); min-height: var(--mv-alvo); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--r-m); }
+.trf-linha > .trf-toque > .mv-ic { flex: none; width: var(--mv-ic-n); height: var(--mv-ic-n); color: var(--t2); }
+.trf-circ { flex: none; width: var(--mv-alvo); height: var(--mv-alvo); display: grid; place-items: center; padding: 0; border: 0; background: none; border-radius: 50%; }
+.trf-circ > span { width: var(--mv-circ); height: var(--mv-circ); border-radius: 50%; border: var(--mv-anel) solid var(--t3); display: grid; place-items: center; }
+.trf-circ.on > span { background: var(--pos); border-color: var(--pos); color: var(--papel); }
+.trf-circ.vazio > span { border-style: dashed; border-color: var(--fileteF); }
+.trf-circ .mv-ic { width: var(--mv-ic-xp); height: var(--mv-ic-xp); stroke-width: var(--mv-traco-forte); }
+.mvb-linha.trf-linha + .mvb-linha::before, .mvb-linha + .mvb-linha.trf-linha::before { left: calc(var(--e2) + var(--mv-alvo) + var(--e3)); }
+.trf-v { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
+.trf-v b { font-size: var(--mv-fs-leg); font-weight: 700; color: var(--tinta); white-space: nowrap; }
+.trf-v small { font-size: var(--mv-fs-leg); color: var(--t2); white-space: nowrap; }
+.mvb-linha-t small.neg { color: var(--neg); }
+.trf-nota { margin: var(--e3) 0 0; padding: 0 var(--e1); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-txt); }
+.trf-corpo > .trf-nota { margin-bottom: var(--e4); }
+/* o detalhe (na folha da casca, em B) */
+.trf-estados { display: flex; flex-wrap: wrap; gap: var(--e2); margin: var(--e1) 0 var(--e3); }
+.trf-sec { margin: var(--e5) 0 var(--e2); font-size: var(--mv-fs-leg); font-weight: 600; color: var(--t2); }
+.mvb-campo.trf-bloco { flex-direction: column; align-items: flex-start; gap: var(--mv-fino); }
+.mvb-campo.trf-bloco > b { text-align: left; }
+#folha-casca .mv-faixa.trf-faixa { margin: var(--e3) 0 0; }
+.trf-cad { display: flex; flex-wrap: wrap; gap: var(--e1); font-size: var(--mv-fs-leg); }
+.trf-cad span { padding: var(--e1) var(--e2); border-radius: var(--mv-r-pilula); background: var(--papel2); color: var(--t2); }
+.trf-cad span.ok { color: var(--pos); }
+.trf-cad span.eu { background: var(--mv-pri); color: var(--mv-pri-t); font-weight: 600; }
+.trf-hist { margin-top: 0; }
+.trf-botoes { display: grid; gap: var(--e1); margin-top: var(--e4); }
+.trf-link { display: flex; align-items: center; gap: var(--e2); width: 100%; min-height: var(--mv-alvo); padding: var(--e2) 0; border: 0; background: none; color: var(--navy); font: inherit; font-size: var(--mv-fs-txt); font-weight: 600; text-align: left; border-radius: var(--r-m); }
+.trf-link > .mv-ic { flex: none; width: var(--mv-ic-p); height: var(--mv-ic-p); }
+.trf-link > span { flex: 1; min-width: 0; }
+.trf-erro { margin-top: var(--e2); }
+.trf-op { border-radius: var(--r-m); }
+.trf-outro { margin-top: var(--e2); }
+
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
    num retângulo ocre (visto pelo Pedro a 10 dez 2026). Fica no fim para ganhar a .mvb-heroi :focus-visible. */
