@@ -1184,6 +1184,48 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .mv-lo-n small.vld-ob-est.ama { color: var(--ama); font-weight: 600; }
 .mv-lo-n small.vld-ob-est.pos { color: var(--pos); }
 
+/* ── O chefe de equipa do Fabrico regista o dia (16 dez 2026, protótipo movel-chefe-equipa aprovado pelo Pedro;
+   fabrico-ecra.js). Peças mvb- e mv- da casca; prefixo fbc- só para o que é daqui. Sem tokens novos. ── */
+.mv-nav.fbc-nav { grid-template-columns: 1fr; gap: var(--e3); padding-top: var(--e2); padding-bottom: calc(var(--e2) + var(--mv-sa-bot)); }
+.mv-nav.fbc-nav.fbc-fora { grid-template-columns: auto 1fr; }
+.fbc-reg { font-size: var(--mv-fs-txt); font-weight: 650; }
+.fbc-reg-mais { color: var(--marca-ocre-c); font-size: var(--mv-fs-tit); font-weight: 700; line-height: var(--mv-lh-justo); }   /* o «+» ocre sobre o petróleo (7,1:1) */
+@media (prefers-color-scheme: dark) { .fbc-reg-mais { color: var(--ama); } }   /* no escuro o principal é tonal claro: o ocre claro não se lia; o âmbar do tema sim */
+.fbc-sec + .fbc-sec { margin-top: var(--e4); }
+.fbc-nota { margin: var(--e2) var(--e4); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-txt); }
+.mv-folha .fbc-nota { margin: var(--e2) 0 0; }
+.fbc-sec .mv-faixa { margin: var(--e2) var(--e4); }
+.fbc-sec-h { margin: var(--e5) 0 var(--e2); font-size: var(--mv-fs-leg); font-weight: 650; letter-spacing: var(--mv-ls-marca); text-transform: uppercase; color: var(--t3); }
+.fbc-sec-h:first-child { margin-top: 0; }
+.fbc-postos { margin-top: var(--e2); }
+.fbc-postos button { font-size: var(--mv-fs-leg); }
+.fbc-pessoas .mv-chip { border-radius: var(--mv-r-pilula); }
+.fbc-pessoas .mv-chip[aria-pressed="false"] { color: var(--t3); font-weight: 500; }
+.fbc-pessoas .mv-chip.fbc-riscado { text-decoration: line-through; }
+.fbc-pessoas .fbc-mais { border-style: dashed; border-color: var(--navy); color: var(--navy); }
+.fbc-conta { margin: var(--e2) 0 0; font-size: var(--mv-fs-leg); color: var(--t2); }
+.fbc-conta b { color: var(--tinta); }
+.fbc-ops { display: grid; gap: var(--e2); }
+.fbc-op { padding: var(--e3) var(--e4); background: var(--papel); border: 1px solid var(--filete); border-radius: var(--r-xl); }
+.fbc-op-t { display: flex; align-items: flex-start; gap: var(--e2); }
+.fbc-op-t .mvb-linha-t { flex: 1; min-width: 0; }
+.fbc-op-t .mvb-linha-t b { display: block; font-size: var(--mv-fs-txt); }
+.fbc-op-t .mvb-linha-t small { display: block; font-size: var(--mv-fs-leg); color: var(--t2); }
+.fbc-op-x { flex: none; display: grid; place-items: center; width: var(--mv-alvo); height: var(--mv-alvo); margin: calc(var(--e3) * -1) calc(var(--e3) * -1) 0 0; border: 0; background: none; color: var(--t3); border-radius: var(--r-m); }
+.fbc-op-x .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
+.fbc-op-c { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--e2); margin-top: var(--e2); }
+.fbc-num { min-width: 0; display: flex; align-items: center; gap: var(--e1); min-height: var(--mv-alvo); padding: 0 var(--e3); background: var(--papel2); border: 1px solid var(--fileteF); border-radius: var(--r-l); }
+.fbc-num:focus-within { border-color: var(--navy); box-shadow: var(--mv-borda-forte); }
+.fbc-in { flex: 1; min-width: 0; width: 100%; border: 0; background: none; padding: var(--e2) 0; font: inherit; font-size: var(--mv-fs-txt); font-weight: 650; color: var(--tinta); outline: none; font-variant-numeric: tabular-nums; }
+.fbc-in::placeholder { color: var(--t3); opacity: 1; }
+.fbc-suf { flex: none; font-size: var(--mv-fs-leg); color: var(--t2); white-space: nowrap; }
+.fbc-mais-op { margin-top: var(--e2); border: var(--mv-tracejado) dashed var(--navy); background: none; color: var(--navy); }
+.fbc-avisos { display: grid; gap: var(--e2); margin-top: var(--e4); }
+.fbc-avisos:empty { display: none; }
+.fbc-erro { margin: 0; }
+.fbc-texto { margin: 0; font-size: var(--mv-fs-txt); color: var(--tinta); line-height: var(--mv-lh-txt); }
+.fbc-busca { width: 100%; margin-bottom: var(--e3); }
+
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
    num retângulo ocre (visto pelo Pedro a 10 dez 2026). Fica no fim para ganhar a .mvb-heroi :focus-visible. */

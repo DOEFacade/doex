@@ -1,0 +1,502 @@
+/* DOE · Telemóvel — o ecrã do chefe de equipa do Fabrico (16 dez 2026, aprovado pelo Pedro: protótipo movel-chefe-equipa).
+   O Hoje do chefe («Por registar», «Registado», «As OPs da equipa»; na barra de baixo só «+ Registar») e a folha «Horas do
+   dia» (onde, quem esteve, em que OPs). A lógica é a de fabrico.js (pura); a casca dá o kit (`K`), desenha o herói e decide
+   o modo do Hoje. Regras:
+   - tudo o que vem do servidor entra por textContent; peças mvb- e mv- da casca; o que é só daqui, prefixo fbc- (estilo.css);
+   - só com a funcionalidade `fabrico` (Edge + SQL de 16 dez) e só a quem o servidor reconhece como chefe (GET /movel/fabrico
+     dá 403 SEM_EQUIPA a quem não chefia: nada muda para essa conta); a Edge de antes (404) deixa-o fora nesta abertura;
+   - os avisos não travam: com algum, «Enviar» mostra-os numa folha e «Enviar assim» segue; o que o servidor recusa (24 h)
+     diz-se e não se envia;
+   - o registo vai na fila única da casca (tipo 'fab', por conta, no IndexedDB), com Desfazer; sem rede fica «por enviar» e
+     segue sozinho; o dia já registado (pela própria equipa) abre-se só para ver; anula-se o que se registou no próprio dia (o
+     por enviar que nunca saiu sai da fila; o que já se tentou enviar anula-se no servidor, depois de ele chegar);
+   - a cópia da leitura fica na localStorage numa chave própria com a conta dentro (`doeMovel.fabrico`). */
+(function () {
+  'use strict';
+  var F = self.DoeMovelFab, D = self.DoeMovelDiario;
+  if (!F || !D) return;
+  var MS_RELER = 30 * 1000, ESPERAS = self.DOE_MOVEL_ESPERAS_LER || [5000, 30000, 120000];
+
+  function criar(K) {
+    var ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000;
+    var S = novo();
+    var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
+    var retidos = {};
+    function novo() { return { lendo: false, erro: '', fora: false, foraTexto: '', recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, ger: 0, copia: null, form: null, ver: null, busca: '' }; }
+
+    // ── A cópia da conta ──
+    function lsLer() { try { return localStorage.getItem(F.LS); } catch (e) { return null; } }
+    function lsApagar() { try { localStorage.removeItem(F.LS); } catch (e) { /* sem armazenamento */ } }
+    function copia() {
+      var conta = K.contaId(); if (!conta) return null;
+      if (S.copia && S.copia.contaId === conta) return S.copia;
+      var t = lsLer(), c = t ? F.deGuardado(t, conta) : null;
+      if (t && !c) lsApagar();
+      S.copia = c ? { contaId: conta, data: c.data } : null;
+      return S.copia;
+    }
+    function guardar(data) {
+      S.copia = { contaId: K.contaId(), data: data };
+      var g = F.paraGuardar(S.copia.contaId, data);
+      try { if (g) localStorage.setItem(F.LS, g.texto); else lsApagar(); } catch (e) { /* sem espaço: fica em memória */ }
+    }
+    function apagarCopia() { S.copia = null; lsApagar(); }
+    function dados() { var c = copia(); return c ? c.data : null; }
+
+    // ── Quem é chefe (o servidor decide) ──
+    function disponivel() { return F.disponivel(K.funcs()); }
+    function recusado() { return !!S.recusa; }
+    function ativo() { return !S.fora && !recusado() && disponivel(); }
+    /** A conta é chefe de equipa do Fabrico: o servidor leu-lhe o Hoje (uma cópia desta conta basta, sem rede). */
+    function chefe() { return ativo() && !!dados(); }
+    function semComandos() { var d = dados(); return !!d && d.comandos === false; }
+
+    // ── Leitura ──
+    async function ler(forcar) {
+      if (S.lendo || !K.sessao() || !ativo()) return;
+      if (!K.online() || !K.A.sessaoValida()) { redesenhar(); return; }
+      if (!forcar && Date.now() - S.lidoMs < MS_RELER && copia()) return;
+      var conta = K.contaId(), s0 = S, g0 = S.ger;
+      S.lendo = true; clearTimeout(S.timer);
+      var r;
+      try { r = await F.lerFabrico(K.deps()); } finally { s0.lendo = false; }
+      if (S !== s0 || K.contaId() !== conta) return;
+      if (r.ok) {
+        if (S.ger !== g0) { S.lidoMs = 0; return ler(true); }
+        var d = F.fundir(r.data);
+        if (d) guardar(d);
+        S.erro = ''; S.recusa = ''; S.semLigacao = false; S.falhas = 0; S.lidoMs = Date.now(); S.leu = true;
+        redesenhar(); return;
+      }
+      var f = F.falha(r);
+      if (f.tipo === 'rede') { S.semLigacao = K.online(); redesenhar(); return; }
+      if (f.tipo === 'embreve') { S.fora = true; S.foraTexto = f.texto; redesenhar(); return; }
+      if (f.tipo === 'recusa') { apagarCopia(); S.recusa = f.code; redesenhar(); return; }
+      if (f.tipo === 'login') { K.talvezLogin({ accao: 'login', texto: f.texto, revogado: f.revogado }); return; }
+      S.erro = f.texto;
+      if (f.tipo === 'repetir') {
+        var ms = Math.max(ESPERAS[Math.min(S.falhas, ESPERAS.length - 1)], (f.retryAfter || 0) * 1000); S.falhas++;
+        S.timer = setTimeout(function () { ler(true); }, ms);
+      }
+      redesenhar();
+    }
+    function redesenhar() { K.redesenharHoje(); if (K.desenharNav) K.desenharNav(); redesenharFolha(); }
+
+    // ── O Hoje do chefe ──
+    function cartao(id, titulo, n) {
+      var sec = el('section', 'mvb-cartao fbc-sec'); sec.id = id; sec.setAttribute('aria-labelledby', id + '-t');
+      var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, titulo); h2.id = id + '-t';
+      if (n) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(n))); }
+      h.appendChild(h2); sec.appendChild(h);
+      return sec;
+    }
+    function linha(k, cor, nomeIc, titulo, sub, estado, estadoCor, fn) {
+      var b = fn ? bt('mvb-linha fbc-linha') : el('div', 'mvb-linha fbc-linha'); b.setAttribute('data-k', k);
+      var s = el('span', 'mvb-selo ' + (estado && estadoCor ? 'neu' : (cor || ''))); s.setAttribute('aria-hidden', 'true'); s.appendChild(ic(nomeIc)); b.appendChild(s);   // um só ponto de cor por linha (guia 13b): com o estado a cor, o selo fica neutro
+      var t = el('span', 'mvb-linha-t'); t.appendChild(el('b', null, titulo)); if (sub) t.appendChild(el('small', null, sub)); b.appendChild(t);
+      if (estado) b.appendChild(el('span', 'mvb-estado ' + (estadoCor || ''), estado));
+      if (fn) { b.appendChild(ic('chev')); b.addEventListener('click', fn); }
+      return b;
+    }
+    function calmo(sec, id, texto) {
+      var p = el('p', 'mvb-linha hd-ti-calmo'); p.id = id;
+      var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); p.appendChild(ci);
+      p.appendChild(el('span', 'mvb-linha-t', texto)); sec.appendChild(p);
+    }
+    /** Os três cartões do Hoje do chefe (o protótipo): Por registar, Registado, As OPs da equipa. */
+    function seccoes() {
+      var d = dados(), w = document.createDocumentFragment();
+      var pr = F.porRegistar(d, K.fila(), K.contaId()), rg = F.registados(d, K.fila(), K.contaId()), ops = F.opsDaEquipa(d);
+      var s1 = cartao('fbc-pr', 'Por registar', pr.length);
+      if (S.erro) s1.appendChild(faixa('ama', 'alerta', S.erro));
+      if (d && !d.retrato) { var nr = el('p', 'fbc-nota', 'Ainda sem a lista de quem era esperado (vem do computador). Por agora, regista no computador.'); nr.id = 'fbc-sem-retrato'; s1.appendChild(nr); }
+      if (!pr.length && d && d.retrato) calmo(s1, 'fbc-pr-nada', 'Tudo registado nos últimos 7 dias úteis.');
+      pr.forEach(function (x) { s1.appendChild(linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { abrirDia(x.dia, x.centroId); })); });
+      w.appendChild(s1);
+      var s2 = cartao('fbc-rg', 'Registado');
+      if (!rg.length) s2.appendChild(el('p', 'fbc-nota', 'Nada registado nestes dias.'));
+      rg.slice(0, 10).forEach(function (x) {
+        var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : F.h(x.horas) + ' h'), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
+        var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { abrirVer(x.k); });
+        w2(b, x); s2.appendChild(b);
+      });
+      w.appendChild(s2);
+      var s3 = cartao('fbc-ops', 'As OPs da equipa');
+      if (!ops.length) s3.appendChild(el('p', 'fbc-nota', 'Sem OPs planeadas no setor nestes dias.'));
+      ops.forEach(function (o) { s3.appendChild(linha('op-' + o.id, 'neu', 'lista', o.titulo, o.sub, o.estado, '', null)); });
+      w.appendChild(s3);
+      return w;
+    }
+    function w2(b, x) { b.setAttribute('data-registo', x.registoId); }
+
+    // ── Escolher o dia («+ Registar») ──
+    function abrirRegistar() {
+      var d = dados();
+      if (!d) { K.toast(S.lendo ? 'Ainda a ler o dia da equipa…' : 'Ainda não sei o dia da equipa: aparece quando houver rede.'); return; }
+      if (semComandos()) { K.toast('Registar pelo telemóvel ainda não está instalado no servidor: por agora, no computador.'); return; }
+      var pr = F.porRegistar(d, K.fila(), K.contaId());
+      var hoje = pr.filter(function (x) { return x.dia === d.hoje; });
+      if (hoje.length === 1) { abrirDia(hoje[0].dia, hoje[0].centroId); return; }
+      var dd = K.folha({ b: true, titulo: 'Que dia?', sub: 'Os últimos 7 dias úteis',
+        corpo: function (cc) {
+          var w = el('div', 'mv-grupo fbc-dias'); w.id = 'fbc-dias';
+          d.dias.forEach(function (x) {
+            if (!x.retrato) return;
+            x.setores.forEach(function (s) {
+              var p = pr.filter(function (y) { return y.dia === x.dia && y.centroId === s.centroId; })[0];
+              var b = linha('dia-' + x.dia + '-' + s.centroId, p ? 'ama' : 'pos', p ? 'cal' : 'ok', F.nomeDia(x.dia, d.hoje) + ' · ' + F.setorNome(d, s.centroId),
+                p ? p.sub : 'registado', p ? 'por registar' : 'ver', p ? 'ama' : '', function () { abrirDia(x.dia, s.centroId); });
+              w.appendChild(b);
+            });
+          });
+          if (!w.childNodes.length) w.appendChild(el('p', 'mv-folha-txt', 'Sem dias com a lista de quem era esperado. Regista no computador.'));
+          cc.appendChild(w);
+        } });
+      if (dd) dd.setAttribute('data-dono', 'fab-dias');
+    }
+    /** Abre um dia e setor: registado → só para ver; senão, o formulário. */
+    function abrirDia(dia, centroId) {
+      var d = dados(); if (!d) return;
+      var r = F.registados(d, K.fila(), K.contaId()).filter(function (x) { return x.dia === dia && x.centroId === centroId; });
+      var cel = F.celula(d, dia, centroId);
+      // «Já registado» só pelo da própria equipa: o registo de outro chefe no mesmo setor não fecha o dia (vai como aviso no formulário).
+      r = r.filter(function (x) { return x.daEquipa !== false; });
+      if (r.length && (cel && cel.registado || r.some(function (x) { return x.porEnviar; }))) { abrirVer(r[0].k); return; }
+      if (!S.form || S.form.dia !== dia || S.form.centroId !== centroId) S.form = F.novoForm(d, dia, centroId, '');
+      mostrarForm();
+    }
+
+    // ── A folha «Horas do dia» ──
+    function faixa(cls, nomeIc, texto, titulo, id) {
+      var f = el('div', 'mv-faixa fbc-faixa ' + (cls || '')); f.setAttribute('role', 'status'); if (id) f.id = id;
+      f.appendChild(ic(nomeIc || 'alerta')); var t = el('span', 'mv-faixa-t');
+      if (titulo) { t.appendChild(el('b', null, titulo)); t.appendChild(document.createElement('br')); }
+      t.appendChild(document.createTextNode(texto)); f.appendChild(t); return f;
+    }
+    function sec(cc, t) { cc.appendChild(el('h3', 'fbc-sec-h', t)); }
+    function subForm(d, f) { return F.nomeDia(f.dia, d.hoje) + (f.dia === d.hoje ? '' : '') + ' · ' + D.textoDiaLongo(f.dia).toLowerCase(); }
+    function mostrarForm() {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var dd = K.folha({ b: true, alta: true, titulo: 'Horas do dia', sub: (f.dia === d.hoje ? 'Hoje, ' : '') + D.textoDiaLongo(f.dia).toLowerCase(),
+        corpo: function (cc) { corpoForm(cc); },
+        pe: function (p) { peForm(p); },
+        segura: function () { if (!S.form || !S.form.sujo) return false; perguntarSair(mostrarForm); return true; } });
+      if (dd) dd.setAttribute('data-dono', 'fab-form');
+    }
+    function corpoForm(cc) {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var cel = F.celula(d, f.dia, f.centroId);
+      // Onde: o setor (só se a conta tiver mais de um) e o posto, opcional
+      sec(cc, 'Onde');
+      var meus = d.setores;
+      if (meus.length > 1) {
+        var ws = el('div', 'mv-chips envolve fbc-setores'); ws.id = 'fbc-setores';
+        meus.forEach(function (s) {
+          var b = bt('mv-chip', s.nome); b.setAttribute('aria-pressed', String(s.centroId === f.centroId)); b.setAttribute('data-k', 'setor-' + s.centroId);
+          b.addEventListener('click', function () { if (s.centroId === f.centroId) return; S.form = F.novoForm(d, f.dia, s.centroId, ''); redesenharForm(); });
+          ws.appendChild(b);
+        });
+        cc.appendChild(ws);
+      }
+      var st = F.setorDe(d, f.centroId), postos = st ? st.postos : [];
+      var sg = el('div', 'mv-segm fbc-postos'); sg.id = 'fbc-postos'; sg.setAttribute('role', 'group'); sg.setAttribute('aria-label', 'Posto');
+      var opc = [{ id: '', nome: (st ? st.nome : 'Setor') + ' (todo)' }].concat(postos.slice(0, 5));
+      opc.forEach(function (p) {
+        var b = bt('', p.nome); b.setAttribute('aria-pressed', String((f.postoId || '') === p.id)); b.setAttribute('data-k', 'posto-' + (p.id || 'todo'));
+        b.addEventListener('click', function () { if ((f.postoId || '') === p.id) return; F.mudarPosto(d, f, p.id); redesenharForm(); });
+        sg.appendChild(b);
+      });
+      cc.appendChild(sg);
+      cc.appendChild(el('p', 'fbc-nota', d.chefe.semSetor ? 'A tua equipa não tem setor: escolhe o setor; só com as pessoas da tua equipa.' : 'O setor é o da tua equipa. O posto é opcional.'));
+      // Quem esteve: os esperados marcados, os ausentes riscados; um toque tira ou põe
+      sec(cc, 'Quem esteve');
+      var pes = F.pessoasForm(d, f), wp = el('div', 'mv-chips envolve fbc-pessoas'); wp.id = 'fbc-pessoas';
+      pes.forEach(function (p) {
+        var b = bt('mv-chip fbc-pe' + (p.fora && !p.marcado ? ' fbc-riscado' : ''), p.fora && !p.marcado ? p.nome.split(' ')[0] + ' · ' + p.motivo.toLowerCase() : p.nome.split(' ')[0]);
+        b.setAttribute('aria-pressed', String(p.marcado)); b.setAttribute('data-k', 'pe-' + p.id); b.setAttribute('data-pessoa', p.id);
+        b.setAttribute('aria-label', p.nome + (p.fora ? ' (' + p.motivo + ')' : '') + (p.marcado ? ': esteve' : ': não esteve'));
+        b.addEventListener('click', function () { if (f.presentes[p.id]) delete f.presentes[p.id]; else f.presentes[p.id] = true; f.sujo = true; redesenharForm(); });
+        wp.appendChild(b);
+      });
+      var mais = bt('mv-chip fbc-mais'); mais.id = 'b-fbc-pessoa'; mais.setAttribute('data-k', 'pe-mais'); mais.appendChild(document.createTextNode('+ outra pessoa'));
+      mais.addEventListener('click', abrirOutraPessoa); wp.appendChild(mais);
+      cc.appendChild(wp);
+      if (!cel || (!lista(cel.esperados).length && !lista(cel.fora).length)) cc.appendChild(el('p', 'fbc-nota', 'Ninguém esperado aqui neste dia.'));
+      var ct = el('p', 'fbc-conta'); ct.id = 'fbc-conta'; cc.appendChild(ct);
+      // Em que OPs: horas e quantidade feita por OP
+      sec(cc, 'Em que OPs');
+      var wo = el('div', 'fbc-ops'); wo.id = 'fbc-ops';
+      f.linhas.forEach(function (l, k) { wo.appendChild(cartaoOp(d, f, l, k)); });
+      cc.appendChild(wo);
+      var mo = bt('mvb-btn fbc-mais-op'); mo.id = 'b-fbc-op'; mo.setAttribute('data-k', 'op-mais'); mo.appendChild(document.createTextNode('+ OP'));
+      mo.addEventListener('click', abrirJuntarOp); cc.appendChild(mo);
+      var av = el('div', 'fbc-avisos'); av.id = 'fbc-avisos'; cc.appendChild(av);
+      atualizarContas();
+    }
+    function lista(v) { return Array.isArray(v) ? v : []; }
+    function cartaoOp(d, f, l, k) {
+      var o = F.opDe(d, l.opId), c = el('div', 'fbc-op'); c.setAttribute('data-op', l.opId);
+      var t = el('div', 'fbc-op-t'), tt = el('span', 'mvb-linha-t'); tt.appendChild(el('b', null, F.tituloOp(o))); if (o && o.desc) tt.appendChild(el('small', null, o.desc)); t.appendChild(tt);
+      var x = bt('fbc-op-x'); x.setAttribute('aria-label', 'Tirar a ' + (o ? o.rotulo : 'OP')); x.setAttribute('data-k', 'op-x-' + k); x.appendChild(ic('x'));
+      x.addEventListener('click', function () { f.linhas.splice(k, 1); f.sujo = true; redesenharForm(); });
+      t.appendChild(x); c.appendChild(t);
+      var w = el('div', 'fbc-op-c');
+      w.appendChild(campoNum('fbc-h-' + k, 'Horas na ' + (o ? o.rotulo : 'OP'), l.horas, 'h', function (v) { l.horas = v; f.sujo = true; atualizarContas(); }));
+      w.appendChild(campoNum('fbc-f-' + k, 'Quantidade feita na ' + (o ? o.rotulo : 'OP') + ' (vazio: não sei)', l.feito, ((o && o.unidade) || 'un') + ' feitos', function (v) { l.feito = v; f.sujo = true; atualizarContas(); }, '—'));
+      c.appendChild(w);
+      return c;
+    }
+    function campoNum(id, rotulo, valor, sufixo, aoMudar, ph) {
+      var w = el('label', 'fbc-num'); w.htmlFor = id;
+      var i = el('input', 'fbc-in'); i.id = id; i.setAttribute('data-k', id); i.setAttribute('inputmode', 'decimal'); i.setAttribute('autocomplete', 'off'); i.value = valor == null ? '' : String(valor);
+      i.setAttribute('aria-label', rotulo); if (ph) i.placeholder = ph;
+      i.addEventListener('input', function () { aoMudar(i.value); });
+      w.appendChild(i); w.appendChild(el('span', 'fbc-suf', sufixo));
+      return w;
+    }
+    /** O que muda com cada tecla sem redesenhar os campos: a conta das pessoas, os avisos e o botão. */
+    function atualizarContas() {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var ct = $('fbc-conta'); if (ct) {
+        limpar(ct); var n = F.presentesIds(d, f).length;
+        ct.appendChild(document.createTextNode(n + (n === 1 ? ' pessoa' : ' pessoas') + ' × ' + F.h(F.horario(d, f)) + ' h = ')); ct.appendChild(el('b', null, F.h(F.possivel(d, f)) + ' h'));
+      }
+      var av = $('fbc-avisos'); if (av) { limpar(av); F.avisos(d, f).forEach(function (a) { av.appendChild(faixa('ama', 'alerta', a.texto, a.titulo, 'fbc-av-' + a.k)); }); }
+      var pe = $('fx-p'); if (pe && folhaDe('fab-form')) { limpar(pe); peForm(pe); }
+    }
+    function peForm(p) {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var falta = F.faltaForm(d, f), w = el('div', 'mvb-pilha');
+      if (falta) { var e = el('p', 'mv-erro fbc-erro', falta); e.id = 'fbc-falta'; e.setAttribute('role', 'alert'); w.appendChild(e); }
+      var b = bt('mvb-btn pri'); b.id = 'b-fbc-enviar'; b.appendChild(document.createTextNode('Enviar · ' + F.h(F.somaOps(f)) + ' h'));
+      b.setAttribute('aria-disabled', falta ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        var falta2 = F.faltaForm(dados(), S.form); if (falta2) { K.toast(falta2); return; }
+        var av = F.avisos(dados(), S.form);
+        if (av.length) confirmarAvisos(av); else enviar();
+      });
+      w.appendChild(b); p.appendChild(w);
+    }
+    function confirmarAvisos(av) {
+      var dd = K.folha({ b: true, titulo: 'Antes de enviar', sub: av.length === 1 ? '1 aviso · não trava' : av.length + ' avisos · não travam',
+        corpo: function (cc) { av.forEach(function (a) { cc.appendChild(faixa('ama', 'alerta', a.texto, a.titulo, 'fbc-c-' + a.k)); }); },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          var s = bt('mvb-btn pri', 'Enviar assim'); s.id = 'b-fbc-assim'; s.addEventListener('click', enviar);
+          var v = bt('mvb-btn', 'Voltar'); v.id = 'b-fbc-voltar'; v.addEventListener('click', mostrarForm);
+          w.appendChild(s); w.appendChild(v); p.appendChild(w);
+        } });
+      if (dd) dd.setAttribute('data-dono', 'fab-avisos');
+    }
+    function enviar() {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var falta = F.faltaForm(d, f); if (falta) { K.toast(falta); return; }
+      S.form = null; K.fecharFolha();
+      var s = K.sessao() || {};
+      var it = F.itemComando({ accao: 'registo', form: f, d: d, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+      comando(it, 'Enviado · ' + F.h(F.totalItem(it)) + ' h · ' + it.titulo.toLowerCase(), function () { S.form = f; mostrarForm(); });
+    }
+    function redesenharForm() {
+      if (!folhaDe('fab-form') || !S.form) return;
+      var cc = $('fx-c'), ae = document.activeElement, k = ae && cc.contains(ae) ? ae.getAttribute('data-k') : null, top = cc.scrollTop;
+      limpar(cc); corpoForm(cc); cc.scrollTop = top;
+      if (k) { var y = cc.querySelector('[data-k="' + k + '"]'); if (y) { try { y.focus({ preventScroll: true }); } catch (e) { y.focus(); } } }
+    }
+    function abrirOutraPessoa() {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      var l = F.outrasPessoas(d, f);
+      if (!l.length) { K.toast('Não há mais ninguém que possas marcar neste setor.'); return; }
+      var dd = K.folha({ b: true, titulo: 'Outra pessoa', sub: 'Quem mais esteve neste setor',
+        corpo: function (cc) {
+          var w = el('div', 'mv-grupo'); w.id = 'fbc-outras';
+          l.forEach(function (p) { w.appendChild(linha('ou-' + p.id, 'neu', 'pessoa', p.nome, '', '', '', function () { f.extra.push(p.id); f.presentes[p.id] = true; f.sujo = true; mostrarForm(); })); });
+          cc.appendChild(w);
+        },
+        pe: function (p) { var v = bt('mvb-btn', 'Voltar'); v.addEventListener('click', mostrarForm); p.appendChild(v); } });
+      if (dd) dd.setAttribute('data-dono', 'fab-pessoa');
+    }
+    /** «Juntar uma OP»: as do setor primeiro; «Procurar» filtra pelas outras em curso. */
+    function abrirJuntarOp() {
+      var f = S.form, d = dados(); if (!f || !d) return;
+      S.busca = '';
+      var dd = K.folha({ b: true, alta: true, titulo: 'Juntar uma OP', sub: 'As do setor primeiro',
+        corpo: function (cc) {
+          var i = el('input', 'mv-in fbc-busca'); i.id = 'c-fbc-busca'; i.setAttribute('data-k', 'busca'); i.placeholder = 'Procurar (OP, obra, material)'; i.setAttribute('aria-label', 'Procurar uma OP'); i.setAttribute('autocomplete', 'off');
+          i.addEventListener('input', function () { S.busca = i.value; listaOps(); });
+          cc.appendChild(i);
+          var w = el('div', 'mv-grupo fbc-lista-ops'); w.id = 'fbc-lista-ops'; cc.appendChild(w);
+          listaOps();
+        },
+        pe: function (p) { var v = bt('mvb-btn', 'Voltar'); v.addEventListener('click', mostrarForm); p.appendChild(v); } });
+      if (dd) dd.setAttribute('data-dono', 'fab-op');
+    }
+    function listaOps() {
+      var f = S.form, d = dados(), w = $('fbc-lista-ops'); if (!f || !d || !w) return;
+      limpar(w);
+      var ja = {}; f.linhas.forEach(function (l) { ja[l.opId] = true; });
+      var q = String(S.busca || '').trim().toLowerCase();
+      var l = d.ops.filter(function (o) { return !ja[o.id] && (!q || [o.rotulo, o.obra, o.desc].join(' ').toLowerCase().indexOf(q) >= 0); });
+      if (!q) l = l.filter(function (o) { return o.doSetor; }).concat(l.filter(function (o) { return !o.doSetor; }).slice(0, 20));
+      if (!l.length) { w.appendChild(el('p', 'mv-folha-txt', q ? 'Nenhuma OP em curso com isso.' : 'Não há mais OPs em curso.')); return; }
+      l.slice(0, 40).forEach(function (o) {
+        w.appendChild(linha('jo-' + o.id, o.doSetor ? '' : 'neu', 'lista', F.tituloOp(o), [o.desc, o.doSetor ? 'do setor' : ''].filter(Boolean).join(' · '), '', '', function () {
+          f.linhas.push({ opId: o.id, horas: '', feito: '' }); f.sujo = true; mostrarForm();
+          setTimeout(function () { var x = $('fbc-h-' + (f.linhas.length - 1)); if (x) x.focus(); }, 0);
+        }));
+      });
+    }
+    function perguntarSair(continuar) {
+      var dd = K.folha({ b: true, titulo: 'Sair sem enviar?', corpo: function (cc) { cc.appendChild(el('p', 'mv-folha-txt', 'Se saíres, perde-se o que marcaste aqui.')); },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          var s = bt('mvb-btn', 'Sair sem enviar'); s.id = 'b-fbc-sair-sim'; s.addEventListener('click', function () { S.form = null; K.fecharFolha(); }); w.appendChild(s);
+          var n = bt('mvb-btn pri', 'Continuar'); n.id = 'b-fbc-sair-nao'; n.addEventListener('click', continuar); w.appendChild(n);
+          p.appendChild(w);
+        } });
+      if (dd) dd.setAttribute('data-dono', 'fab-sair');
+    }
+
+    // ── Ver um registo (o dia já registado abre-se só para ver) e anular ──
+    function abrirVer(k) {
+      var d = dados(); if (!d) return;
+      var x = F.registados(d, K.fila(), K.contaId()).filter(function (r) { return r.k === k; })[0];
+      if (!x) { K.toast('Esse registo já não está aqui.'); return; }
+      S.ver = k;
+      var dd = K.folha({ b: true, alta: true, titulo: 'Horas do dia', sub: x.titulo,
+        corpo: function (cc) { corpoVer(cc, d, x); },
+        pe: function (p) { peVer(p, d, x); } });
+      if (dd) dd.setAttribute('data-dono', 'fab-ver:' + k);
+    }
+    function corpoVer(cc, d, x) {
+      if (x.parado) cc.appendChild(faixa('neg', 'alerta', (x.q && x.q.erro) || 'O servidor não aceitou.', 'Não entrou', 'fbc-ver-erro'));
+      else if (x.porEnviar && x.q && x.q.tentou) cc.appendChild(faixa('ama', 'alerta', 'Já se tentou enviar e pode já ter entrado. «Anular» anula-o no servidor logo a seguir a ele chegar.', 'Pode já ter seguido', 'fbc-ver-fila'));
+      else if (x.porEnviar) cc.appendChild(faixa('ama', 'alerta', 'Envia sozinho quando houver rede. «Tentar agora» na lista «Por enviar».', 'Guardado no telemóvel', 'fbc-ver-fila'));
+      else {
+        var g = x.g || {}, hora = g.em ? new Date(g.em) : null;
+        var quando = hora && !isNaN(hora.getTime()) ? ('0' + hora.getHours()).slice(-2) + ':' + ('0' + hora.getMinutes()).slice(-2) : '';
+        cc.appendChild(faixa('pos', 'ok', [g.porNome ? 'Por ' + g.porNome.split(' ')[0] + (quando ? ' às ' + quando : '') : '', F.setorNome(d, x.centroId), F.h(x.horas) + ' h'].filter(Boolean).join(' · ') + '.',
+          x.daEquipa === false ? 'Registo de outra equipa neste setor' : 'Este dia já foi registado ' + (x.via === 'movel' ? 'no telemóvel' : 'no computador'), 'fbc-ver-ja'));
+        if (!x.podeAnular) cc.appendChild(el('p', 'fbc-nota', 'Para corrigir: no computador, «Anular» e registar de novo.'));
+      }
+      var pessoas = x.g ? lista(x.g.presentes).map(function (p) { return p.nome; }) : (x.q ? F.pessoasForm(d, { dia: x.dia, centroId: x.centroId, postoId: x.q.campos.postoId, presentes: arrObj(x.q.campos.presentesIds), extra: x.q.campos.presentesIds.slice(), linhas: [] }).filter(function (p) { return p.marcado; }).map(function (p) { return p.nome; }) : []);
+      sec(cc, 'Quem esteve');
+      cc.appendChild(el('p', 'fbc-texto', pessoas.join(', ') || '—'));
+      sec(cc, 'Em que OPs');
+      var ops = x.g ? lista(x.g.ops).map(function (o) { return [o.rotulo, F.h(o.horas) + ' h', o.feito != null ? F.h(o.feito) + ' ' + (o.unidade || 'un') : 'sem quantidade']; })
+        : lista(x.q && x.q.campos.linhas).map(function (l) { var o = F.opDe(d, l.opId); return [o ? o.rotulo : 'OP', F.h(l.horas) + ' h', l.feito != null ? F.h(l.feito) + ' ' + ((o && o.unidade) || 'un') : 'sem quantidade']; });
+      var w = el('div', 'mvb-campos'); w.id = 'fbc-ver-ops';
+      ops.forEach(function (o) { var c = el('div', 'mvb-campo'); c.appendChild(el('span', null, o[0])); c.appendChild(el('b', null, o[1] + ' · ' + o[2])); w.appendChild(c); });
+      cc.appendChild(w);
+    }
+    function arrObj(l) { var o = {}; lista(l).forEach(function (id) { o[id] = true; }); return o; }
+    function peVer(p, d, x) {
+      var w = el('div', 'mvb-pilha');
+      if (x.porEnviar && !x.parado && x.q && x.q.tentou) {
+        // Já saiu uma vez: pode ter entrado. Tirá-lo da fila não o desfaz; o «Anular» vai para a fila DEPOIS dele (retido até ele
+        // chegar) e anula o registoId que o servidor lhe dá ('fhm-' + pedidoId).
+        if (!semComandos()) { var a0 = bt('mvb-btn', 'Anular'); a0.id = 'b-fbc-anular'; a0.addEventListener('click', function () { abrirAnular(x); }); w.appendChild(a0); }
+      } else if (x.porEnviar || x.parado) {
+        var t = bt('mvb-btn', x.parado ? 'Apagar' : 'Anular (não envia)'); t.id = 'b-fbc-tirar';
+        t.addEventListener('click', function () { K.fecharFolha(); if (x.q) { delete retidos[x.q.id]; K.largarToastDe(x.q.id); tirarDaFila(x.q); } K.toast('Anulado · não foi enviado'); redesenhar(); });
+        w.appendChild(t);
+      } else if (x.podeAnular && !semComandos()) {
+        var a = bt('mvb-btn', 'Anular'); a.id = 'b-fbc-anular'; a.addEventListener('click', function () { abrirAnular(x); }); w.appendChild(a);
+      }
+      var v = bt('mvb-btn' + (w.childNodes.length ? '' : ' pri'), 'Fechar'); v.id = 'b-fbc-fechar'; v.addEventListener('click', function () { K.fecharFolha(); }); w.appendChild(v);
+      p.appendChild(w);
+    }
+    function abrirAnular(x) {
+      var st = { texto: '' };
+      var dd = K.folha({ b: true, titulo: 'Anular as horas', sub: x.titulo + ' · ' + F.h(x.horas) + ' h',
+        corpo: function (cc) {
+          var lb = el('label', 'mv-lh', 'Porquê anulas · fica no registo'); lb.htmlFor = 'c-fbc-motivo';
+          var ta = el('textarea', 'mv-campo curto'); ta.id = 'c-fbc-motivo'; ta.setAttribute('data-k', 'motivo'); ta.maxLength = F.LIMITES.motivo;
+          ta.addEventListener('input', function () { st.texto = ta.value; var e = $('fbc-motivo-erro'); if (e && !e.hidden) { var m = F.motivoInvalido(st.texto); e.textContent = m; e.hidden = !m; } });
+          cc.appendChild(lb); cc.appendChild(ta);
+          var e = el('p', 'mv-erro', ''); e.id = 'fbc-motivo-erro'; e.setAttribute('role', 'alert'); e.hidden = true; cc.appendChild(e);
+          cc.appendChild(el('p', 'fbc-nota', 'Anula o registo inteiro, em todas as OPs. Depois podes registar o dia de novo.'));
+        },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          var b = bt('mvb-btn pri', 'Anular'); b.id = 'b-fbc-anular-ok';
+          b.addEventListener('click', function () {
+            var m = F.motivoInvalido(st.texto);
+            if (m) { var e = $('fbc-motivo-erro'); if (e) { e.textContent = m; e.hidden = false; } K.toast(m); return; }
+            K.fecharFolha();
+            var s = K.sessao() || {};
+            var it = F.itemComando({ accao: 'anular', registoId: x.registoId, motivo: st.texto, titulo: x.titulo, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+            comando(it, 'Anulado · ' + x.titulo.toLowerCase());
+          });
+          var v = bt('mvb-btn', 'Voltar'); v.addEventListener('click', function () { abrirVer(x.k); });
+          w.appendChild(b); w.appendChild(v); p.appendChild(w);
+        },
+        foco: function () { return $('c-fbc-motivo'); } });
+      if (dd) dd.setAttribute('data-dono', 'fab-anular');
+    }
+    function folhaDe(prefixo) { var d = $('folha-casca'); return d && d.open && String(d.getAttribute('data-dono') || '').indexOf(prefixo) === 0 ? d : null; }
+    function redesenharFolha() {
+      if (folhaDe('fab-ver:') && S.ver) {
+        var d = dados(), x = d ? F.registados(d, K.fila(), K.contaId()).filter(function (r) { return r.k === S.ver; })[0] : null;
+        if (!x) { K.fecharFolha(); return; }
+        var cc = $('fx-c'), p = $('fx-p'); limpar(cc); corpoVer(cc, d, x); limpar(p); peVer(p, d, x);
+      }
+    }
+
+    // ── Os comandos: um item na fila da conta; com Desfazer, só segue depois de o aviso acabar ──
+    function tirarDaFila(it) { K.tirarDaFila(it); K.apagarItem(it.id); }
+    function comando(it, texto, aoDesfazer) {
+      retidos[it.id] = true;
+      K.porNaFila(it); K.guardarItem(it); redesenhar();
+      K.toast(texto + (K.online() ? '' : ' · segue quando houver rede'), { ms: ADIAR, itemId: it.id,
+        desfazer: function () { delete retidos[it.id]; tirarDaFila(it); redesenhar(); if (aoDesfazer) aoDesfazer(); },
+        aoFim: function () { if (soltar(it)) K.drenar(false); } });
+    }
+    function soltar(it) {
+      var tinha = retidos[it.id];
+      delete retidos[it.id]; it.adiadoAte = '';
+      if (K.fila().indexOf(it) < 0) return false;
+      if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'fab' && q.accao === it.accao && q.contaId === it.contaId && q.estado === 'parado'
+        && (it.accao === 'anular' ? q.registoId === it.registoId : (q.campos.dia === it.campos.dia && q.campos.centroId === it.campos.centroId)); }).forEach(tirarDaFila);
+      K.guardarItem(it);
+      return true;
+    }
+    /** Um comando espera: com o Desfazer à vista; e o «Anular» de um registo que ainda está na fila por enviar, até ele chegar. */
+    function retido(q) {
+      if (retidos[q.id]) return true;
+      return q.accao === 'anular' && K.fila().some(function (y) { return y !== q && y.tipo === 'fab' && y.accao === 'registo' && y.contaId === q.contaId && y.registoId === q.campos.registoId && y.estado === 'a-enviar'; });
+    }
+    function processar(q) { return F.processar(q, K.deps()); }
+    async function aoResultado(q, res) {
+      if (K.contaId() !== q.contaId) return;
+      if (res.estado === 'entregue' || res.estado === 'parar') S.ger++;
+      // O registo não entrou: o «Anular» que esperava por ele não tem o que anular; saem os dois (era o que a pessoa queria).
+      if (q.accao === 'registo' && res.estado === 'parar') {
+        var esp = K.fila().filter(function (y) { return y !== q && y.tipo === 'fab' && y.accao === 'anular' && y.contaId === q.contaId && y.campos && y.campos.registoId === q.registoId; });
+        if (esp.length) { esp.forEach(tirarDaFila); tirarDaFila(q); }
+      }
+      if (res.estado === 'entregue') { S.lidoMs = 0; ler(true); }
+      else if (res.estado === 'parar') { K.toast(q.titulo + ': ' + (q.erro || 'não entrou'), { ms: 6000 }); S.lidoMs = 0; ler(true); }
+      redesenhar();
+    }
+    function linhaFila(q, emCurso) {
+      var parado = q.estado === 'parado', adiado = q.adiadoAte && q.adiadoAte > new Date().toISOString();
+      var saiu = !parado && (emCurso || !!q.tentou);
+      var est = parado ? (q.erro || 'Não entrou') : (emCurso ? 'A enviar…' : (adiado ? 'Segue daqui a nada' : (!K.A.sessaoValida() ? 'À espera de entrares' : (!K.online() ? 'À espera de rede' : (q.erro || 'Na fila')))));
+      if (saiu && !emCurso) est += ' · pode já ter seguido';
+      var acoes = [];
+      if (parado) acoes.push(['chev', 'Ver', function () { K.irHoje(); abrirVer('rg-' + q.registoId); }]);
+      else acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } K.largarToastDe(q.id); soltar(q); K.drenar(true); }]);
+      return { ic: 'ok', titulo: F.tituloItem(q), resumo: F.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado || !saiu };
+    }
+    function aoSair() { clearTimeout(S.timer); S = novo(); }
+
+    return {
+      disponivel: disponivel, ativo: ativo, recusado: recusado, chefe: chefe, ler: ler, seccoes: seccoes, subHeroi: function () { return F.subHeroi(dados()); },
+      abrirRegistar: abrirRegistar, abrirDia: abrirDia, redesenhar: redesenharFolha,
+      aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
+      processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: F.tituloItem,
+      aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },
+    };
+  }
+  self.DoeMovelFabEcra = { criar: criar };
+}());
