@@ -837,7 +837,8 @@
     var l = obrasTodas(); return Array.isArray(l) && l.length === 0;
   }
   /** O Hoje de quem só valida (o perfil «7 · Diretor de Produção» do protótipo de 15 dez 2026): no herói «N por validar», as
-      acções Validar e Ocorrência; por baixo, o cartão «Por validar» com uma linha por coisa (validar-ecra.js). */
+      acções Validar, Críticos (entrega 2: só a quem aprova o nível 3) e Ocorrência; por baixo, o cartão «Por validar» com uma
+      linha por coisa e o cartão «Assuntos críticos» (o retrato do computador; validar-ecra.js). */
   function desenharValidar(v) {
     var entra = !c.entrou; c.entrou = true;
     v.className = 'mv-hoje hd' + (entra && !semMov() ? ' entra' : ''); v.setAttribute('data-hd', 'validar');
@@ -849,11 +850,14 @@
       b.addEventListener('click', fn); w0.appendChild(b);
     };
     acao('validar', 'ok', 'Validar', function () { VA.abrirPrimeiro(); });
+    var crit = modoDP() && VA.temCriticos();   // entrega 2 (15 dez 2026): os Críticos, o retrato do computador, só a quem aprova o nível 3
+    if (crit) acao('criticos', 'critico', 'Críticos', function () { VA.abrirCriticos(); });
     if (tem('ocorrencia') || !tem('diario')) acao('ocorrencia', 'alerta', 'Ocorrência', function () { abrir('v-registo'); });
     h.appendChild(w0);
     var w = corpoHd(v); erroHd(w);
     faixasSistema(w, true);
     w.appendChild(VA.seccao());
+    if (crit) w.appendChild(VA.seccaoCriticos());
   }
   /** A única das minhas obras (quem tem várias permitidas e só uma sua abre nela). */
   function minhaUnica() { if (!H || obras().length < 2) return ''; var l = obrasTodas(); return l && l.length === 1 && obraDe(l[0].id) ? l[0].id : ''; }
@@ -1974,8 +1978,11 @@
     if (!minha) b.setAttribute('data-ler', '1');
     var n = el('span', 'mv-lo-n', o.nome || '');
     if (dz != null) n.appendChild(el('small', dz ? null : 'mv-obra-fechada', dz ? 'Diário aberto' : 'Diário fechado'));
+    // entrega 2 (15 dez 2026): nas Obras do Diretor de Produção, a linha de estado pelo retrato dos Críticos (validar-ecra.js)
+    var ec = modoDP() && VA ? VA.estadoObra(o.id) : null;
+    if (ec) n.appendChild(el('small', 'vld-ob-est' + (ec.cor ? ' ' + ec.cor : ''), ec.texto));
     junta(b, el('code', null, o.codigo || ''), n, ic('chev'));
-    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (minha ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
+    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (ec ? ', ' + ec.texto : '') + (minha ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
     b.addEventListener('click', function () { if (minha) abrirObraNoHoje(o.id); else abrirObraLer(o.id); });
     return b;
   }
@@ -2291,7 +2298,8 @@
       novoId: function () { return M.novoId(); }, guardarItem: guardarItem, apagarItem: apagarItem, semArmazem: semArmazem,
       fila: function () { return c.fila; }, porNaFila: function (q) { c.fila.push(q); }, soltarConflitos: soltarConflitos, tirarDaFila: function (q) { c.fila = c.fila.filter(function (x) { return x !== q; }); }, apagar: c.apagar,
       drenar: drenar, talvezLogin: talvezLogin, largarToastDe: largarToastDe, vista: function () { return c.vista; }, lerLocsAgora: lerLocsAgora, seccao: seccao, rlinha: rlinha, barra20: barra20,
-      marcarReler: function () { c.lidoMs = 0; }, pendentesHoje: pendentesHoje, tf: function () { return TE; }, bc: function () { return BE; }, pm: function () { return ME; }, redesenharHoje: desenharHojeSeVisivel };
+      marcarReler: function () { c.lidoMs = 0; }, pendentesHoje: pendentesHoje, tf: function () { return TE; }, bc: function () { return BE; }, pm: function () { return ME; }, redesenharHoje: desenharHojeSeVisivel,
+      redesenharObras: function () { if (c.vista === 'v-obras' && A.vista() === 'v-obras') desenharObras(); } };   // entrega 2 do DP (15 dez 2026): o estado das obras pelo retrato
   }
   self.DoeMovelCasca = {
     ligar: ligar, abrirInicial: abrirInicial, antesDoLogin: antesDoLogin, depoisDoLogin: depoisDoLogin, aoSair: aoSair,

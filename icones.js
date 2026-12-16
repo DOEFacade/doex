@@ -26,6 +26,7 @@ self.DOE_MOVEL_ICONES = {
     menu: [['circle',{cx:'12',cy:'5.5',r:'.9'}],['circle',{cx:'12',cy:'12',r:'.9'}],['circle',{cx:'12',cy:'18.5',r:'.9'}]],
     olho: [['path',{d:'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'}],['circle',{cx:'12',cy:'12',r:'2.8'}]],
     alerta: [['path',{d:'M12 4.5l8.5 15h-17z'}],['path',{d:'M12 10.5v4M12 17.2v.1'}]],
+    critico: [['path',{d:'M12 5l8 14H4z'}]],   // os Críticos do Diretor de Produção (15 dez 2026; o ▲ do protótipo dos perfis)
     relogio: [['circle',{cx:'12',cy:'12',r:'8'}],['path',{d:'M12 8v4.2l2.6 2.6'}]],
     mais: [['path',{d:'M12 5.5v13M5.5 12h13'}]],
     sair: [['path',{d:'M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14'}],['path',{d:'M10 16l-4-4 4-4M6 12h10'}]],

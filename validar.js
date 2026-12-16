@@ -15,13 +15,18 @@
    - o Hoje «N por validar» de uma conta sem obras só quando há alguma coisa à espera ou a conta aprova o nível 3
      (`aprovaNivel3`, relevante());
    - um comando leva o que a pessoa viu (o nível e a versão do mapa; o estado, o passo e as datas da ausência) e um
-     pedidoId próprio, igual em cada tentativa. */
+     pedidoId próprio, igual em cada tentativa;
+   - (entrega 2, 15 dez 2026) os Críticos são o retrato que o servidor manda em `criticos` a quem aprova o nível 3: o que é
+     crítico, os motivos e a cor vêm do computador (a regra da Reunião de Produção); aqui só se agrupa por obra e se diz a hora. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./material.js'));
   else raiz.DoeMovelVal = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelPm);
 }(typeof self !== 'undefined' ? self : this, function (D, M) {
   'use strict';
   var ROTA = '/movel/validar', ROTA_MAPA = '/movel/mapa/decidir', ROTA_AUS = '/movel/ausencias/decidir', FUNC = 'validar', LS = 'doeMovel.validar', LIMITE_COPIA = 300 * 1024;
+  // Os Críticos (entrega 2) guardam-se numa chave própria, com o seu tecto: um retrato grande (até 200 linhas de 6 motivos)
+  // passava os 300 KB da cópia do «Por validar» e apagava a cópia offline dos mapas e das férias (revisão de 15 dez 2026).
+  var LS_CRIT = 'doeMovel.validarCriticos', LIMITE_CRIT = 200 * 1024;
   var LIMITES = { comentario: 1000, nota: 500 };   // LIMITES_VALIDAR.comentario (movelValidar.js) e LIMITES_DECISAO.nota (ausenciasDecisao.js)
   var RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
   var CONTROLO = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
@@ -80,16 +85,93 @@
     if (m.accao === 'login') return { tipo: 'login', texto: m.texto, code: c, revogado: !!m.revogado };
     return { tipo: 'erro', code: c, texto: r.message || 'Não consegui ler o que tens por validar.' };
   }
-  /** A cópia de uma leitura: só o que a página usa. */
+  /** A cópia de uma leitura: só o que a página usa. `criticos` (entrega 2): só vem a quem aprova o nível 3; undefined = o
+      servidor não o mandou (outra conta, ou a Edge de antes), null = sem retrato do computador. */
   function fundir(resposta) {
     if (!resposta || typeof resposta !== 'object') return null;
-    return { lidoEm: String(resposta.lidoEm || ''), comandos: resposta.comandos === true, truncado: resposta.truncado === true, aprovaNivel3: resposta.aprovaNivel3 === true,
+    var o = { lidoEm: String(resposta.lidoEm || ''), comandos: resposta.comandos === true, truncado: resposta.truncado === true, aprovaNivel3: resposta.aprovaNivel3 === true,
       mapas: lista(resposta.mapas).filter(function (m) { return m && typeof m.mapaId === 'string' && typeof m.versaoId === 'string'; }),
       ferias: lista(resposta.ferias).filter(function (f) { return f && typeof f.id === 'string'; }) };
+    if (Object.prototype.hasOwnProperty.call(resposta, 'criticos')) o.criticos = fundirCriticos(resposta.criticos);
+    return o;
   }
+
+  // ── Os Críticos (entrega 2, 15 dez 2026): o «Retrato do computador» ──
+  // A app do computador calcula-os com a regra da Reunião de Produção (js/src/modules/movel-retrato-criticos.js) e o servidor
+  // guarda-os (movelRetrato.js). Aqui não se decide o que é crítico nem a cor: só se agrupa, se conta e se diz a hora.
+  var RE_COR = /^(neg|ama)$/;
+  /** O retrato como a página o usa, ou null (sem retrato, ou uma forma que não se conhece). */
+  function fundirCriticos(c) {
+    if (!c || typeof c !== 'object' || !Array.isArray(c.lista) || !Array.isArray(c.obras)) return null;
+    var ls = c.lista.filter(function (x) { return x && typeof x.issueId === 'string' && typeof x.obraId === 'string' && Array.isArray(x.motivos) && x.motivos.length; })
+      .map(function (x) { return { obraId: x.obraId, obraCodigo: String(x.obraCodigo || ''), issueId: x.issueId, doeCode: String(x.doeCode || ''), titulo: String(x.titulo || ''),
+        produto: String(x.produto || ''), motivos: x.motivos.map(String), maisMotivos: Number(x.maisMotivos) > 0 ? Number(x.maisMotivos) : 0, cor: RE_COR.test(x.cor) ? x.cor : 'ama' }; });
+    var obras = c.obras.filter(function (o) { return o && typeof o.id === 'string'; })
+      .map(function (o) { return { id: o.id, codigo: String(o.codigo || ''), nome: String(o.nome || ''), lido: o.lido !== false, criticos: Number(o.criticos) || 0, vermelhos: Number(o.vermelhos) || 0 }; });
+    return { geradoEm: typeof c.geradoEm === 'string' ? c.geradoEm : '', porNome: typeof c.porNome === 'string' ? c.porNome : '', lista: ls, obras: obras,
+      total: Number(c.total) >= ls.length ? Number(c.total) : ls.length, truncado: c.truncado === true };
+  }
+  function dois(n) { return (n < 10 ? '0' : '') + n; }
+  function diaLocalDe(t) { var d = new Date(t); return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()); }
+  /** «atualizado às 14:05» (hoje) ou «atualizado a 14 dez às 18:05»; `velho` passou mais de 1 dia (a página pinta-o a âmbar).
+      → { texto, velho } ou null (sem hora). */
+  function idadeRetrato(geradoEm, agora) {
+    var t = Date.parse(geradoEm || ''); if (isNaN(t)) return null;
+    var a = agora ? agora.getTime() : Date.now(), d = new Date(t), hora = dois(d.getHours()) + ':' + dois(d.getMinutes());
+    var mesmoDia = diaLocalDe(t) === diaLocalDe(a);
+    return { texto: 'atualizado ' + (mesmoDia ? 'às ' + hora : 'a ' + diaMes(diaLocalDe(t)) + ' às ' + hora), velho: a - t > 24 * 3600 * 1000 };
+  }
+  /** Uma linha de crítico: «ALC-014 · Ancoragens» e o primeiro motivo, com «+N» quando há mais. */
+  function tituloCritico(x) { return [x.doeCode, x.titulo].filter(Boolean).join(' · ') || 'Localização'; }
+  function nMotivos(x) { return x.motivos.length + (x.maisMotivos || 0); }
+  /** O vermelho lê-se também sem cor: a palavra «Atrasada» à frente (o vermelho da reunião é «atrasadas», RP_NUMEROS neg). */
+  function subCritico(x) { var n = nMotivos(x); return (x.cor === 'neg' ? 'Atrasada · ' : '') + x.motivos[0] + (n > 1 ? ' · +' + (n - 1) : ''); }
+  /** Os críticos agrupados por obra, pela ordem das obras do retrato (o vermelho primeiro dentro de cada uma, como vem).
+      `obraId` (opcional): só essa. → [{ obra: { id, codigo, nome }, itens }] */
+  function criticosPorObra(c, obraId) {
+    if (!c) return [];
+    var por = {}, ordem = [];
+    c.lista.forEach(function (x) { if (obraId && x.obraId !== obraId) return; if (!por[x.obraId]) { por[x.obraId] = []; ordem.push(x.obraId); } por[x.obraId].push(x); });
+    var ix = {}; c.obras.forEach(function (o, i) { ix[o.id] = i; });
+    ordem.sort(function (a, b) { return (ix[a] == null ? 1e9 : ix[a]) - (ix[b] == null ? 1e9 : ix[b]); });
+    return ordem.map(function (id) {
+      var o = c.obras.filter(function (y) { return y.id === id; })[0], x0 = por[id][0];
+      return { obra: { id: id, codigo: o ? o.codigo : x0.obraCodigo, nome: o ? o.nome : '' }, itens: por[id] };
+    });
+  }
+  /** A linha de estado de uma obra nas Obras do Diretor de Produção, pelo retrato. → { texto, cor } ou null (a obra não está nele). */
+  function estadoObra(c, obraId) {
+    var o = c ? c.obras.filter(function (y) { return y.id === obraId; })[0] : null;
+    if (!o) return null;
+    if (!o.lido) return { texto: 'Sem leitura no retrato', cor: '' };
+    if (!o.criticos) return { texto: 'Sem críticos', cor: 'pos' };
+    // o vermelho também em palavras: «3 críticos · 1 atrasada» (o vermelho da reunião é «atrasadas»)
+    return { texto: o.criticos + (o.criticos === 1 ? ' crítico' : ' críticos') + (o.vermelhos ? ' · ' + o.vermelhos + (o.vermelhos === 1 ? ' atrasada' : ' atrasadas') : ''),
+      cor: o.vermelhos ? 'neg' : 'ama' };
+  }
+  /** A cópia do «Por validar» SEM os Críticos (vão para paraGuardarCriticos, noutra chave). */
   function paraGuardar(contaId, data, lidoEm, limite) {
-    var t = JSON.stringify({ contaId: String(contaId), data: data, lidoEm: lidoEm });
+    var d = data, k;
+    if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'criticos')) { d = {}; for (k in data) if (k !== 'criticos' && Object.prototype.hasOwnProperty.call(data, k)) d[k] = data[k]; }
+    var t = JSON.stringify({ contaId: String(contaId), data: d, lidoEm: lidoEm });
     return t.length <= (limite || LIMITE_COPIA) ? { texto: t } : null;
+  }
+  /** A cópia dos Críticos, na sua chave e com o seu tecto: quando não cabe, cortam-se linhas pelo fim (o âmbar primeiro, como vem)
+      e marca-se `truncado` («Há mais no computador»). `c`: o retrato (fundirCriticos) ou null (sem retrato). → { texto } ou null. */
+  function paraGuardarCriticos(contaId, c, limite) {
+    var max = limite || LIMITE_CRIT, cc = c ? Object.assign({}, c) : null;
+    var t = JSON.stringify({ contaId: String(contaId), criticos: cc });
+    while (t.length > max && cc && cc.lista.length) {
+      cc.lista = cc.lista.slice(0, Math.floor(cc.lista.length * 0.8)); cc.truncado = true;
+      t = JSON.stringify({ contaId: String(contaId), criticos: cc });
+    }
+    return t.length <= max ? { texto: t } : null;
+  }
+  /** → { criticos } (o retrato ou null) ou null (outra conta, ou uma forma que não se conhece). */
+  function deGuardadoCriticos(texto, contaId) {
+    var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
+    if (!o || o.contaId !== String(contaId) || !Object.prototype.hasOwnProperty.call(o, 'criticos')) return null;
+    return { criticos: o.criticos === null ? null : fundirCriticos(o.criticos) };
   }
   function deGuardado(texto, contaId) {
     var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
@@ -303,8 +385,9 @@
   }
 
   return {
-    ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
-    disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, tirar: tirar,
+    ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LS_CRIT: LS_CRIT, LIMITE_COPIA: LIMITE_COPIA, LIMITE_CRIT: LIMITE_CRIT, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
+    disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
+    fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra,
     eur: eur, prazoTxt: prazoTxt, faceSeco: faceSeco, intervalo: intervalo, maisBarato: maisBarato, ate3De: ate3De, tituloMapa: tituloMapa, subMapa: subMapa, tituloFerias: tituloFerias, subFerias: subFerias, itens: itens, nivelTxt: nivelTxt,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, comPendentes: comPendentes, contagem: contagem, relevante: relevante,
     mudouMapa: mudouMapa, mudouFerias: mudouFerias, textoMudou: textoMudou, mensagem: mensagem, processar: processar, textoEntregue: textoEntregue, textoInvalido: textoInvalido,

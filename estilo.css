@@ -1174,6 +1174,15 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .vld-motivos li + li { margin-top: var(--e1); }
 .vld-obs { margin-top: var(--e4); }
 .vld-erro { margin-top: var(--e2); }
+/* Os Críticos (entrega 2, 15 dez 2026): o retrato do computador. A cor da linha é a do selo (mvb-selo neg/ama); aqui só a
+   hora a âmbar quando o retrato tem mais de 1 dia, a lista de motivos dentro da linha aberta e o estado da obra nas Obras. */
+.vld-sec > .vld-crit-hora { padding: 0 var(--e4) var(--e3); }
+.vld-nota.vld-velho { color: var(--ama); font-weight: 600; }
+.vld-crit-m { margin-top: var(--mv-fino); padding-left: var(--e4); font-size: var(--mv-fs-leg); color: var(--t2); }
+.vld-crit-g + .vld-sec-h { margin-top: var(--e4); }
+.mv-lo-n small.vld-ob-est.neg { color: var(--neg); font-weight: 600; }
+.mv-lo-n small.vld-ob-est.ama { color: var(--ama); font-weight: 600; }
+.mv-lo-n small.vld-ob-est.pos { color: var(--pos); }
 
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia

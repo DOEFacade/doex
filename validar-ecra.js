@@ -13,7 +13,10 @@
      nada sai); sem rede ficam «por enviar» e seguem sozinhas; 409 MUDOU relê e diz o que mudou; ACIMA_DO_SALDO pergunta
      outra vez e repete com acimaDoSaldoVisto;
    - a leitura é a pedido (com a do Hoje, ao voltar a rede, ao tocar na data) e a cópia fica na localStorage numa chave
-     própria com a conta dentro (`doeMovel.validar`); a casca apaga-a ao sair e quando o telemóvel é desligado. */
+     própria com a conta dentro (`doeMovel.validar`); a casca apaga-a ao sair e quando o telemóvel é desligado;
+   - (entrega 2, 15 dez 2026) os Críticos: o retrato do computador que vem na mesma leitura (`criticos`, só a quem aprova o
+     nível 3). No Hoje, «Assuntos críticos N» com as primeiras 5, «Ver todos» e «atualizado às HH:MM» (âmbar com mais de 1
+     dia); sem retrato, «Ainda sem retrato do computador». A folha agrupa por obra; tocar numa linha mostra todos os motivos. */
 (function () {
   'use strict';
   var V = self.DoeMovelVal, D = self.DoeMovelDiario;
@@ -28,17 +31,29 @@
     function novo() { return { lendo: false, erro: '', fora: false, foraTexto: '', recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, ger: 0, copia: null, aberto: '', obs: null, form: null }; }
 
     // ── A cópia da conta (memória e localStorage, chave própria) ──
-    function lsLer() { try { return localStorage.getItem(V.LS); } catch (e) { return null; } }
-    function lsApagar() { try { localStorage.removeItem(V.LS); } catch (e) { /* sem armazenamento */ } }
+    // Os Críticos (entrega 2) vão numa chave à parte (V.LS_CRIT), com o seu tecto: um retrato grande nunca apaga a cópia dos
+    // mapas e das férias. Sem a chave, a cópia fica sem `criticos` (= o servidor não o mandou).
+    function lsLer(k) { try { return localStorage.getItem(k || V.LS); } catch (e) { return null; } }
+    function lsApagar(k) { try { if (k) localStorage.removeItem(k); else { localStorage.removeItem(V.LS); localStorage.removeItem(V.LS_CRIT); } } catch (e) { /* sem armazenamento */ } }
+    function lsGravar(k, g) { if (!g) return false; try { localStorage.setItem(k, g.texto); return true; } catch (e) { return false; } }
     function copia() {
       var conta = K.contaId(); if (!conta) return null;
       if (S.copia && S.copia.contaId === conta) return S.copia;
       var t = lsLer(), c = t ? V.deGuardado(t, conta) : null;
       if (t && !c) lsApagar();
+      if (c) {
+        delete c.data.criticos;
+        var tc = lsLer(V.LS_CRIT), cr = tc ? V.deGuardadoCriticos(tc, conta) : null;
+        if (cr) c.data.criticos = cr.criticos; else if (tc) lsApagar(V.LS_CRIT);
+      }
       S.copia = c ? { contaId: conta, data: c.data, lidoEm: c.lidoEm } : null;
       return S.copia;
     }
-    function gravarLs(c) { var g = V.paraGuardar(c.contaId, c.data, c.lidoEm), ok = false; if (g) { try { localStorage.setItem(V.LS, g.texto); ok = true; } catch (e) { ok = false; } } if (!ok) lsApagar(); }
+    function gravarLs(c) {
+      if (!lsGravar(V.LS, V.paraGuardar(c.contaId, c.data, c.lidoEm))) { lsApagar(); return; }
+      var temCrit = c.data && Object.prototype.hasOwnProperty.call(c.data, 'criticos');
+      if (!temCrit || !lsGravar(V.LS_CRIT, V.paraGuardarCriticos(c.contaId, c.data.criticos))) lsApagar(V.LS_CRIT);
+    }
     function guardar(data, lidoEm) { S.copia = { contaId: K.contaId(), data: data, lidoEm: lidoEm }; gravarLs(S.copia); }
     function apagarCopia() { S.copia = null; lsApagar(); }
     function dados() { var c = copia(); return c ? c.data : null; }
@@ -82,7 +97,7 @@
       }
       redesenhar();
     }
-    function redesenhar() { K.redesenharHoje(); redesenharFolha(); }
+    function redesenhar() { K.redesenharHoje(); if (K.redesenharObras) K.redesenharObras(); redesenharFolha(); redesenharCriticos(); }
 
     // ── O Hoje: o número, a secção «Por validar» e as linhas do «Precisa de ti» ──
     /** { n, t } do herói: «4 por validar»; sem saber, «–». */
@@ -140,6 +155,89 @@
       Object.defineProperty(r, 'porSaber', { value: (ls.porSaber || 0) + (S.lendo && !d ? 1 : 0) });
       return r;
     }
+
+    // ── Os Críticos (entrega 2, 15 dez 2026): o «Retrato do computador» (validar.js, fundirCriticos) ──
+    var NO_HOJE = 5;
+    /** O retrato, ou null (sem retrato); undefined = esta conta não o recebe (não aprova o nível 3, ou a Edge de antes). */
+    function criticos() { var d = dados(); return d ? d.criticos : undefined; }
+    /** O Diretor de Produção tem «Críticos»: quem aprova o nível 3 (o servidor só lhe manda o campo a ele). */
+    function temCriticos() { var d = dados(); return !!d && d.aprovaNivel3 === true; }
+    function linhaCritico(x, k, aberta) {
+      var b = bt('mvb-linha vld-linha vld-crit'); b.setAttribute('data-k', k); b.setAttribute('data-crit', x.issueId);
+      // o vermelho (atrasada) tem outro ícone, além da cor e da palavra «Atrasada» no texto (subCritico)
+      var s = el('span', 'mvb-selo ' + x.cor); s.setAttribute('aria-hidden', 'true'); s.appendChild(ic(x.cor === 'neg' ? 'relogio' : 'critico')); b.appendChild(s);
+      var t = el('span', 'mvb-linha-t'); t.appendChild(el('b', null, V.tituloCritico(x)));
+      if (aberta) { if (x.cor === 'neg') t.appendChild(el('small', null, 'Atrasada')); var ul = el('ul', 'vld-motivos vld-crit-m'); x.motivos.forEach(function (m) { ul.appendChild(el('li', null, m)); }); if (x.maisMotivos) ul.appendChild(el('li', null, '+' + x.maisMotivos + ' no computador')); t.appendChild(ul); }
+      else t.appendChild(el('small', null, V.subCritico(x)));
+      b.appendChild(t);
+      return b;
+    }
+    /** A hora do retrato, a âmbar quando tem mais de 1 dia. */
+    function notaHora(c, onde) {
+      var h = V.idadeRetrato(c.geradoEm, new Date()); if (!h) return;
+      var p = el('p', 'vld-nota vld-crit-hora' + (h.velho ? ' vld-velho' : ''), h.texto + (h.velho ? ' · o computador não o refaz há mais de 1 dia' : '')); p.id = onde + '-hora';
+      return p;
+    }
+    /** O cartão «Assuntos críticos» do Hoje: as primeiras 5, «Ver todos», a hora; sem retrato, diz-o. */
+    function seccaoCriticos() {
+      var c = criticos(), sec = el('section', 'mvb-cartao vld-sec vld-crit-sec'); sec.id = 'crit-sec'; sec.setAttribute('aria-labelledby', 'crit-sec-t');
+      var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, 'Assuntos críticos'); h2.id = 'crit-sec-t';
+      if (c && c.total) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(c.total))); }
+      h.appendChild(h2); sec.appendChild(h);
+      if (!c) { var p0 = el('p', 'mv-nada vld-msg', 'Ainda sem retrato do computador.'); p0.id = 'crit-sem'; sec.appendChild(p0); return sec; }
+      if (!c.lista.length) {
+        var calmo = el('p', 'mvb-linha hd-ti-calmo'); calmo.id = 'crit-nada';
+        var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); calmo.appendChild(ci);
+        calmo.appendChild(el('span', 'mvb-linha-t', 'Nada crítico.')); sec.appendChild(calmo);
+      } else c.lista.slice(0, NO_HOJE).forEach(function (x) { var b = linhaCritico(x, 'crit-' + x.issueId); b.addEventListener('click', function () { abrirCriticos(x.obraId, x.issueId); }); b.appendChild(ic('chev')); sec.appendChild(b); });
+      if (c.lista.length > NO_HOJE || c.total > c.lista.length) {
+        var v = bt('mvb-linha vld-crit-todos'); v.id = 'b-crit-todos'; v.setAttribute('data-k', 'crit-todos');
+        v.appendChild(el('span', 'mvb-linha-t', 'Ver todos · ' + c.total)); v.appendChild(ic('chev'));
+        v.addEventListener('click', function () { abrirCriticos(); }); sec.appendChild(v);
+      }
+      var hr = notaHora(c, 'crit'); if (hr) sec.appendChild(hr);
+      return sec;
+    }
+    /** A folha dos Críticos, agrupada por obra: cada linha diz o primeiro motivo e «+N»; tocar abre-a com todos. `obraId`:
+        só essa obra (das Obras); `issueId`: essa linha já aberta (do Hoje). */
+    function abrirCriticos(obraId, issueId) {
+      var c = criticos();
+      if (!c) { K.toast(c === null ? 'Ainda sem retrato do computador.' : 'Os críticos ainda não chegaram a este telemóvel.'); return; }
+      S.crit = { obra: obraId || '', abertas: {} }; if (issueId) S.crit.abertas[issueId] = true;
+      var gs = V.criticosPorObra(c, obraId), g0 = gs[0];
+      var d = K.folha({ b: true, alta: true, titulo: 'Assuntos críticos', sub: obraId && g0 ? [g0.obra.codigo, g0.obra.nome].filter(Boolean).join(' · ') : (c.total + (c.total === 1 ? ' localização' : ' localizações')),
+        corpo: function (cc) { corpoCriticos(cc); } });
+      if (d) d.setAttribute('data-dono', 'crit:' + (obraId || ''));
+    }
+    function corpoCriticos(cc) {
+      var c = criticos(), st = S.crit || { obra: '', abertas: {} };
+      if (!c) return;
+      var gs = V.criticosPorObra(c, st.obra);
+      if (!gs.length) { var n = el('p', 'mv-folha-txt', 'Nada crítico' + (st.obra ? ' nesta obra.' : '.')); n.id = 'crit-f-nada'; cc.appendChild(n); }
+      gs.forEach(function (g) {
+        if (!st.obra) sec(cc, [g.obra.codigo, g.obra.nome].filter(Boolean).join(' · '));
+        var w = el('div', 'mv-grupo vld-crit-g'); w.setAttribute('data-obra', g.obra.id);
+        g.itens.forEach(function (x) {
+          var ab = !!st.abertas[x.issueId], b = linhaCritico(x, 'cf-' + x.issueId, ab);
+          if (V.nMotivos(x) > 1 || ab) {
+            b.setAttribute('aria-expanded', String(ab));
+            b.addEventListener('click', function () { st.abertas[x.issueId] = !st.abertas[x.issueId]; redesenharCriticos(); });
+          } else b.setAttribute('aria-disabled', 'true');
+          w.appendChild(b);
+        });
+        cc.appendChild(w);
+      });
+      if (c.truncado) nota(cc, 'Há mais no computador: aqui só os primeiros.');
+      var hr = notaHora(c, 'crit-f'); if (hr) cc.appendChild(hr);
+    }
+    function redesenharCriticos() {
+      if (!folhaDe('crit:')) return;
+      var cc = $('fx-c'), ae = document.activeElement, k = ae && cc.contains(ae) ? ae.getAttribute('data-k') : null, top = cc.scrollTop;
+      limpar(cc); corpoCriticos(cc); cc.scrollTop = top;
+      if (k) { var y = cc.querySelector('[data-k="' + k + '"]'); if (y) { try { y.focus({ preventScroll: true }); } catch (e) { y.focus(); } } }
+    }
+    /** A linha de estado de uma obra nas Obras do Diretor de Produção. → { texto, cor } ou null. */
+    function estadoObra(obraId) { var c = criticos(); return c ? V.estadoObra(c, obraId) : null; }
 
     // ── As folhas ──
     function faixa(cls, nomeIc, texto, titulo) { var f = el('div', 'mv-faixa vld-faixa ' + (cls || '')); f.setAttribute('role', 'status'); f.appendChild(ic(nomeIc || 'alerta')); var t = el('span', 'mv-faixa-t'); if (titulo) { t.appendChild(el('b', null, titulo)); t.appendChild(document.createTextNode(' · ')); } t.appendChild(document.createTextNode(texto)); f.appendChild(t); return f; }
@@ -394,6 +492,7 @@
 
     return {
       disponivel: disponivel, ativo: ativo, recusado: recusado, certo: certo,
+      criticos: criticos, temCriticos: temCriticos, seccaoCriticos: seccaoCriticos, abrirCriticos: abrirCriticos, estadoObra: estadoObra,
       ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: seccao, juntarTi: juntarTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: V.tituloItem,
