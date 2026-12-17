@@ -10,6 +10,8 @@
      (mais de 24 h por pessoa no dia) diz-se antes e não se envia;
    - uma quantidade vazia é «não sei» e vai como null, nunca 0;
    - o dia já registado nesse setor (no computador ou no telemóvel) abre-se só para ver;
+   - sem a lista de esperados do computador (16 dez 2026, `reserva` no setor do dia), regista-se na mesma: aparecem as pessoas
+     da equipa, ninguém marcado, e marca-se quem esteve (o servidor só aceita a equipa);
    - um comando leva um pedidoId próprio, igual em cada tentativa; o registoId é o que o servidor vai dar ('fhm-' + pedidoId),
      por isso o «Anular» de um registo ainda por enviar tira-o da fila. */
 (function (raiz, fabrica) {
@@ -20,6 +22,7 @@
   var ROTA = '/movel/fabrico', ROTA_REG = '/movel/fabrico/registo', ROTA_ANU = '/movel/fabrico/anular', FUNC = 'fabrico', LS = 'doeMovel.fabrico', LIMITE_COPIA = 400 * 1024;
   var LIMITES = { motivo: 200, horasLinha: 1000, feito: 10000000, linhas: 30, presentes: 60 };   // LIMITES_FABRICO (fabricoChefe.js)
   var EM_BREVE = 'Registar o dia pelo telemóvel chega em breve. Por agora, no computador.';
+  var SEM_LISTA = 'Sem lista de esperados: marca quem esteve.';
   var A_PREPARAR = 'O registo do dia pelo telemóvel ainda está a ser preparado no servidor. Fica no telemóvel; tento mais tarde.';
   var RECUSA = {
     SEM_EQUIPA: 'Esta conta não chefia nenhuma equipa do Fabrico.',
@@ -82,7 +85,7 @@
   /** A cópia de uma leitura: só o que a página usa. null se a forma não se conhece. */
   function fundir(r) {
     if (!r || typeof r !== 'object' || !r.chefe || !Array.isArray(r.dias)) return null;
-    return { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, retrato: r.retrato || null, chefe: r.chefe,
+    return { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, retrato: r.retrato || null, chefe: r.chefe, escolherSetor: r.escolherSetor === true,
       setores: lista(r.setores), dias: lista(r.dias).filter(function (d) { return d && typeof d.dia === 'string'; }), ops: lista(r.ops).filter(function (o) { return o && typeof o.id === 'string'; }) };
   }
   function paraGuardar(contaId, data, limite) {
@@ -120,22 +123,62 @@
   }
   /** Os comandos ainda não entregues desta conta. */
   function pendentes(fila, contaId) { return lista(fila).filter(function (q) { return q && q.tipo === 'fab' && q.contaId === contaId && q.estado !== 'entregue'; }); }
-  /** «Por registar»: cada dia e setor sem registo, com alguém esperado ou uma OP planeada (o mais recente primeiro). Os por
-      enviar saem daqui (vão para «Registado», «por enviar»). [{ k, dia, centroId, titulo, sub, n }] */
+  /** O setor do dia pode registar-se: com a lista do computador (o dia tem retrato) ou com a equipa de reserva do servidor. */
+  function registavel(x, s) { return !!(x && s && (x.retrato || s.reserva === true)); }
+  /** O dia e setor vêm sem a lista de esperados (a equipa de reserva do servidor). */
+  function semLista(d, dia, centroId) { var c = celula(d, dia, centroId); return !!(c && c.reserva === true); }
+  /** Na reserva (sem a lista do computador), o dia e setor é sugerido em «Por registar» só quando o servidor o diz (`sugerido`:
+      hoje, ou um dia em que o setor já tem horas; revisão de 16 dez 2026). Um servidor de antes, sem o campo: só hoje. */
+  function sugerido(d, x, s) { return s.reserva !== true || (s.sugerido === undefined ? x.dia === d.hoje : s.sugerido === true); }
+  /** «Por registar»: cada dia e setor sem registo, com alguém esperado ou uma OP planeada (o mais recente primeiro); sem a lista
+      do computador, só os sugeridos e com alguém na equipa (nunca dias × setores todos); uma equipa sem setor e sem onde ter
+      registado tem uma linha só, «Hoje · escolhe o setor» (`escolherSetor`). Os por enviar saem daqui (vão para «Registado»,
+      «por enviar»). [{ k, dia, centroId, titulo, sub, n, semLista }] */
   function porRegistar(d, fila, contaId) {
     if (!d) return [];
     var pend = {}; pendentes(fila, contaId).forEach(function (q) { if (q.accao === 'registo' && q.estado !== 'parado') pend[q.campos.dia + '|' + q.campos.centroId] = true; });
     var out = [];
+    if (d.escolherSetor) {
+      var xh = diaDe(d, d.hoje), sh = xh ? lista(xh.setores).filter(function (s) { return registavel(xh, s) && lista(s.outras).length; }) : [];
+      var jaHoje = Object.keys(pend).some(function (k) { return k.indexOf(d.hoje + '|') === 0; }) || (xh && lista(xh.setores).some(function (s) { return s.registado; }));
+      if (sh.length && !jaHoje) {
+        var ne = lista(sh[0].outras).length;
+        out.push({ k: 'pr-' + d.hoje + '-escolher', dia: d.hoje, centroId: sh[0].centroId, n: ne, semLista: true, escolherSetor: true,
+          titulo: nomeDia(d.hoje, d.hoje) + ' · escolhe o setor', sub: 'equipa de ' + ne + ' · sem lista' });
+      }
+    }
     lista(d.dias).forEach(function (x) {
-      if (!x.retrato) return;   // sem o retrato desse dia não se sabe quem era esperado (e o servidor recusa)
       lista(x.setores).forEach(function (s) {
-        if (s.registado || pend[x.dia + '|' + s.centroId]) return;
-        var n = lista(s.esperados).length; if (!n && !lista(s.ops).length) return;
+        // sem o retrato desse dia e sem a equipa de reserva (o servidor de antes) não se sabe quem pode estar: fica de fora
+        if (!registavel(x, s) || s.registado || pend[x.dia + '|' + s.centroId] || !sugerido(d, x, s)) return;
+        var reserva = s.reserva === true, n = reserva ? lista(s.outras).length : lista(s.esperados).length;
+        if (!n && (reserva || !lista(s.ops).length)) return;
         var ops = lista(s.ops).map(function (id) { var o = opDe(d, id); return o ? o.rotulo : ''; }).filter(Boolean);
-        out.push({ k: 'pr-' + x.dia + '-' + s.centroId, dia: x.dia, centroId: s.centroId, n: n,
+        out.push({ k: 'pr-' + x.dia + '-' + s.centroId, dia: x.dia, centroId: s.centroId, n: n, semLista: reserva,
           titulo: nomeDia(x.dia, d.hoje) + ' · ' + setorNome(d, s.centroId),
-          sub: [n + (n === 1 ? ' esperado' : ' esperados')].concat(ops.slice(0, 3)).join(' · ') + (ops.length > 3 ? ' · +' + (ops.length - 3) : '') });
+          sub: [reserva ? 'equipa de ' + n + ' · sem lista' : n + (n === 1 ? ' esperado' : ' esperados')].concat(ops.slice(0, 3)).join(' · ') + (ops.length > 3 ? ' · +' + (ops.length - 3) : '') });
       });
+    });
+    return out;
+  }
+  /** «Que dia?» (o «+ Registar»): os dias e setores que se podem abrir. Com a lista do computador, ou numa equipa com setor, cada
+      dia e setor; numa equipa sem setor na reserva, os setores sugeridos ou já com registos e, num dia sem nenhum, uma linha só
+      para o dia que abre no primeiro setor (escolhe-se no formulário), nunca os setores todos. [{ k, dia, centroId, por, escolher }]
+      (`por`: a entrada de «Por registar», ou null = já registado, abre para ver). */
+  function diasRegistar(d, fila, contaId) {
+    if (!d) return [];
+    var pr = porRegistar(d, fila, contaId), out = [];
+    var prDe = function (dia, cid) { return pr.filter(function (y) { return y.dia === dia && y.centroId === cid && !y.escolherSetor; })[0] || null; };
+    lista(d.dias).forEach(function (x) {
+      var cand = lista(x.setores).filter(function (s) { return registavel(x, s); });
+      var soltos = d.chefe && d.chefe.semSetor ? cand.filter(function (s) { return s.reserva === true && !s.sugerido && !s.registado && !lista(s.registos).length; }) : [];
+      cand.filter(function (s) { return soltos.indexOf(s) < 0; }).forEach(function (s) {
+        out.push({ k: 'dia-' + x.dia + '-' + s.centroId, dia: x.dia, centroId: s.centroId, por: prDe(x.dia, s.centroId), escolher: false });
+      });
+      if (soltos.length && soltos.length === cand.length && lista(soltos[0].outras).length) {
+        out.push({ k: 'dia-' + x.dia + '-escolher', dia: x.dia, centroId: soltos[0].centroId, escolher: true,
+          por: { sub: 'equipa de ' + lista(soltos[0].outras).length + ' · sem lista · escolhe o setor' } });
+      }
     });
     return out;
   }
@@ -185,7 +228,7 @@
     esperadosNoPosto(cel, f.postoId).forEach(function (p) { f.presentes[p.id] = true; });
     var ops = lista(cel && cel.ops).filter(function (id) { return !!opDe(d, id); });
     f.linhas = ops.map(function (id) { return { opId: id, horas: '', feito: '' }; });
-    if (f.linhas.length === 1) f.linhas[0].horas = h(possivel(d, f));
+    if (f.linhas.length === 1 && possivel(d, f) > 0) f.linhas[0].horas = h(possivel(d, f));   // sem ninguém marcado (sem lista), fica vazio
     return f;
   }
   /** Mudar o posto (ou tirá-lo): os esperados voltam a ser os desse posto; o que se juntou à mão fica. */
@@ -203,6 +246,7 @@
     var junta = function (id, nome, fora, motivo) { if (vistos[id]) return; vistos[id] = true; out.push({ id: id, nome: nome, fora: !!fora, motivo: motivo || '', marcado: !!f.presentes[id] }); };
     lista(cel && cel.esperados).forEach(function (p) { junta(p.id, p.nome); });   // todos os do setor à vista; o posto decide só quem vem marcado (um toque põe)
     lista(cel && cel.fora).forEach(function (p) { junta(p.id, p.nome, true, p.motivo); });
+    if (cel && cel.reserva === true) lista(cel.outras).forEach(function (p) { junta(p.id, p.nome); });   // sem lista: a equipa à vista, ninguém marcado
     var todas = lista(cel && cel.esperados).concat(lista(cel && cel.outras), lista(cel && cel.fora));
     f.extra.concat(Object.keys(f.presentes)).forEach(function (id) { var p = todas.filter(function (x) { return x.id === id; })[0]; if (p) junta(p.id, p.nome); });
     return out;
@@ -348,7 +392,8 @@
   }
 
   return {
-    ROTA: ROTA, ROTA_REG: ROTA_REG, ROTA_ANU: ROTA_ANU, FUNC: FUNC, LS: LS, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE,
+    ROTA: ROTA, ROTA_REG: ROTA_REG, ROTA_ANU: ROTA_ANU, FUNC: FUNC, LS: LS, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, SEM_LISTA: SEM_LISTA,
+    registavel: registavel, semLista: semLista, sugerido: sugerido, diasRegistar: diasRegistar,
     disponivel: disponivel, lerFabrico: lerFabrico, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado,
     setorNome: setorNome, postoNome: postoNome, setorDe: setorDe, opDe: opDe, tituloOp: tituloOp, diaDe: diaDe, celula: celula, nomeDia: nomeDia, subHeroi: subHeroi, h: h, num: num,
     porRegistar: porRegistar, registados: registados, opsDaEquipa: opsDaEquipa, pendentes: pendentes,

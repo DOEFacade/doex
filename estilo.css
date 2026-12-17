@@ -1226,6 +1226,28 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .fbc-texto { margin: 0; font-size: var(--mv-fs-txt); color: var(--tinta); line-height: var(--mv-lh-txt); }
 .fbc-busca { width: 100%; margin-bottom: var(--e3); }
 
+/* ── O Diretor de Fabrico e o Responsável de Produção, entrega 1 (17 dez 2026, protótipo movel-perfis, perfil «6 · Diretor
+   de Fabrico», aprovado pelo Pedro; df-ecra.js). Só de leitura. Peças mvb- e mv- da casca (herói, cartão, linha, selo,
+   campos, folha, faixa, a barra .mv-pb); prefixo dfb- só para o que é daqui: a barra do avanço parada e na cor da linha,
+   o estado da OP na cor do selo, as notas e os títulos da ficha. Só tokens, sem tokens novos. ── */
+.dfb-sec + .dfb-sec { margin-top: var(--e4); }
+.dfb-pb { margin-top: var(--e1); }
+.dfb-pb i { animation: none; }
+.dfb-pb i.neg { background: var(--neg); }
+.dfb-pb i.ama { background: var(--ama); }
+.dfb-pb i.pos { background: var(--pos); }
+.mvb-linha-t small.dfb-est.neg, .mvb-campo b.dfb-est.neg { color: var(--neg); font-weight: 600; }
+.mvb-linha-t small.dfb-est.ama, .mvb-campo b.dfb-est.ama { color: var(--ama); font-weight: 600; }
+.mvb-linha-t small.dfb-est.pos, .mvb-campo b.dfb-est.pos { color: var(--pos); }
+.dfb-nota { margin: var(--e2) var(--e4) var(--e3); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-txt); }
+.dfb-nota.dfb-velho { color: var(--ama); font-weight: 600; }
+.mv-folha .dfb-nota { margin: var(--e4) 0 0; }
+.dfb-sec > .mv-faixa { margin: 0 var(--e4) var(--e3); }
+.mv-folha .mv-faixa.dfb-atual { margin: 0; }
+.dfb-sec-h { margin: var(--e5) 0 var(--e2); font-size: var(--mv-fs-leg); font-weight: 650; letter-spacing: var(--mv-ls-marca); text-transform: uppercase; color: var(--t3); }
+.mvb-campo.dfb-bloco { flex-direction: column; align-items: stretch; gap: var(--mv-fino); }
+.mvb-campo.dfb-bloco > b { text-align: left; font-weight: 400; }
+
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
    num retângulo ocre (visto pelo Pedro a 10 dez 2026). Fica no fim para ganhar a .mvb-heroi :focus-visible. */

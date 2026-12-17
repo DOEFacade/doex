@@ -109,8 +109,15 @@
       var pr = F.porRegistar(d, K.fila(), K.contaId()), rg = F.registados(d, K.fila(), K.contaId()), ops = F.opsDaEquipa(d);
       var s1 = cartao('fbc-pr', 'Por registar', pr.length);
       if (S.erro) s1.appendChild(faixa('ama', 'alerta', S.erro));
-      if (d && !d.retrato) { var nr = el('p', 'fbc-nota', 'Ainda sem a lista de quem era esperado (vem do computador). Por agora, regista no computador.'); nr.id = 'fbc-sem-retrato'; s1.appendChild(nr); }
-      if (!pr.length && d && d.retrato) calmo(s1, 'fbc-pr-nada', 'Tudo registado nos últimos 7 dias úteis.');
+      // Sem a lista de esperados do computador (a equipa de reserva do servidor, 16 dez 2026): diz-se, e regista-se na mesma.
+      var semLista = !!d && lista(d.dias).some(function (x) { return lista(x.setores).some(function (s) { return s.reserva === true; }); });
+      var semNada = !!d && !semLista && !lista(d.dias).some(function (x) { return x.retrato; });   // o servidor de antes, sem retrato
+      if (semLista) { var sl = el('p', 'fbc-nota', F.SEM_LISTA); sl.id = 'fbc-sem-retrato'; s1.appendChild(sl); }
+      else if (semNada) { var nr = el('p', 'fbc-nota', 'Ainda sem a lista de quem era esperado (vem do computador). Por agora, regista no computador.'); nr.id = 'fbc-sem-retrato'; s1.appendChild(nr); }
+      // sem lista e sem ninguém na equipa não há «tudo registado» a dizer (não há o que registar por aqui)
+      var semEquipa = semLista && !lista(d.dias).some(function (x) { return lista(x.setores).some(function (s) { return s.reserva === true && lista(s.outras).length; }); });
+      // sem a lista, «Por registar» só sugere hoje e os dias com horas no setor: não se promete «tudo registado» nos 7 dias
+      if (!pr.length && d && !semNada && !semEquipa) calmo(s1, 'fbc-pr-nada', semLista ? 'Nada por registar hoje. Para outro dia, «+ Registar».' : 'Tudo registado nos últimos 7 dias úteis.');
       pr.forEach(function (x) { s1.appendChild(linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { abrirDia(x.dia, x.centroId); })); });
       w.appendChild(s1);
       var s2 = cartao('fbc-rg', 'Registado');
@@ -140,14 +147,13 @@
       var dd = K.folha({ b: true, titulo: 'Que dia?', sub: 'Os últimos 7 dias úteis',
         corpo: function (cc) {
           var w = el('div', 'mv-grupo fbc-dias'); w.id = 'fbc-dias';
-          d.dias.forEach(function (x) {
-            if (!x.retrato) return;
-            x.setores.forEach(function (s) {
-              var p = pr.filter(function (y) { return y.dia === x.dia && y.centroId === s.centroId; })[0];
-              var b = linha('dia-' + x.dia + '-' + s.centroId, p ? 'ama' : 'pos', p ? 'cal' : 'ok', F.nomeDia(x.dia, d.hoje) + ' · ' + F.setorNome(d, s.centroId),
-                p ? p.sub : 'registado', p ? 'por registar' : 'ver', p ? 'ama' : '', function () { abrirDia(x.dia, s.centroId); });
-              w.appendChild(b);
-            });
+          // Numa equipa sem setor sem a lista do computador, um dia sem setor sugerido é uma linha só (escolhe-se o setor no formulário).
+          F.diasRegistar(d, K.fila(), K.contaId()).forEach(function (x) {
+            var p = x.por, sem = F.semLista(d, x.dia, x.centroId), cel = F.celula(d, x.dia, x.centroId);
+            var aberto = !!p || x.escolher || (sem && !(cel && cel.registado));
+            var b = linha(x.k, aberto ? 'ama' : 'pos', aberto ? 'cal' : 'ok', F.nomeDia(x.dia, d.hoje) + ' · ' + (x.escolher ? 'escolhe o setor' : F.setorNome(d, x.centroId)),
+              p ? p.sub : (aberto ? 'equipa · sem lista' : 'registado'), aberto ? 'por registar' : 'ver', aberto ? 'ama' : '', function () { abrirDia(x.dia, x.centroId); });
+            w.appendChild(b);
           });
           if (!w.childNodes.length) w.appendChild(el('p', 'mv-folha-txt', 'Sem dias com a lista de quem era esperado. Regista no computador.'));
           cc.appendChild(w);
@@ -188,7 +194,8 @@
       var cel = F.celula(d, f.dia, f.centroId);
       // Onde: o setor (só se a conta tiver mais de um) e o posto, opcional
       sec(cc, 'Onde');
-      var meus = d.setores;
+      // os setores deste dia (um setor sem célula nesse dia não se regista: o servidor recusaria)
+      var meus = d.setores.filter(function (s) { var x = F.diaDe(d, f.dia); return x && F.registavel(x, F.celula(d, f.dia, s.centroId)); });
       if (meus.length > 1) {
         var ws = el('div', 'mv-chips envolve fbc-setores'); ws.id = 'fbc-setores';
         meus.forEach(function (s) {
@@ -221,7 +228,8 @@
       var mais = bt('mv-chip fbc-mais'); mais.id = 'b-fbc-pessoa'; mais.setAttribute('data-k', 'pe-mais'); mais.appendChild(document.createTextNode('+ outra pessoa'));
       mais.addEventListener('click', abrirOutraPessoa); wp.appendChild(mais);
       cc.appendChild(wp);
-      if (!cel || (!lista(cel.esperados).length && !lista(cel.fora).length)) cc.appendChild(el('p', 'fbc-nota', 'Ninguém esperado aqui neste dia.'));
+      if (cel && cel.reserva === true) cc.insertBefore(faixa('ama', 'alerta', F.SEM_LISTA, null, 'fbc-reserva'), wp);
+      else if (!cel || (!lista(cel.esperados).length && !lista(cel.fora).length)) cc.appendChild(el('p', 'fbc-nota', 'Ninguém esperado aqui neste dia.'));
       var ct = el('p', 'fbc-conta'); ct.id = 'fbc-conta'; cc.appendChild(ct);
       // Em que OPs: horas e quantidade feita por OP
       sec(cc, 'Em que OPs');
