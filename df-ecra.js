@@ -21,7 +21,11 @@
    registo (a quantidade feita do dia, por OP). Aqui só se diz se há ação e quais as equipas.
    Entrega 2, fatia 2 (18 dez 2026): «Ajustar fim» no pé da ficha (OP aberta, só com `comandoFim` na leitura): um selector de data e
    o motivo obrigatório numa folha; muda o fim PROVISÓRIO da OP e grava logo (a expedição prevista fica no computador). Mesma fila
-   `dfo`, mesmo Desfazer e mesma recusa que a Paragem. */
+   `dfo`, mesmo Desfazer e mesma recusa que a Paragem.
+   Entrega 2, fatia 4 (18 dez 2026): «Ajustar plano» no pé da ficha (OP aberta, só com `comandoPlano` na leitura): a folha lê o plano da OP
+   ao abrir (GET /movel/fabrico/diretor?plano=<opId>), a pessoa escolhe o bloco, o dia (só úteis) e o posto DO MESMO SETOR, escreve o
+   motivo (obrigatório) e guarda; grava logo. Mesma fila `dfo`, mesmo Desfazer, mesma recusa. Se o plano mudou entretanto, o servidor
+   recusa (PLANO_MUDOU) e a página relê a leitura do diretor; o plano relê-se ao voltar a abrir a folha. */
 (function () {
   'use strict';
   var F = self.DoeMovelDf, D = self.DoeMovelDiario;
@@ -33,7 +37,7 @@
     var retidos = {};
     var S = novo();
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
-    function novo() { return { lendo: false, erro: '', fora: false, recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, copia: null, aberta: '' }; }
+    function novo() { return { lendo: false, erro: '', fora: false, recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, copia: null, aberta: '', planoTick: 0 }; }
 
     // ── A cópia da conta ──
     function lsLer() { try { return localStorage.getItem(F.LS); } catch (e) { return null; } }
@@ -230,6 +234,7 @@
       if (F.podeRetomar(o)) { var r = bt('mvb-btn pri', 'Retomar'); r.id = 'b-dfb-retomar'; r.addEventListener('click', function () { abrirMotivo(o.id, 'retomar'); }); w.appendChild(r); }
       else if (F.podeBloquear(o)) { var b = bt('mvb-btn', 'Paragem'); b.id = 'b-dfb-paragem'; b.addEventListener('click', function () { abrirMotivo(o.id, 'bloquear'); }); w.appendChild(b); }
       if (F.podeFim(dados(), o)) { var f = bt('mvb-btn', 'Ajustar fim'); f.id = 'b-dfb-fim'; f.addEventListener('click', function () { abrirFim(o.id); }); w.appendChild(f); }
+      if (F.podePlano(dados(), o)) { var pl = bt('mvb-btn', 'Ajustar plano'); pl.id = 'b-dfb-plano'; pl.addEventListener('click', function () { abrirPlano(o.id); }); w.appendChild(pl); }
       var e = bt('mvb-btn', 'Mudar equipa'); e.id = 'b-dfb-equipa'; e.addEventListener('click', function () { abrirEquipa(o.id); }); w.appendChild(e);
       p.appendChild(w); p.hidden = false;
     }
@@ -328,6 +333,100 @@
         },
         foco: function () { return $('c-dfb-fim'); } });
       if (dd) dd.setAttribute('data-dono', 'dfx:fim:' + id);
+    }
+    /** «Ajustar plano»: UM bloco do plano da OP (posto × dia, com horas) para outro dia e/ou posto do MESMO setor. Lê o plano ao abrir
+        (o que a pessoa vê é o de agora e leva as assinaturas); o motivo é obrigatório; grava logo, com o Desfazer da fila `dfo`. */
+    function abrirPlano(id) {
+      var o = F.achar(dados(), id), d = dados();
+      if (!o) { K.toast('Esta OP já não está aberta.'); return; }
+      if (!F.podePlano(d, o)) { abrirOp(id); return; }
+      var s0 = S, tick = ++S.planoTick, x = F.ficha(o, new Date()), dono = 'dfx:plano:' + id;
+      var voltar = function (p) { var v = bt('mvb-btn', 'Voltar'); v.id = 'b-dfb-plano-voltar'; v.addEventListener('click', function () { abrirOp(id); }); return v; };
+      var dd = K.folha({ b: true, alta: true, titulo: 'Ajustar plano', sub: x.titulo,
+        corpo: function (cc) { var n = el('p', 'dfb-nota', 'A ler o plano da OP…'); n.id = 'dfb-plano-ler'; n.setAttribute('role', 'status'); cc.appendChild(n); },
+        pe: function (p) { var w = el('div', 'mvb-pilha'); w.appendChild(voltar()); p.appendChild(w); } });
+      if (dd) dd.setAttribute('data-dono', dono);
+      var aindaAqui = function () { var f = $('folha-casca'); return S === s0 && tick === S.planoTick && !!f && f.open && f.getAttribute('data-dono') === dono; };
+      (async function () {
+        var r = await F.lerPlano(K.deps(), id);
+        if (!aindaAqui()) return;   // outra OP, ou a folha fechou, ou saiu-se: esta leitura não desenha nada
+        var p = r && r.ok ? F.fundirPlano(r.data) : null;
+        var c = $('fx-c'), pe = $('fx-p');
+        if (!p || !p.comandoPlano) {
+          limpar(c); var txt = !r || !r.ok ? F.falha(r).texto : (p ? 'Ajustar o plano pelo telemóvel ainda não está disponível para a tua conta. Faz no computador.' : 'Não consegui ler o plano. Tenta outra vez.');
+          var fx = faixa('ama', 'relogio', txt); fx.id = 'dfb-plano-erro-ler'; c.appendChild(fx); return;
+        }
+        desenharPlano(c, pe, o, p, voltar);
+      }());
+    }
+    function desenharPlano(c, pe, o, p, voltar) {
+      limpar(c); limpar(pe);
+      var hoje = p.hoje || '', moveis = p.blocos.filter(function (b) { return b.podeMover; });
+      if (!p.blocos.length) { var n0 = el('p', 'mv-nada', 'Esta OP não tem plano de fabrico a partir de hoje. Planear faz-se no computador.'); n0.id = 'dfb-plano-nada'; c.appendChild(n0); var w0 = el('div', 'mvb-pilha'); w0.appendChild(voltar()); pe.appendChild(w0); pe.hidden = false; return; }
+      var st = { bloco: '', alvo: '', dia: '', texto: '' };
+      secH(c, 'Que bloco mudas?');
+      var gb = el('div', 'mv-grupo'); gb.id = 'dfb-plano-blocos'; gb.setAttribute('role', 'radiogroup'); gb.setAttribute('aria-label', 'Bloco do plano');
+      p.blocos.forEach(function (b) {
+        var bt1 = bt('mv-op'); bt1.setAttribute('role', 'radio'); bt1.setAttribute('aria-checked', 'false'); bt1.setAttribute('data-bloco', b.id); bt1.disabled = !b.podeMover;
+        var t = el('span', 'mv-op-t'); t.appendChild(el('span', 'mv-op-l', F.blocoTxt(b, hoje)));
+        if (!b.podeMover) t.appendChild(el('span', 'mv-op-d', b.alvoNome ? 'Sem outro posto do mesmo setor: muda-se no computador' : 'O posto já não existe: muda-se no computador'));
+        else if (b.setor) t.appendChild(el('span', 'mv-op-d', 'Setor ' + b.setor));
+        bt1.appendChild(t); var r1 = el('span', 'mv-radio'); r1.appendChild(ic('ok')); bt1.appendChild(r1);
+        bt1.addEventListener('click', function () { escolherBloco(b); });
+        gb.appendChild(bt1);
+      });
+      c.appendChild(gb);
+      if (p.truncado) c.appendChild(el('p', 'dfb-nota', 'Só se mostram os primeiros blocos; os mais à frente mudam-se no computador.'));
+      var e1 = el('p', 'mv-erro', ''); e1.id = 'dfb-plano-erro'; e1.setAttribute('role', 'alert'); e1.hidden = true; c.appendChild(e1);
+      secH(c, 'Para que dia?');
+      var lb = el('label', 'mv-lh', 'Dia (de segunda a sexta)'); lb.htmlFor = 'c-dfb-plano-dia'; c.appendChild(lb);
+      var inp = el('input', 'mv-in'); inp.type = 'date'; inp.id = 'c-dfb-plano-dia'; inp.setAttribute('data-k', 'plano-dia'); if (hoje) inp.min = hoje; inp.required = true;
+      inp.addEventListener('change', function () { st.dia = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ''; limparErro(); });
+      inp.addEventListener('input', function () { st.dia = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ''; limparErro(); });
+      c.appendChild(inp);
+      secH(c, 'Para que posto?');
+      var gp = el('div', 'mv-grupo'); gp.id = 'dfb-plano-postos'; gp.setAttribute('role', 'radiogroup'); gp.setAttribute('aria-label', 'Posto do bloco'); c.appendChild(gp);
+      var um = el('p', 'dfb-nota', 'Escolhe primeiro o bloco: os postos são os do mesmo setor.'); um.id = 'dfb-plano-postos-nota'; c.appendChild(um);
+      var lm = el('label', 'mv-lh', 'Porque mudas · fica no registo da OP'); lm.htmlFor = 'c-dfb-motivo'; c.appendChild(lm);
+      var ta = el('textarea', 'mv-campo curto'); ta.id = 'c-dfb-motivo'; ta.setAttribute('data-k', 'motivo'); ta.maxLength = F.LIMITES.motivo; ta.required = true;
+      var em = el('p', 'mv-erro', ''); em.id = 'dfb-motivo-erro'; em.setAttribute('role', 'alert'); em.hidden = true;
+      ta.addEventListener('input', function () { st.texto = ta.value; if (!em.hidden) { var m = F.motivoInvalido(st.texto, true, 'plano'); em.textContent = m; em.hidden = !m; } });
+      c.appendChild(ta); c.appendChild(em);
+      var nt = el('p', 'dfb-nota', 'Muda UM bloco do plano e grava logo. Se a OP já tem horas nesse dia e posto, juntam-se. Só dentro do mesmo setor. Não servem fins de semana, feriados nem fechos da empresa.'); nt.id = 'dfb-plano-nota'; c.appendChild(nt);
+      function limparErro() { e1.hidden = true; }
+      function pintar(g, marca) { Array.prototype.forEach.call(g.querySelectorAll('[role="radio"]'), function (y) { y.setAttribute('aria-checked', String(marca(y))); }); }
+      function escolherBloco(b) {
+        st.bloco = b.id; st.dia = b.dia; inp.value = b.dia; st.alvo = b.alvoId; limparErro();
+        pintar(gb, function (y) { return y.getAttribute('data-bloco') === b.id; });
+        limpar(gp); var al = F.destinosDe(p, b); um.hidden = true;
+        al.forEach(function (a) {
+          var b2 = bt('mv-op'); b2.setAttribute('role', 'radio'); b2.setAttribute('aria-checked', String(a.id === st.alvo)); b2.setAttribute('data-posto', a.id);
+          var t = el('span', 'mv-op-t'); t.appendChild(el('span', 'mv-op-l', a.nome)); if (a.id === b.alvoId) t.appendChild(el('span', 'mv-op-d', 'Posto atual')); b2.appendChild(t);
+          var r2 = el('span', 'mv-radio'); r2.appendChild(ic('ok')); b2.appendChild(r2);
+          b2.addEventListener('click', function () { st.alvo = a.id; limparErro(); pintar(gp, function (y) { return y.getAttribute('data-posto') === a.id; }); });
+          gp.appendChild(b2);
+        });
+      }
+      if (!moveis.length) { var nm = el('p', 'dfb-nota', 'Nenhum destes blocos tem outro posto do mesmo setor: muda-se no computador.'); nm.id = 'dfb-plano-sem'; c.insertBefore(nm, e1); }
+      var w = el('div', 'mvb-pilha');
+      if (moveis.length) {
+        var ok = bt('mvb-btn pri', 'Guardar plano'); ok.id = 'b-dfb-plano-ok';
+        ok.addEventListener('click', function () {
+          var b = F.achaBloco(p, st.bloco), al = b ? F.destinosDe(p, b).filter(function (a) { return a.id === st.alvo; })[0] : null;
+          var m = F.planoInvalido(p, b, al, st.dia, hoje), mm = F.motivoInvalido(st.texto, true, 'plano');
+          if (m || mm) {
+            e1.textContent = m; e1.hidden = !m; em.textContent = mm; em.hidden = !mm;
+            var alvo = !m ? ta : (!b ? gb.querySelector('[role="radio"]:not(:disabled)') : (!al ? gp.querySelector('[role="radio"]') : inp)); if (alvo && alvo.focus) alvo.focus();
+            return;
+          }
+          K.fecharFolha();   // como a Paragem: o aviso com o Desfazer está por baixo da folha
+          var s = K.sessao() || {};
+          var it = F.itemComando({ acao: 'plano', op: o, plano: p, bloco: b, alvo: al, dia: st.dia, motivo: st.texto, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+          comando(it, 'A mudar o plano da ' + o.rotulo + ': ' + (F.diaMes(st.dia) || st.dia) + ' · ' + al.nome);
+        });
+        w.appendChild(ok);
+      }
+      w.appendChild(voltar()); pe.appendChild(w); pe.hidden = false;
     }
     /** «Mudar equipa»: as equipas ativas do Fabrico (as do servidor), a atual marcada. Emprestar pessoas fica no computador. */
     function abrirEquipa(id) {

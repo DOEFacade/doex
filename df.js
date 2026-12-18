@@ -33,7 +33,15 @@
    futuro, nunca antes do início real (nem, sem ele, do início previsto), nem igual ao que já lá está; o servidor decide.
    Entrega 2, fatia 3 (18 dez 2026): «Registar por equipa». A leitura traz `comandoDir` (a SQL de 18 dez instalada) e
    `equipasRegisto` (as equipas ativas do Fabrico: id, nome, setor, chefe); a ação só aparece com as duas (`podeRegistar`). O
-   formulário, a fila e o Desfazer são os do chefe (fabrico.js, fabrico-ecra.js, com a equipa); aqui só se diz se há ação. */
+   formulário, a fila e o Desfazer são os do chefe (fabrico.js, fabrico-ecra.js, com a equipa); aqui só se diz se há ação.
+   Entrega 2, fatia 4 (18 dez 2026): «Ajustar plano». Move UM bloco do plano de uma OP (uma linha do plano: posto × dia, com horas) para
+   outro dia e/ou posto DO MESMO SETOR, com motivo obrigatório, e grava logo (as regras de plxMoverBloco, repetidas no servidor:
+   fabricoOp.js e a SQL). Só com `comandoPlano` na leitura (a SQL do plano instalada). O plano lê-se a pedido, ao abrir a folha
+   (GET /movel/fabrico/diretor?plano=<opId>: os blocos de hoje em diante, os postos de cada setor, os feriados nacionais e os fechos da empresa, a assinatura
+   da OP e a do plano); o comando leva as duas assinaturas, e se o plano mudou entretanto (no computador ou noutro telemóvel) o
+   servidor recusa (PLANO_MUDOU) e a página relê. Aqui só se avisa antes de enviar o que o servidor também recusa: fim de semana,
+   feriado nacional, fecho da empresa (vêm na lista `feriados`), o mesmo posto e dia; a mesma fila `dfo`, o mesmo
+   Desfazer. Se a OP já tem horas no destino, juntam-se; o motivo e o antes e depois ficam no registo da OP. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./material.js'));
   else raiz.DoeMovelDf = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelPm);
@@ -85,7 +93,7 @@
   function fundir(r) {
     if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !r.resumo || typeof r.resumo !== 'object') return null;
     return { lidoEm: String(r.lidoEm || ''), hoje: dia(r.hoje), truncado: r.truncado === true, resumo: r.resumo, comandos: r.comandos === true,
-      comandoFim: r.comandoFim === true, comandoDir: r.comandoDir === true,
+      comandoFim: r.comandoFim === true, comandoPlano: r.comandoPlano === true, comandoDir: r.comandoDir === true,
       equipasRegisto: lista(r.equipasRegisto).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; })
         .map(function (e) { return { id: e.id, nome: e.nome, setor: typeof e.setor === 'string' ? e.setor : '', chefe: typeof e.chefe === 'string' ? e.chefe : '' }; }),
       equipas: lista(r.equipas).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; }),
@@ -249,9 +257,17 @@
     ID_ALHEIO: 'Isso é de outra pessoa.',
     TEXTO_PERIGOSO: 'O texto tem uma parte que não posso gravar. Tira-a.',
     PAPEL_SEM_ESCRITA: 'O teu papel (só leitura) não muda OPs.',
+    PLANO_MUDOU: 'O plano desta OP mudou desde que o leste (no computador ou noutro telemóvel). Vê como está agora e decide outra vez.',
+    BLOCO_INEXISTENTE: 'Esse bloco do plano já não existe.',
+    SETOR_DIFERENTE: 'Só se move dentro do mesmo setor. Para outro setor, retira o bloco e planeia lá, no computador.',
+    MESMO_LUGAR: 'O bloco já está nesse posto e nesse dia.',
+    DIA_NAO_UTIL: 'Esse dia não é útil (fim-de-semana, feriado ou fecho da empresa).',
+    PLANO_NO_COMPUTADOR: 'Esta OP foi bloqueada depois de concluída: o plano muda-se no computador.',
+    ALVO_INVALIDO: 'Esse posto já não existe, não está ativo ou não é do mesmo setor.',
   };
   var PARAR = Object.keys(MENSAGENS).concat(['VALIDATION_ERROR', 'FORBIDDEN', 'SEM_PAPEL_FABRICO', 'CONTA_EXTERNA', 'SEM_PERFIL']);
-  var ACOES = { bloquear: 'Paragem da OP', retomar: 'Retomar a OP', equipa: 'Mudar a equipa', fim: 'Ajustar o fim da OP' };
+  var ACOES = { bloquear: 'Paragem da OP', retomar: 'Retomar a OP', equipa: 'Mudar a equipa', fim: 'Ajustar o fim da OP', plano: 'Ajustar o plano da OP' };
+  var DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], SEMANA_CURTA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
   /** A leitura permite mandar (a SQL instalada, a conta não é só de leitura). */
   function comandos(d) { return !!(d && d.comandos === true); }
@@ -279,6 +295,40 @@
   }
   /** O dia mais cedo que o selector aceita (o início real ou, sem ele, o previsto), ou ''. */
   function fimMinimo(o) { return dia(o && o.dataRealInicio) || dia(o && o.dataPrevInicio) || ''; }
+  /** A OP aceita o «Ajustar plano»: aberta (Planeada, Em Produção ou Bloqueada, menos a bloqueada que veio de Concluída, como o fim) e a SQL do plano instalada (`comandoPlano`). */
+  function podePlano(d, o) { return comandos(d) && d.comandoPlano === true && !!o && (o.estado === 'PLANNED' || o.estado === 'IN_EXECUTION' || (o.estado === 'BLOCKED' && o.retomaPara !== 'COMPLETED')); }
+  /** A leitura do plano de UMA OP (GET /movel/fabrico/diretor?plano=<opId>): os blocos de hoje em diante, os postos de cada setor, os feriados. */
+  function lerPlano(deps, opId) { return D.pedir(deps, 'GET', ROTA + '?plano=' + encodeURIComponent(String(opId || ''))); }
+  /** Uma leitura do plano com a forma que a página usa. null se a forma não se conhece. */
+  function fundirPlano(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.blocos) || !Array.isArray(r.destinos) || typeof r.assinatura !== 'string' || typeof r.planoAssinatura !== 'string') return null;
+    return { opId: String(r.opId || ''), hoje: dia(r.hoje), comandoPlano: r.comandoPlano === true, assinatura: r.assinatura, planoAssinatura: r.planoAssinatura, truncado: r.truncado === true,
+      feriados: lista(r.feriados).filter(dia),
+      blocos: r.blocos.filter(function (b) { return b && typeof b.id === 'string' && b.id && dia(b.dia) && typeof b.alvoId === 'string' && typeof b.alvoTipo === 'string' && Number(b.horas) > 0; })
+        .map(function (b) { return { id: b.id, dia: b.dia, alvoTipo: b.alvoTipo, alvoId: b.alvoId, alvoNome: typeof b.alvoNome === 'string' ? b.alvoNome : '', centroId: typeof b.centroId === 'string' ? b.centroId : '', setor: typeof b.setor === 'string' ? b.setor : '', horas: Number(b.horas), podeMover: b.podeMover === true }; }),
+      destinos: r.destinos.filter(function (g) { return g && typeof g.centroId === 'string' && Array.isArray(g.alvos); })
+        .map(function (g) { return { centroId: g.centroId, setor: typeof g.setor === 'string' ? g.setor : '', alvos: g.alvos.filter(function (a) { return a && typeof a.id === 'string' && a.id && (a.tipo === 'equipa' || a.tipo === 'maquina') && typeof a.nome === 'string'; }) }; }) };
+  }
+  /** O dia da semana de um AAAA-MM-DD (0 = domingo); aritmética em UTC, sem horário de verão. */
+  function diaSemana(v) { var p = v.split('-'); return new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]))).getUTCDay(); }
+  /** «qui 17 dez · Corte A · 6 h» — um bloco do plano para ler e escolher. */
+  function blocoTxt(b, hoje) { return SEMANA_CURTA[diaSemana(b.dia)] + ' ' + diaTxt(b.dia, hoje) + ' · ' + (b.alvoNome || 'posto que já não existe') + ' · ' + n(b.horas) + ' h'; }
+  /** Os postos onde se pode pôr o bloco: os do mesmo setor (os que o computador oferece). [] se não há. */
+  function destinosDe(p, b) { var g = p && b ? lista(p.destinos).filter(function (x) { return x.centroId === b.centroId; })[0] : null; return g ? g.alvos : []; }
+  function achaBloco(p, id) { return p ? lista(p.blocos).filter(function (b) { return b.id === id; })[0] || null : null; }
+  /** O porquê de esta mudança do plano não servir (as recusas que o servidor também faz), ou '' se serve. `alvo`: { tipo, id }. */
+  function planoInvalido(p, b, alvo, dia_, hoje) {
+    if (!b) return 'Escolhe o bloco que mudas.';
+    if (!alvo || !alvo.id) return 'Escolhe o posto.';
+    if (!dia(dia_)) return 'Escolhe o dia.';
+    if (!diaExiste(dia_) || Number(dia_.slice(0, 4)) < ANO_MIN) return 'Essa data não existe ou é anterior a 2000.';
+    var w = diaSemana(dia_);
+    if (w === 0 || w === 6) return 'Esse dia é ' + DIAS_SEMANA[w] + ': o plano é de segunda a sexta.';
+    if (p && lista(p.feriados).indexOf(dia_) >= 0) return 'Esse dia é feriado ou de fecho da empresa.';
+    if (alvo.id === b.alvoId && dia_ === b.dia) return 'O bloco já está nesse posto e nesse dia.';
+    if (!destinosDe(p, b).some(function (a) { return a.id === alvo.id && a.tipo === alvo.tipo; })) return 'Esse posto não é do mesmo setor do bloco.';
+    return '';
+  }
   /** Retomar para Em Produção pede o motivo (o servidor não vê o material; decisão de 17 dez 2026). */
   function retomarPedeMotivo(o) { return !!o && o.retomaPara === 'IN_EXECUTION'; }
   /** Os comandos desta conta ainda não aceites para uma OP (a enviar, por enviar, parados). */
@@ -286,7 +336,7 @@
   /** O motivo: '' (serve) ou o porquê. `obrig`: vazio não serve. */
   function motivoInvalido(t, obrig, acao) {
     var s = String(t || '').replace(/\r\n?/g, '\n').trim();
-    if (!s) return obrig ? (acao === 'retomar' ? 'Escreve porque retomas: a OP volta a Em Produção.' : (acao === 'fim' ? 'Escreve porque mudas o fim.' : 'Escreve o motivo da paragem.')) : '';
+    if (!s) return obrig ? (acao === 'retomar' ? 'Escreve porque retomas: a OP volta a Em Produção.' : (acao === 'fim' ? 'Escreve porque mudas o fim.' : (acao === 'plano' ? 'Escreve porque mudas o plano.' : 'Escreve o motivo da paragem.'))) : '';
     if (/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/.test(s)) return 'O motivo tem caracteres que não são texto.';
     if (s.length > LIMITES.motivo) return 'O motivo tem no máximo ' + LIMITES.motivo + ' caracteres.';
     return (M && M.avisoPerigoso ? M.avisoPerigoso('O motivo', s) : '') || '';
@@ -299,7 +349,14 @@
     var campos = { opId: String(op.id || ''), acao: o.acao, motivo: String(o.motivo || '').replace(/\r\n?/g, '\n').trim(), equipaId: o.acao === 'equipa' ? String(eq.id || '') : '',
       equipaNome: o.acao === 'equipa' ? String(eq.nome || '') : '', assinatura: String(op.assinatura || ''), rotulo: String(op.rotulo || 'OP'), de: String(op.estado || ''), equipaDe: String(op.equipa || ''),
       dataFim: o.acao === 'fim' ? String(o.dataFim || '') : '', fimDe: o.acao === 'fim' ? String(op.dataRealFim || '') : '' };
-    var titulo = o.acao === 'bloquear' ? 'Bloquear ' + campos.rotulo : (o.acao === 'retomar' ? 'Retomar ' + campos.rotulo : (o.acao === 'fim' ? 'Fim da ' + campos.rotulo + ' · ' + (diaMes(campos.dataFim) || campos.dataFim) : campos.rotulo + ' · equipa ' + campos.equipaNome));
+    if (o.acao === 'plano') {   // fatia 4: a assinatura da OP é a da leitura do plano (a que a pessoa viu na folha)
+      var pl = o.plano || {}, bl = o.bloco || {}, al = o.alvo || {};
+      campos.assinatura = String(pl.assinatura || ''); campos.planoAssinatura = String(pl.planoAssinatura || '');
+      campos.blocoId = String(bl.id || ''); campos.alvoTipo = String(al.tipo || ''); campos.alvoId = String(al.id || ''); campos.alvoNome = String(al.nome || ''); campos.dia = String(o.dia || '');
+      campos.blocoDia = String(bl.dia || ''); campos.blocoAlvoNome = String(bl.alvoNome || '');
+    }
+    var titulo = o.acao === 'bloquear' ? 'Bloquear ' + campos.rotulo : (o.acao === 'retomar' ? 'Retomar ' + campos.rotulo : (o.acao === 'fim' ? 'Fim da ' + campos.rotulo + ' · ' + (diaMes(campos.dataFim) || campos.dataFim)
+      : (o.acao === 'plano' ? 'Plano da ' + campos.rotulo + ' · ' + (diaMes(campos.blocoDia) || campos.blocoDia) + ' para ' + (diaMes(campos.dia) || campos.dia) : campos.rotulo + ' · equipa ' + campos.equipaNome)));
     return { id: 'q-' + uuid(o.novoId), tipo: 'dfo', accao: o.acao, estado: 'a-enviar', contaId: String(o.contaId || ''), contaNome: String(o.contaNome || ''),
       registoId: 'op:' + campos.opId, titulo: titulo, campos: campos, pedidoId: ('dfo-' + uuid(o.novoId)).slice(0, 64), criadoEm: agora.toISOString(),
       adiadoAte: o.adiarMs ? new Date(agora.getTime() + o.adiarMs).toISOString() : '', tentou: false, resposta: null, erro: '', code: '', details: null };
@@ -309,13 +366,15 @@
     if (c.motivo) b.motivo = c.motivo;
     if (c.acao === 'equipa') b.equipaId = c.equipaId;
     if (c.acao === 'fim') b.dataFim = c.dataFim;
+    if (c.acao === 'plano') { b.blocoId = c.blocoId; b.alvoTipo = c.alvoTipo; b.alvoId = c.alvoId; b.dia = c.dia; b.planoAssinatura = c.planoAssinatura; }
     return b;
   }
   function tituloItem(q) { return ACOES[q && q.campos && q.campos.acao] || 'OP'; }
   /** O que ficou feito, depois de o servidor aceitar: «26-109 bloqueada», «26-109 retomada», «26-109 com a equipa Corte B». */
   function feitoTxt(q) {
     var c = (q && q.campos) || {};
-    return c.acao === 'bloquear' ? c.rotulo + ' bloqueada' : (c.acao === 'retomar' ? c.rotulo + ' retomada' : (c.acao === 'fim' ? c.rotulo + ' com o fim a ' + (diaMes(c.dataFim) || c.dataFim) : c.rotulo + ' com a equipa ' + c.equipaNome));
+    return c.acao === 'bloquear' ? c.rotulo + ' bloqueada' : (c.acao === 'retomar' ? c.rotulo + ' retomada' : (c.acao === 'fim' ? c.rotulo + ' com o fim a ' + (diaMes(c.dataFim) || c.dataFim)
+      : (c.acao === 'plano' ? c.rotulo + ' com o bloco em ' + (c.alvoNome ? c.alvoNome + ' a ' : '') + (diaMes(c.dia) || c.dia) : c.rotulo + ' com a equipa ' + c.equipaNome)));
   }
   function resumoItem(q) { return q.titulo; }
   /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, porInstalar } */
@@ -362,7 +421,7 @@
 
   return {
     ROTA: ROTA, ROTA_OP: ROTA_OP, LIMITES: LIMITES, MENSAGENS: MENSAGENS, POR_INSTALAR: POR_INSTALAR,
-    comandos: comandos, podeFim: podeFim, podeRegistar: podeRegistar, fimInvalido: fimInvalido, fimMinimo: fimMinimo, diaTxt: diaTxt, podeBloquear: podeBloquear, podeRetomar: podeRetomar, retomarPedeMotivo: retomarPedeMotivo, pendentesOp: pendentesOp, motivoInvalido: motivoInvalido,
+    comandos: comandos, podeFim: podeFim, podePlano: podePlano, lerPlano: lerPlano, fundirPlano: fundirPlano, blocoTxt: blocoTxt, destinosDe: destinosDe, achaBloco: achaBloco, planoInvalido: planoInvalido, podeRegistar: podeRegistar, fimInvalido: fimInvalido, fimMinimo: fimMinimo, diaTxt: diaTxt, podeBloquear: podeBloquear, podeRetomar: podeRetomar, retomarPedeMotivo: retomarPedeMotivo, pendentesOp: pendentesOp, motivoInvalido: motivoInvalido,
     itemComando: itemComando, corpoComando: corpoComando, tituloItem: tituloItem, feitoTxt: feitoTxt, resumoItem: resumoItem, mensagem: mensagem, processar: processar, estadoComando: estadoComando,
     LS: LS, LIMITE_COPIA: LIMITE_COPIA, RECUSA: RECUSA, EM_BREVE: EM_BREVE, ESTADO: ESTADO,
     lerDiretor: lerDiretor, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, achar: achar,
