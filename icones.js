@@ -28,6 +28,7 @@ self.DOE_MOVEL_ICONES = {
     alerta: [['path',{d:'M12 4.5l8.5 15h-17z'}],['path',{d:'M12 10.5v4M12 17.2v.1'}]],
     critico: [['path',{d:'M12 5l8 14H4z'}]],   // os Críticos do Diretor de Produção (15 dez 2026; o ▲ do protótipo dos perfis)
     relogio: [['circle',{cx:'12',cy:'12',r:'8'}],['path',{d:'M12 8v4.2l2.6 2.6'}]],
+    pausa: [['circle',{cx:'12',cy:'12',r:'8'}],['path',{d:'M10 9v6M14 9v6'}]],   // Paragem de uma OP (Diretor de Fabrico, entrega 2, 17 dez 2026): o «Ⅱ» do protótipo, no círculo do relógio
     mais: [['path',{d:'M12 5.5v13M5.5 12h13'}]],
     sair: [['path',{d:'M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14'}],['path',{d:'M10 16l-4-4 4-4M6 12h10'}]],
     // 12 nov 2026, a casca da app (protótipo DOEX-Telemovel-App-Prototipo.html): voltar, abrir, destinos, diário, conta

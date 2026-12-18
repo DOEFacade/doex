@@ -7,10 +7,15 @@
    - quem vê decide-o o servidor (GET /movel/fabrico/diretor: 403 SEM_PAPEL_FABRICO a quem não é PROD_DIR nem PROD_RESP):
      a recusa tira o monitor sem barulho e nada muda para essa conta; a Edge de antes (403 TOKEN_DE_AMBITO, 404) deixa-o fora
      nesta abertura, sem pedir o login;
-   - nenhum botão que não faz nada: registar por equipa, ajustar o plano, paragem, ajustar a data de fim, atualizar a produção
-     e a equipa são a entrega 2; a folha diz que isso continua no computador;
+   - nenhum botão que não faz nada: registar por equipa, ajustar o plano, ajustar a data de fim e atualizar a produção são o
+     resto da entrega 2; a folha diz que isso continua no computador;
    - a leitura é a pedido (com a do Hoje, ao voltar a rede, ao abrir a Fábrica) e a cópia fica na localStorage numa chave
-     própria com a conta dentro (`doeMovel.diretorFabrico`); a casca apaga-a ao sair e quando o telemóvel é desligado. */
+     própria com a conta dentro (`doeMovel.diretorFabrico`); a casca apaga-a ao sair e quando o telemóvel é desligado.
+   Entrega 2, fatia 1 (17 dez 2026): no pé da ficha, «Paragem» (ou «Retomar», numa bloqueada) e «Mudar equipa», só com
+   `comandos` na leitura; o «+» e o herói ganham «Paragem» (a escolha da OP). Cada comando vai na fila única da casca (tipo
+   'dfo') com Desfazer: só segue depois de o aviso acabar, e só conta quando o servidor o aceita (até lá, a ficha diz «a
+   enviar», «por enviar» ou «recusado» com a mensagem do servidor; o estado da OP é sempre o lido). Aceite, relê e redesenha a
+   ficha e o Hoje. O resto (datas, produção, registar por equipa, emprestar pessoas) continua no computador e a ficha di-lo. */
 (function () {
   'use strict';
   var F = self.DoeMovelDf, D = self.DoeMovelDiario;
@@ -18,6 +23,8 @@
   var MS_RELER = 30 * 1000, ESPERAS = self.DOE_MOVEL_ESPERAS_LER || [5000, 30000, 120000];
 
   function criar(K) {
+    var ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000;
+    var retidos = {};
     var S = novo();
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
     function novo() { return { lendo: false, erro: '', fora: false, recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, copia: null, aberta: '' }; }
@@ -48,6 +55,10 @@
     function diretor() { return ativo() && !!dados(); }
     /** A página SABE o que está fora do previsto agora: leu nesta abertura, com rede e sessão. */
     function certo() { return S.leu && !S.semLigacao && K.online() && K.A.sessaoValida() && !!dados(); }
+    /** A conta pode mandar (Paragem, Retomar, Mudar equipa): o servidor disse `comandos` na última leitura. */
+    function podeMudar() { return ativo() && F.comandos(dados()); }
+    /** Os comandos da fila seguem: o monitor ativo e a leitura com `comandos` (sem eles, a SQL recuada, ficam à espera). */
+    function disponivel() { return podeMudar(); }
 
     // ── Leitura ──
     async function ler(forcar) {
@@ -188,28 +199,200 @@
       campos(cc, [['Feito', x.avanco, null, true, x.pct != null ? barra(x.pct, x.estado.cor) : null]].concat(x.setores.map(function (s) { return [s.nome, s.texto, null, true, s.pct != null ? barra(s.pct, '') : null]; })), 'dfb-op-avanco');
       secH(cc, 'Equipa e falta fazer');
       campos(cc, [['Equipa', x.equipa], ['Falta', x.falta]], 'dfb-op-equipa');
-      var nt = el('p', 'dfb-nota', 'Só para ler. Mudar as datas, a equipa ou a produção faz-se no computador.'); nt.id = 'dfb-op-ler'; cc.appendChild(nt);
+      var pode = podeMudar();
+      if (pode && o.estado === 'BLOCKED' && !F.podeRetomar(o)) { var nr = el('p', 'dfb-nota', 'Esta OP foi bloqueada já concluída: retoma-se no computador.'); nr.id = 'dfb-op-retomar-pc'; cc.appendChild(nr); }
+      var nt = el('p', 'dfb-nota', pode ? 'Mudar as datas ou a produção faz-se no computador.' : 'Só para ler. Mudar as datas, a equipa ou a produção faz-se no computador.'); nt.id = 'dfb-op-ler'; cc.appendChild(nt);
+    }
+    /** A frase do comando desta OP que ainda não foi aceite (o último), antes de tudo na ficha. */
+    function faixaComando(cc, o) {
+      var l = F.pendentesOp(K.fila(), K.contaId(), o.id); if (!l.length) return null;
+      var q = l[l.length - 1], e = F.estadoComando(q, { retido: !!retidos[q.id], semRede: !K.online(), semSessao: !K.A.sessaoValida() });
+      var f = faixa(e.cls, e.cls === 'neg' ? 'alerta' : 'relogio', e.texto); f.id = 'dfb-op-cmd'; f.setAttribute('data-cmd', q.estado === 'parado' ? 'parado' : 'a-enviar');
+      cc.insertBefore(f, cc.firstChild);
+      return q;
+    }
+    /** O pé da ficha: «Paragem» (ou «Retomar») e «Mudar equipa», só com `comandos` e sem um comando desta OP a seguir. */
+    function peOp(p, o) {
+      limpar(p);
+      var l = podeMudar() ? F.pendentesOp(K.fila(), K.contaId(), o.id).filter(function (q) { return q.estado !== 'parado'; }) : null;
+      if (!l || l.length) { p.hidden = true; return; }
+      var w = el('div', 'mvb-pilha');
+      if (F.podeRetomar(o)) { var r = bt('mvb-btn pri', 'Retomar'); r.id = 'b-dfb-retomar'; r.addEventListener('click', function () { abrirMotivo(o.id, 'retomar'); }); w.appendChild(r); }
+      else if (F.podeBloquear(o)) { var b = bt('mvb-btn', 'Paragem'); b.id = 'b-dfb-paragem'; b.addEventListener('click', function () { abrirMotivo(o.id, 'bloquear'); }); w.appendChild(b); }
+      var e = bt('mvb-btn', 'Mudar equipa'); e.id = 'b-dfb-equipa'; e.addEventListener('click', function () { abrirEquipa(o.id); }); w.appendChild(e);
+      p.appendChild(w); p.hidden = false;
     }
     function abrirOp(id) {
       var o = F.achar(dados(), id);
       if (!o) { K.toast('Esta OP já não está aberta.'); return; }
       S.aberta = id;
       var x = F.ficha(o, new Date());
-      var d = K.folha({ b: true, alta: true, titulo: x.titulo, sub: x.sub, corpo: function (cc) { corpoOp(cc, o); } });
+      var d = K.folha({ b: true, alta: true, titulo: x.titulo, sub: x.sub, corpo: function (cc) { corpoOp(cc, o); faixaComando(cc, o); }, pe: podeMudar() ? function (p) { peOp(p, o); } : null });
       if (d) d.setAttribute('data-dono', 'df:' + id);
     }
+
+    // ── Paragem, Retomar e Mudar equipa (entrega 2, fatia 1) ──
+    /** Os comandos decidem-se sobre a OP que a pessoa viu (a da folha); a assinatura dela vai no comando. */
+    function abrirMotivo(id, acao) {
+      var o = F.achar(dados(), id);
+      if (!o) { K.toast('Esta OP já não está aberta.'); return; }
+      if (acao === 'bloquear' ? !F.podeBloquear(o) : !F.podeRetomar(o)) { abrirOp(id); return; }
+      var st = { texto: '' }, obrig = acao === 'bloquear' || F.retomarPedeMotivo(o), x = F.ficha(o, new Date());
+      var para = acao === 'bloquear' ? 'Bloqueado' : (F.ESTADO[o.retomaPara] || o.retomaPara);
+      var dd = K.folha({ b: true, titulo: acao === 'bloquear' ? 'Paragem' : 'Retomar', sub: x.titulo,
+        corpo: function (cc) {
+          if (acao === 'bloquear') campos(cc, [['Estado agora', F.ESTADO[o.estado] || o.estado], ['Passa a', para]], 'dfb-motivo-de');
+          else campos(cc, [['Bloqueada', x.bloqueio || 'sem motivo escrito', null, true], ['Volta a', para]], 'dfb-motivo-de');
+          var lb = el('label', 'mv-lh', acao === 'bloquear' ? 'Porque para · fica no registo da OP' : (obrig ? 'Porque retomas · fica no registo da OP' : 'Nota, se quiseres · fica no registo da OP'));
+          lb.htmlFor = 'c-dfb-motivo';
+          var ta = el('textarea', 'mv-campo curto'); ta.id = 'c-dfb-motivo'; ta.setAttribute('data-k', 'motivo'); ta.maxLength = F.LIMITES.motivo; if (obrig) ta.required = true;
+          ta.addEventListener('input', function () { st.texto = ta.value; var e = $('dfb-motivo-erro'); if (e && !e.hidden) { var m = F.motivoInvalido(st.texto, obrig, acao); e.textContent = m; e.hidden = !m; } });
+          cc.appendChild(lb); cc.appendChild(ta);
+          var e = el('p', 'mv-erro', ''); e.id = 'dfb-motivo-erro'; e.setAttribute('role', 'alert'); e.hidden = true; cc.appendChild(e);
+          var nota = acao === 'bloquear' ? 'A OP fica Bloqueada: sai do «no prazo» e aparece em «Fora do previsto». Para voltar, «Retomar» na ficha da OP.'
+            : (obrig ? 'A OP volta a Em Produção, como estava antes da paragem. Este telemóvel não vê se o material já chegou: escreve o que mudou.' : 'A OP volta a Planeado, como estava antes da paragem.');
+          var n = el('p', 'dfb-nota', nota); n.id = 'dfb-motivo-nota'; cc.appendChild(n);
+        },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          var b = bt('mvb-btn pri', acao === 'bloquear' ? 'Bloquear OP' : 'Retomar'); b.id = 'b-dfb-motivo-ok';
+          b.addEventListener('click', function () {
+            var m = F.motivoInvalido(st.texto, obrig, acao);
+            if (m) { var e = $('dfb-motivo-erro'); if (e) { e.textContent = m; e.hidden = false; } var ta = $('c-dfb-motivo'); if (ta) ta.focus(); return; }
+            K.fecharFolha();   // o aviso com o Desfazer está na app, por baixo da folha (inerte com ela aberta): a folha fecha primeiro
+            var s = K.sessao() || {};
+            var it = F.itemComando({ acao: acao, op: o, motivo: st.texto, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+            comando(it, (acao === 'bloquear' ? 'A bloquear a ' : 'A retomar a ') + o.rotulo);
+          });
+          var v = bt('mvb-btn', 'Voltar'); v.id = 'b-dfb-motivo-voltar'; v.addEventListener('click', function () { abrirOp(id); });
+          w.appendChild(b); w.appendChild(v); p.appendChild(w);
+        },
+        foco: function () { return $('c-dfb-motivo'); } });
+      if (dd) dd.setAttribute('data-dono', 'dfx:' + acao + ':' + id);
+    }
+    /** «Mudar equipa»: as equipas ativas do Fabrico (as do servidor), a atual marcada. Emprestar pessoas fica no computador. */
+    function abrirEquipa(id) {
+      var o = F.achar(dados(), id), d = dados();
+      if (!o) { K.toast('Esta OP já não está aberta.'); return; }
+      var eqs = d ? d.equipas || [] : [], atual = eqs.filter(function (e) { return e.nome === o.equipa; })[0] || null;
+      var st = { id: atual ? atual.id : '' }, x = F.ficha(o, new Date());
+      var dd = K.folha({ b: true, titulo: 'Mudar equipa', sub: x.titulo,
+        corpo: function (cc) {
+          if (!atual) campos(cc, [['Equipa agora', o.equipa || 'Sem equipa na OP']], 'dfb-eq-agora');
+          if (!eqs.length) { var nd = el('p', 'mv-nada', 'Não há equipas do Fabrico ativas.'); nd.id = 'dfb-eq-nada'; cc.appendChild(nd); return; }
+          var g = el('div', 'mv-grupo'); g.id = 'dfb-eq-lista'; g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', 'Equipa da OP');
+          eqs.forEach(function (e) {
+            var b = bt('mv-op'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(st.id === e.id)); b.setAttribute('data-k', 'eq-' + e.id); b.setAttribute('data-eq', e.id);
+            var t = el('span', 'mv-op-t'); t.appendChild(el('span', 'mv-op-l', e.nome)); if (atual && atual.id === e.id) t.appendChild(el('span', 'mv-op-d', 'Equipa atual')); b.appendChild(t);
+            var r = el('span', 'mv-radio'); r.appendChild(ic('ok')); b.appendChild(r);
+            b.addEventListener('click', function () { st.id = e.id; var er = $('dfb-eq-erro'); if (er) er.hidden = true; Array.prototype.forEach.call(g.querySelectorAll('[role="radio"]'), function (y) { y.setAttribute('aria-checked', String(y.getAttribute('data-eq') === e.id)); }); });
+            g.appendChild(b);
+          });
+          cc.appendChild(g);
+          var er = el('p', 'mv-erro', ''); er.id = 'dfb-eq-erro'; er.setAttribute('role', 'alert'); er.hidden = true; cc.appendChild(er);
+          var n = el('p', 'dfb-nota', 'Muda a equipa da OP e fica no registo dela. Emprestar pessoas de outra equipa, só para hoje, faz-se no computador.'); n.id = 'dfb-eq-nota'; cc.appendChild(n);
+        },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          if (eqs.length) {
+            var b = bt('mvb-btn pri', 'Guardar'); b.id = 'b-dfb-equipa-ok';
+            b.addEventListener('click', function () {
+              var e = eqs.filter(function (y) { return y.id === st.id; })[0];
+              if (!e || e.nome === o.equipa) { var er = $('dfb-eq-erro'); if (er) { er.textContent = 'Escolhe outra equipa.'; er.hidden = false; } return; }
+              K.fecharFolha();
+              var s = K.sessao() || {};
+              var it = F.itemComando({ acao: 'equipa', op: o, equipa: e, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+              comando(it, 'A mudar a equipa da ' + o.rotulo + ' para ' + e.nome);
+            });
+            w.appendChild(b);
+          }
+          var v = bt('mvb-btn', 'Voltar'); v.id = 'b-dfb-equipa-voltar'; v.addEventListener('click', function () { abrirOp(id); });
+          w.appendChild(v); p.appendChild(w);
+        } });
+      if (dd) dd.setAttribute('data-dono', 'dfx:equipa:' + id);
+    }
+    /** «Paragem» do herói e do «+»: a escolha da OP. Em Produção e Planeadas param; as bloqueadas retomam-se. */
+    function abrirParagemEscolha() {
+      var d = dados();
+      if (!d) { K.toast(S.lendo ? 'Ainda a ler as OPs…' : 'Ainda não sei as OPs: aparecem quando houver rede.'); return; }
+      if (!podeMudar()) { K.toast('Parar uma OP pelo telemóvel ainda não está instalado no servidor: por agora, no computador.'); return; }
+      var grupos = [['Em Produção', 'IN_EXECUTION', 'bloquear'], ['Planeadas', 'PLANNED', 'bloquear'], ['Bloqueadas · retomar', 'BLOCKED', 'retomar']];
+      var dd = K.folha({ b: true, titulo: 'Paragem', sub: 'Escolhe a OP',
+        corpo: function (cc) {
+          var n = 0;
+          grupos.forEach(function (g) {
+            var ops = d.ops.filter(function (o) { return o.estado === g[1] && (g[2] === 'bloquear' ? F.podeBloquear(o) : F.podeRetomar(o)); });
+            if (!ops.length) return;
+            secH(cc, g[0]);
+            var w = el('div', 'mv-grupo'); w.id = 'dfb-esc-' + g[1];
+            ops.forEach(function (o) {
+              var pend = F.pendentesOp(K.fila(), K.contaId(), o.id).filter(function (q) { return q.estado !== 'parado'; }).length > 0;
+              var b = bt('mv-op'); b.setAttribute('data-k', 'esc-' + o.id); b.setAttribute('data-op', o.id);
+              var i = el('span', 'mv-obra-ic'); i.appendChild(ic(g[2] === 'bloquear' ? 'pausa' : 'atual')); b.appendChild(i);
+              var t = el('span', 'mv-op-t'); t.appendChild(el('span', 'mv-op-l', F.titulo(o)));
+              t.appendChild(el('span', 'mv-op-d', pend ? 'Já tem um pedido a seguir' : F.estadoTxt(o))); b.appendChild(t);
+              if (pend) b.disabled = true;
+              b.addEventListener('click', function () { abrirMotivo(o.id, g[2]); });
+              w.appendChild(b); n++;
+            });
+            cc.appendChild(w);
+          });
+          if (!n) { var nd = el('p', 'mv-nada', 'Nenhuma OP aberta para parar.'); nd.id = 'dfb-esc-nada'; cc.appendChild(nd); }
+        } });
+      if (dd) dd.setAttribute('data-dono', 'dfx:escolha');
+    }
+
+    // ── Os comandos: um item na fila da conta; com Desfazer, só segue depois de o aviso acabar ──
+    function tirarDaFila(it) { K.tirarDaFila(it); K.apagarItem(it.id); }
+    function comando(it, texto) {
+      retidos[it.id] = true;
+      K.porNaFila(it); K.guardarItem(it); redesenhar();
+      K.toast(texto + (K.online() ? '' : ' · segue quando houver rede'), { ms: ADIAR, itemId: it.id,
+        desfazer: function () { delete retidos[it.id]; tirarDaFila(it); redesenhar(); K.toast('Desfeito · não foi enviado'); },
+        aoFim: function () { if (soltar(it)) K.drenar(false); redesenharFolha(); } });
+    }
+    /** O aviso acabou: o comando segue; os recusados da mesma OP saem (a pessoa decidiu outra vez, sobre o que viu). */
+    function soltar(it) {
+      var tinha = retidos[it.id];
+      delete retidos[it.id]; it.adiadoAte = '';
+      if (K.fila().indexOf(it) < 0) return false;
+      if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'dfo' && q.contaId === it.contaId && q.estado === 'parado' && q.registoId === it.registoId; }).forEach(tirarDaFila);
+      K.guardarItem(it);
+      return true;
+    }
+    function retido(q) { return !!retidos[q.id]; }
+    function processar(q) { return F.processar(q, K.deps()); }
+    async function aoResultado(q, res) {
+      if (K.contaId() !== q.contaId) return;
+      if (res.estado === 'entregue') { K.toast('Feito · ' + F.feitoTxt(q), { ms: 3500 }); S.lidoMs = 0; ler(true); }
+      else if (res.estado === 'parar') { K.toast(q.titulo + ': ' + (q.erro || 'não entrou'), { ms: 6000 }); S.lidoMs = 0; ler(true); }
+      redesenhar();
+    }
+    function linhaFila(q, emCurso) {
+      var parado = q.estado === 'parado', adiado = q.adiadoAte && q.adiadoAte > new Date().toISOString();
+      var saiu = !parado && (emCurso || !!q.tentou);
+      var est = parado ? (q.code === 'OP_POR_INSTALAR' ? 'Por instalar · ' : 'Recusado · ') + (q.erro || 'não entrou') : (emCurso ? 'A enviar…' : (adiado ? 'Segue daqui a nada' : (!K.A.sessaoValida() ? 'À espera de entrares' : (!K.online() ? 'À espera de rede' : (q.erro || 'Na fila')))));
+      if (saiu && !emCurso) est += ' · pode já ter seguido';
+      var acoes = [];
+      if (parado) acoes.push(['chev', 'Ver a OP', function () { K.irHoje(); if (F.achar(dados(), q.campos.opId)) abrirOp(q.campos.opId); else K.toast('Esta OP já não está aberta.'); }]);
+      else acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } K.largarToastDe(q.id); soltar(q); K.drenar(true); }]);
+      return { ic: 'lista', titulo: F.tituloItem(q), resumo: F.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado || !saiu };
+    }
     function folhaAberta() { var d = $('folha-casca'); return d && d.open && String(d.getAttribute('data-dono') || '').indexOf('df:') === 0 ? d : null; }
-    /** A folha aberta acompanha a leitura; se a OP saiu das abertas (concluída, cancelada), fecha e diz porquê. */
+    /** A folha aberta acompanha a leitura e a fila; se a OP saiu das abertas (concluída, cancelada), fecha e diz porquê. */
     function redesenharFolha() {
       if (!folhaAberta() || !S.aberta) return;
       var o = F.achar(dados(), S.aberta);
       if (!o) { K.fecharFolha(); if (ativo()) K.toast('Esta OP já não está aberta.'); return; }   // sem o monitor (papel retirado) fecha calada
-      var c = $('fx-c'), top = c.scrollTop; limpar(c); corpoOp(c, o); c.scrollTop = top;
+      var c = $('fx-c'), top = c.scrollTop; limpar(c); corpoOp(c, o); faixaComando(c, o); c.scrollTop = top;
+      var p = $('fx-p'); if (p) { if (podeMudar()) peOp(p, o); else { limpar(p); p.hidden = true; } }
     }
 
     function aoSair() { clearTimeout(S.timer); S = novo(); }
     return {
       VISTAS: VISTAS, ativo: ativo, recusado: recusado, diretor: diretor, ler: ler, heroi: heroi, seccoes: seccoes, desenhar: desenhar, abrirOp: abrirOp,
+      podeMudar: podeMudar, disponivel: disponivel, abrirParagemEscolha: abrirParagemEscolha,
+      processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: F.tituloItem,
       redesenhar: function () { if (K.vista() === 'v-fabrica' && K.A.vista() === 'v-fabrica') desenhar('v-fabrica'); redesenharFolha(); },   // a casca redesenha o Hoje; aqui a Fábrica e a folha
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },

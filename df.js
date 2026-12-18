@@ -5,7 +5,7 @@
    de papéis) e manda as OPs abertas já com as regras do computador: «aberta», «atrasada» (_fabOpDevia), «quanto feito» (a soma
    de quantidadeFeita), o último registo e o aviso de mais de 1 dia útil sem registo. Aqui só se escreve cada coisa numa linha.
    Regras desta página:
-   - só leitura nesta entrega: nenhum comando, nenhuma fila (os botões do protótipo que mudam o plano são a entrega 2);
+   - só leitura na entrega 1 (os botões do protótipo que mudam o plano são a entrega 2: a fatia 1 está no fim deste cabeçalho);
    - o número do herói é a CONTAGEM de OPs no prazo das abertas, não uma «% do plano de hoje»: os registos do dia chegam ao fim
      do dia (o chefe regista o dia), e uma percentagem a meio do dia diria que a fábrica está parada sem estar;
    - «No ritmo» só com alguma OP no prazo, nada fora do previsto (bloqueadas ou atrasadas) e nenhuma Em Produção sem
@@ -16,13 +16,23 @@
      (revisão de 17 dez 2026; antes eram dias úteis e não batiam). Os dias sem registo continuam ÚTEIS, contados até ontem;
    - uma OP sem prazo (sem fim previsto; numa Planeada, também sem início previsto) não é «no prazo»: diz «sem fim
      previsto», «sem início previsto» ou, faltando as duas, «sem datas», e fica fora do número do herói;
-   - nenhum estado só por cor: a linha a âmbar diz «N dias úteis sem registo», a vermelha diz porquê (atrasa, bloqueada). */
+   - nenhum estado só por cor: a linha a âmbar diz «N dias úteis sem registo», a vermelha diz porquê (atrasa, bloqueada).
+   Entrega 2, fatia 1 (17 dez 2026): «Paragem» (bloquear e retomar uma OP) e «Mudar equipa», com as regras do computador
+   (_opAplicarEstado e updateOpField, op-ordens-producao.js) repetidas no servidor (fabricoOp.js e a SQL doe_op_aplicar):
+   - só com `comandos` na leitura (a SQL de 17 dez instalada e a conta não é só de leitura); sem eles, só leitura como antes;
+   - cada comando leva a `assinatura` da OP que a pessoa viu: se a OP mudou entretanto (no computador ou noutro telemóvel),
+     o servidor recusa (OP_MUDOU) e a página relê, para a pessoa decidir sobre o que é agora;
+   - bloquear pede sempre o motivo; retomar volta ao estado de onde se bloqueou (`retomaPara`, do servidor) e pede o motivo
+     quando volta a Em Produção (o telemóvel não vê o material; o computador pedia-o só com material em falta); uma OP
+     bloqueada já concluída retoma-se no computador; nenhum comando leva a OP a Concluída nem a cancela;
+   - a fila é a única da casca (tipo 'dfo', por conta, com Desfazer e um pedidoId igual em cada tentativa). */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'));
-  else raiz.DoeMovelDf = fabrica(raiz.DoeMovelDiario);
-}(typeof self !== 'undefined' ? self : this, function (D) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./material.js'));
+  else raiz.DoeMovelDf = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelPm);
+}(typeof self !== 'undefined' ? self : this, function (D, M) {
   'use strict';
-  var ROTA = '/movel/fabrico/diretor', LS = 'doeMovel.diretorFabrico', LIMITE_COPIA = 400 * 1024;
+  var ROTA = '/movel/fabrico/diretor', ROTA_OP = '/movel/fabrico/op', LS = 'doeMovel.diretorFabrico', LIMITE_COPIA = 400 * 1024;
+  var LIMITES = { motivo: 300 };   // LIMITES_OP (fabricoOp.js)
   var RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
   var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   var EM_BREVE = 'O monitor da fábrica no telemóvel chega em breve. Por agora, no computador.';
@@ -65,7 +75,8 @@
   /** A cópia de uma leitura: só o que a página usa. null se a forma não se conhece. */
   function fundir(r) {
     if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !r.resumo || typeof r.resumo !== 'object') return null;
-    return { lidoEm: String(r.lidoEm || ''), hoje: dia(r.hoje), truncado: r.truncado === true, resumo: r.resumo,
+    return { lidoEm: String(r.lidoEm || ''), hoje: dia(r.hoje), truncado: r.truncado === true, resumo: r.resumo, comandos: r.comandos === true,
+      equipas: lista(r.equipas).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; }),
       ops: r.ops.filter(function (o) { return o && typeof o.id === 'string' && o.id; }) };
   }
   function paraGuardar(contaId, data, limite) {
@@ -209,8 +220,115 @@
       datas: datas, atual: a, avanco: avanco, pct: ps, setores: setores, equipa: eq.join(' · ') || 'Sem equipa na OP', falta: falta };
   }
 
+  // ── Entrega 2, fatia 1: Paragem (bloquear, retomar) e Mudar equipa ──
+  var POR_INSTALAR = 'Mudar a OP pelo telemóvel ainda não está instalado no servidor. Faz no computador.';
+  var MENSAGENS = {   // MENSAGENS_OP (fabricoOp.js): o texto do servidor ganha; estas são para quando ele não diz nada
+    OP_NAO_ENCONTRADA: 'Esta OP já não existe.',
+    OP_FECHADA: 'Esta OP já não está aberta (concluída ou cancelada).',
+    OP_MUDOU: 'A OP mudou desde que a leste (no computador ou noutro telemóvel). Vê como está agora e decide outra vez.',
+    JA_BLOQUEADA: 'Esta OP já está bloqueada.',
+    NAO_BLOQUEADA: 'Esta OP já não está bloqueada.',
+    RETOMAR_NO_COMPUTADOR: 'Esta OP foi bloqueada já concluída: retoma-se no computador.',
+    EQUIPA_INVALIDA: 'Essa equipa já não existe ou não está ativa no Fabrico.',
+    MESMA_EQUIPA: 'A OP já está com essa equipa.',
+    ID_EM_USO: 'Este pedido já tinha sido usado noutro. Apaga-o e faz outra vez.',
+    ID_ALHEIO: 'Isso é de outra pessoa.',
+    TEXTO_PERIGOSO: 'O texto tem uma parte que não posso gravar. Tira-a.',
+    PAPEL_SEM_ESCRITA: 'O teu papel (só leitura) não muda OPs.',
+  };
+  var PARAR = Object.keys(MENSAGENS).concat(['VALIDATION_ERROR', 'FORBIDDEN', 'SEM_PAPEL_FABRICO', 'CONTA_EXTERNA', 'SEM_PERFIL']);
+  var ACOES = { bloquear: 'Paragem da OP', retomar: 'Retomar a OP', equipa: 'Mudar a equipa' };
+
+  /** A leitura permite mandar (a SQL instalada, a conta não é só de leitura). */
+  function comandos(d) { return !!(d && d.comandos === true); }
+  /** A OP aceita uma Paragem (o «Bloquear» do computador: de Planeado ou Em Produção). */
+  function podeBloquear(o) { return !!o && (o.estado === 'PLANNED' || o.estado === 'IN_EXECUTION'); }
+  /** A OP retoma-se no telemóvel: bloqueada, e não a partir de Concluída (essa volta a Concluída: no computador). */
+  function podeRetomar(o) { return !!o && o.estado === 'BLOCKED' && (o.retomaPara === 'PLANNED' || o.retomaPara === 'IN_EXECUTION'); }
+  /** Retomar para Em Produção pede o motivo (o servidor não vê o material; decisão de 17 dez 2026). */
+  function retomarPedeMotivo(o) { return !!o && o.retomaPara === 'IN_EXECUTION'; }
+  /** Os comandos desta conta ainda não aceites para uma OP (a enviar, por enviar, parados). */
+  function pendentesOp(fila, contaId, opId) { return lista(fila).filter(function (q) { return q && q.tipo === 'dfo' && q.contaId === contaId && q.estado !== 'entregue' && q.campos && q.campos.opId === opId; }); }
+  /** O motivo: '' (serve) ou o porquê. `obrig`: vazio não serve. */
+  function motivoInvalido(t, obrig, acao) {
+    var s = String(t || '').replace(/\r\n?/g, '\n').trim();
+    if (!s) return obrig ? (acao === 'retomar' ? 'Escreve porque retomas: a OP volta a Em Produção.' : 'Escreve o motivo da paragem.') : '';
+    if (/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/.test(s)) return 'O motivo tem caracteres que não são texto.';
+    if (s.length > LIMITES.motivo) return 'O motivo tem no máximo ' + LIMITES.motivo + ' caracteres.';
+    return (M && M.avisoPerigoso ? M.avisoPerigoso('O motivo', s) : '') || '';
+  }
+  function uuid(novoId) { return String(novoId ? novoId() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ''); }
+  /** Um comando para a fila. o: { acao: 'bloquear'|'retomar'|'equipa', op (a OP lida, com a assinatura), motivo?, equipa?: {id, nome},
+      contaId, contaNome, novoId, agora, adiarMs }. O pedidoId é o mesmo em todas as tentativas. */
+  function itemComando(o) {
+    var agora = o.agora || new Date(), op = o.op || {}, eq = o.equipa || {};
+    var campos = { opId: String(op.id || ''), acao: o.acao, motivo: String(o.motivo || '').replace(/\r\n?/g, '\n').trim(), equipaId: o.acao === 'equipa' ? String(eq.id || '') : '',
+      equipaNome: o.acao === 'equipa' ? String(eq.nome || '') : '', assinatura: String(op.assinatura || ''), rotulo: String(op.rotulo || 'OP'), de: String(op.estado || ''), equipaDe: String(op.equipa || '') };
+    var titulo = o.acao === 'bloquear' ? 'Bloquear ' + campos.rotulo : (o.acao === 'retomar' ? 'Retomar ' + campos.rotulo : campos.rotulo + ' · equipa ' + campos.equipaNome);
+    return { id: 'q-' + uuid(o.novoId), tipo: 'dfo', accao: o.acao, estado: 'a-enviar', contaId: String(o.contaId || ''), contaNome: String(o.contaNome || ''),
+      registoId: 'op:' + campos.opId, titulo: titulo, campos: campos, pedidoId: ('dfo-' + uuid(o.novoId)).slice(0, 64), criadoEm: agora.toISOString(),
+      adiadoAte: o.adiarMs ? new Date(agora.getTime() + o.adiarMs).toISOString() : '', tentou: false, resposta: null, erro: '', code: '', details: null };
+  }
+  function corpoComando(q) {
+    var c = q.campos || {}, b = { pedidoId: q.pedidoId, opId: c.opId, acao: c.acao, assinatura: c.assinatura };
+    if (c.motivo) b.motivo = c.motivo;
+    if (c.acao === 'equipa') b.equipaId = c.equipaId;
+    return b;
+  }
+  function tituloItem(q) { return ACOES[q && q.campos && q.campos.acao] || 'OP'; }
+  /** O que ficou feito, depois de o servidor aceitar: «26-109 bloqueada», «26-109 retomada», «26-109 com a equipa Corte B». */
+  function feitoTxt(q) {
+    var c = (q && q.campos) || {};
+    return c.acao === 'bloquear' ? c.rotulo + ' bloqueada' : (c.acao === 'retomar' ? c.rotulo + ' retomada' : c.rotulo + ' com a equipa ' + c.equipaNome);
+  }
+  function resumoItem(q) { return q.titulo; }
+  /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, porInstalar } */
+  function mensagem(e) {
+    var c = (e && e.code) || '', s = (e && e.status) || 0, m = (e && e.message) || '', dt = (e && e.details) || {};
+    if (e && e.rede) return D.mensagemDiario(e);
+    // a Edge sem a rota (recuada) ou sem a SQL: não fica à espera, diz-se (o comando decidia-se sobre a OP de agora)
+    if (c === 'OP_POR_INSTALAR' || c === 'TOKEN_DE_AMBITO' || c === 'ROUTE_NOT_FOUND' || c === 'NOT_FOUND' || (s === 404 && !c)) return { accao: 'parar', porInstalar: true, code: 'OP_POR_INSTALAR', texto: POR_INSTALAR };
+    if (PARAR.indexOf(c) >= 0) return { accao: 'parar', code: c, details: JSON.parse(JSON.stringify(dt)), texto: m || MENSAGENS[c] || RECUSA[c] || 'Não foi aceite.' };
+    var x = D.mensagemDiario(e);
+    if (x.accao === 'login' || x.accao === 'repetir') return x;
+    if (s >= 500 || s === 429) return { accao: 'repetir', texto: 'O servidor está ocupado. Fica no telemóvel; tento outra vez.', retryAfter: (e && e.retryAfter) || 0 };
+    return { accao: 'parar', code: c, details: JSON.parse(JSON.stringify(dt)), texto: m || 'Não foi aceite.' };
+  }
+  /** Leva um comando ao servidor (o drenar da casca). Repetir é seguro: o mesmo pedidoId.
+      → { estado: 'entregue'|'pendente'|'parar'|'login'|'alheio', mensagem, resposta, code, rede, retryAfter, revogado } */
+  async function processar(item, deps) {
+    if (deps.contaId && item.contaId && item.contaId !== deps.contaId()) return { estado: 'alheio', mensagem: 'Isto é de ' + (item.contaNome || 'outra conta') + '; só essa conta o pode enviar.' };
+    if (deps.online && deps.online() === false) return { estado: 'pendente', rede: true, mensagem: D.mensagemDiario({ rede: true, online: false }).texto };
+    item.tentou = true; await deps.guardar(item);
+    var x = await D.pedir(deps, 'POST', ROTA_OP, corpoComando(item));
+    if (x.ok) {
+      var dt = x.data || {};
+      item.resposta = { repetido: !!dt.repetido, estado: String(dt.estado || ''), equipa: String(dt.equipa || '') };
+      item.estado = 'entregue'; item.erro = ''; item.code = ''; item.details = null;
+      await deps.guardar(item);
+      return { estado: 'entregue', resposta: item.resposta };
+    }
+    var m = mensagem(x);
+    if (m.accao === 'parar') { item.estado = 'parado'; item.erro = m.texto; item.code = m.code || ''; item.details = m.details || null; await deps.guardar(item); return { estado: 'parar', mensagem: m.texto, code: m.code }; }
+    if (m.accao === 'login') { await deps.guardar(item); return { estado: 'login', mensagem: m.texto, revogado: !!m.revogado }; }
+    item.erro = m.rede ? '' : (m.texto || ''); await deps.guardar(item);
+    return { estado: 'pendente', mensagem: m.texto, rede: !!m.rede, retryAfter: m.retryAfter || 0 };
+  }
+  /** O que já aconteceu ao comando, numa frase (a faixa da ficha). { texto, cls }; o estado diz-se em palavras, nunca só pela cor. */
+  function estadoComando(q, o) {
+    o = o || {};
+    if (q.estado === 'parado') return { cls: 'neg', texto: (q.code === 'OP_POR_INSTALAR' ? 'Por instalar · ' : 'Recusado · ') + q.titulo + ': ' + (q.erro || 'não entrou') };
+    if (o.retido) return { cls: 'nav', texto: 'A enviar daqui a nada · ' + q.titulo + ' (podes desfazer no aviso)' };
+    if (o.semRede) return { cls: 'ama', texto: 'Por enviar · ' + q.titulo + ' · segue quando houver rede' };
+    if (o.semSessao) return { cls: 'ama', texto: 'Por enviar · ' + q.titulo + ' · entra outra vez para seguir' };
+    return { cls: 'nav', texto: 'A enviar · ' + q.titulo + (q.erro ? ' · ' + q.erro : '') };
+  }
+
   return {
-    ROTA: ROTA, LS: LS, LIMITE_COPIA: LIMITE_COPIA, RECUSA: RECUSA, EM_BREVE: EM_BREVE, ESTADO: ESTADO,
+    ROTA: ROTA, ROTA_OP: ROTA_OP, LIMITES: LIMITES, MENSAGENS: MENSAGENS, POR_INSTALAR: POR_INSTALAR,
+    comandos: comandos, podeBloquear: podeBloquear, podeRetomar: podeRetomar, retomarPedeMotivo: retomarPedeMotivo, pendentesOp: pendentesOp, motivoInvalido: motivoInvalido,
+    itemComando: itemComando, corpoComando: corpoComando, tituloItem: tituloItem, feitoTxt: feitoTxt, resumoItem: resumoItem, mensagem: mensagem, processar: processar, estadoComando: estadoComando,
+    LS: LS, LIMITE_COPIA: LIMITE_COPIA, RECUSA: RECUSA, EM_BREVE: EM_BREVE, ESTADO: ESTADO,
     lerDiretor: lerDiretor, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, achar: achar,
     atualizadoAs: atualizadoAs, haQuanto: haQuanto, diaMes: diaMes, titulo: titulo, pct: pct, cor: cor, estadoTxt: estadoTxt, atualidade: atualidade, semDatas: semDatas, semPrazoTxt: semPrazoTxt,
     heroi: heroi, foraDoPrevisto: foraDoPrevisto, agoraNaFabrica: agoraNaFabrica, linhaFabrica: linhaFabrica, ficha: ficha,
