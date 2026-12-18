@@ -500,8 +500,13 @@
     var ops = [], df = modoDF();
     if (tem('ocorrencia') || !tem('diario')) ops.push(['ocorrencia', 'alerta', 'Ocorrência', 'Algo errado em obra · vai para a triagem']);
     if (df) {   // o Diretor de Fabrico (revisão de 17 dez 2026): sem obras, a Ocorrência; entrega 2, fatia 1: a Paragem (com `comandos`)
-      var par = DF.podeMudar();
+      var par = DF.podeMudar(), pe = DF.podeRegistar() && !!FA && FA.disponivel();   // fatia 3 (18 dez 2026): Registar por equipa, só com a SQL de 18 dez e a funcionalidade `fabrico`
       folha({ titulo: 'Registar', corpo: function (cc) {
+        if (pe) {
+          var be = linhaOp('relogio', 'Registar por equipa', 'O dia de qualquer equipa do Fabrico · fica em nome dela, com o teu nome'); be.setAttribute('data-reg', 'equipa');
+          be.addEventListener('click', function () { FA.abrirPorEquipa(DF.equipasRegisto()); });
+          cc.appendChild(be);
+        }
         if (par) {
           var bp = linhaOp('pausa', 'Paragem', 'Bloquear uma OP, com motivo · ou retomar uma bloqueada'); bp.setAttribute('data-reg', 'paragem');
           bp.addEventListener('click', function () { DF.abrirParagemEscolha(); });
@@ -512,7 +517,9 @@
           b.addEventListener('click', function () { A.fecharFolhas(true); abrir('v-registo', false, true); });
           cc.appendChild(b);
         });
-        var nt = el('p', 'mv-folha-txt mv-embreve-f', par ? 'Registar por equipa: em breve.' : 'Registar por equipa e paragem: em breve.'); nt.id = 'fx-df-embreve'; cc.appendChild(nt);
+        // o que ainda não está instalado diz-se; o que já existe não se promete
+        var falta = (pe ? [] : ['registar por equipa']).concat(par ? [] : ['paragem']);
+        if (falta.length) { var nt = el('p', 'mv-folha-txt mv-embreve-f', falta.join(' e ').replace(/^./, function (x) { return x.toUpperCase(); }) + ': em breve.'); nt.id = 'fx-df-embreve'; cc.appendChild(nt); }
       } });
       return;
     }
@@ -945,8 +952,10 @@
     var crit = !!(VA && VA.ativo() && VA.aprovaNivel3 && VA.aprovaNivel3() && VA.temCriticos());
     if (val) acao('validar', 'ok', 'Validar', function () { VA.abrirPrimeiro(); });
     if (crit) acao('criticos', 'critico', 'Críticos', function () { VA.abrirCriticos(); });
+    if (DF.podeRegistar() && FA && FA.disponivel()) acao('registar', 'relogio', 'Registar por equipa', function () { FA.abrirPorEquipa(DF.equipasRegisto()); });   // fatia 3 (18 dez 2026)
     if (DF.podeMudar()) acao('paragem', 'pausa', 'Paragem', function () { DF.abrirParagemEscolha(); });   // entrega 2, fatia 1 (17 dez 2026): só com `comandos`
     if (tem('ocorrencia') || !tem('diario')) acao('ocorrencia', 'alerta', 'Ocorrência', function () { abrir('v-registo'); });
+    if (w0.children.length > 4) w0.className += ' muitas';   // 5 ações (Validar, Críticos, Registar por equipa, Paragem, Ocorrência): duas linhas, nunca 5 colunas esmagadas
     if (w0.firstChild) h.appendChild(w0);
     var w = corpoHd(v); erroHd(w);
     faixasSistema(w, true);

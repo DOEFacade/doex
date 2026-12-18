@@ -13,13 +13,18 @@
    - sem a lista de esperados do computador (16 dez 2026, `reserva` no setor do dia), regista-se na mesma: aparecem as pessoas
      da equipa, ninguém marcado, e marca-se quem esteve (o servidor só aceita a equipa);
    - um comando leva um pedidoId próprio, igual em cada tentativa; o registoId é o que o servidor vai dar ('fhm-' + pedidoId),
-     por isso o «Anular» de um registo ainda por enviar tira-o da fila. */
+     por isso o «Anular» de um registo ainda por enviar tira-o da fila.
+   Registar por equipa (18 dez 2026, entrega 2 do Diretor de Fabrico, fatia 3): o PROD_DIR e o PROD_RESP regista o dia de QUALQUER
+   equipa ativa do Fabrico pelo MESMO formulário. A leitura é `GET /movel/fabrico?equipa=<id>` (o que o chefe dessa equipa veria,
+   com `diretor: { equipaId, equipaNome, chefeNome }`); o comando é o do chefe com `equipaId` (o servidor decide: papel lido do
+   estado, equipa ativa do Fabrico, autor sempre a conta do Diretor; `porEquipaId` no registo). Na fila vai o mesmo tipo 'fab', com
+   `campos.equipaId`: cada equipa só vê os seus pendentes. A cópia vive noutra chave (`doeMovel.fabricoDir`), nunca na do chefe. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./material.js'));
   else raiz.DoeMovelFab = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelPm);
 }(typeof self !== 'undefined' ? self : this, function (D, M) {
   'use strict';
-  var ROTA = '/movel/fabrico', ROTA_REG = '/movel/fabrico/registo', ROTA_ANU = '/movel/fabrico/anular', FUNC = 'fabrico', LS = 'doeMovel.fabrico', LIMITE_COPIA = 400 * 1024;
+  var ROTA = '/movel/fabrico', ROTA_REG = '/movel/fabrico/registo', ROTA_ANU = '/movel/fabrico/anular', FUNC = 'fabrico', LS = 'doeMovel.fabrico', LS_DIR = 'doeMovel.fabricoDir', LIMITE_COPIA = 400 * 1024;
   var LIMITES = { motivo: 200, horasLinha: 1000, feito: 10000000, linhas: 30, presentes: 60 };   // LIMITES_FABRICO (fabricoChefe.js)
   var EM_BREVE = 'Registar o dia pelo telemóvel chega em breve. Por agora, no computador.';
   var SEM_LISTA = 'Sem lista de esperados: marca quem esteve.';
@@ -38,7 +43,9 @@
     PESSOA: 'Há pessoas que não podes marcar neste setor.',
     OP: 'Uma das OPs já não está em curso.',
     OP_REPETIDA: 'A mesma OP aparece duas vezes.',
-    SETOR: 'Só registas no setor da tua equipa.',
+    SETOR: 'Só registas no setor da equipa.',
+    EQUIPA_INVALIDA: 'Essa equipa já não está ativa no Fabrico.',
+    SEM_PAPEL_FABRICO: 'Só o Diretor de Fabrico e o Responsável de Produção registam por outra equipa.',
     SEM_RETRATO: 'Falta a lista de quem estava esperado neste dia (vem do computador). Regista no computador.',
     FORA_DA_JANELA: 'No telemóvel registam-se só os últimos 7 dias úteis.',
     DIA_FUTURO: 'Esse dia ainda não chegou.',
@@ -50,7 +57,7 @@
     TEXTO_PERIGOSO: 'O texto tem uma parte que não posso gravar. Tira-a.',
   };
   var PARAR = ['JA_REGISTADO', 'PASSA_24H', 'MAIS_24H_PESSOA', 'PESSOA', 'OP', 'OP_REPETIDA', 'SETOR', 'SEM_RETRATO', 'FORA_DA_JANELA', 'DIA_FUTURO', 'NAO_PODE_ANULAR',
-    'JA_ANULADO', 'NAO_ENCONTRADO', 'ID_EM_USO', 'ID_ALHEIO', 'TEXTO_PERIGOSO', 'VALIDATION_ERROR', 'FORBIDDEN', 'SEM_EQUIPA', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA'];
+    'JA_ANULADO', 'NAO_ENCONTRADO', 'ID_EM_USO', 'ID_ALHEIO', 'TEXTO_PERIGOSO', 'EQUIPA_INVALIDA', 'SEM_PAPEL_FABRICO', 'VALIDATION_ERROR', 'FORBIDDEN', 'SEM_EQUIPA', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA'];
 
   function lista(v) { return Array.isArray(v) ? v : []; }
   function copia(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
@@ -68,7 +75,7 @@
   function disponivel(funcs) { return lista(funcs).indexOf(FUNC) >= 0; }
 
   // ── A leitura ──
-  function lerFabrico(deps) { return D.pedir(deps, 'GET', ROTA); }
+  function lerFabrico(deps, equipaId) { return D.pedir(deps, 'GET', equipaId ? ROTA + '?equipa=' + encodeURIComponent(equipaId) : ROTA); }
   /** O que fazer com uma leitura que falhou (a regra do «Por validar»). SEM_EQUIPA: a conta não é chefe (nada aparece, sem barulho). */
   function falha(r) {
     r = r || {};
@@ -85,8 +92,11 @@
   /** A cópia de uma leitura: só o que a página usa. null se a forma não se conhece. */
   function fundir(r) {
     if (!r || typeof r !== 'object' || !r.chefe || !Array.isArray(r.dias)) return null;
-    return { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, retrato: r.retrato || null, chefe: r.chefe, escolherSetor: r.escolherSetor === true,
+    var dr = r.diretor && typeof r.diretor === 'object' && typeof r.diretor.equipaId === 'string' && r.diretor.equipaId ? r.diretor : null;
+    var out = { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, retrato: r.retrato || null, chefe: r.chefe, escolherSetor: r.escolherSetor === true,
       setores: lista(r.setores), dias: lista(r.dias).filter(function (d) { return d && typeof d.dia === 'string'; }), ops: lista(r.ops).filter(function (o) { return o && typeof o.id === 'string'; }) };
+    if (dr) out.diretor = { id: String(dr.id || ''), equipaId: dr.equipaId, equipaNome: String(dr.equipaNome || dr.equipaId), chefeNome: String(dr.chefeNome || '') };
+    return out;
   }
   function paraGuardar(contaId, data, limite) {
     var t = JSON.stringify({ contaId: String(contaId), data: data });
@@ -94,7 +104,21 @@
   }
   function deGuardado(texto, contaId) {
     var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
-    return o && o.contaId === String(contaId) && o.data && Array.isArray(o.data.dias) && o.data.chefe ? { data: o.data } : null;
+    return o && o.contaId === String(contaId) && o.data && Array.isArray(o.data.dias) && o.data.chefe && !o.data.diretor ? { data: o.data } : null;
+  }
+  /** A cópia da última equipa lida pelo Diretor (chave própria): só vale para esta conta e traz `diretor` (a equipa). */
+  function deGuardadoDir(texto, contaId) {
+    var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
+    return o && o.contaId === String(contaId) && o.data && Array.isArray(o.data.dias) && o.data.chefe && o.data.diretor && o.data.diretor.equipaId ? { data: o.data } : null;
+  }
+  /** O id da equipa de um registo em nome de outra (o Diretor): '' no do chefe. */
+  function eqDe(d) { return d && d.diretor ? d.diretor.equipaId : ''; }
+  /** «Lista de quem era esperado: atualizada às 18:05» (o retrato que o computador enviou; é o que o servidor tem). '' sem hora. */
+  function retratoTxt(d, agora) {
+    var t = Date.parse(d && d.retrato ? d.retrato.geradoEm : ''); if (isNaN(t)) return '';
+    var x = new Date(t), a = agora || new Date(), hh = ('0' + x.getHours()).slice(-2) + ':' + ('0' + x.getMinutes()).slice(-2);
+    var mesmo = x.getFullYear() === a.getFullYear() && x.getMonth() === a.getMonth() && x.getDate() === a.getDate();
+    return 'Lista de quem era esperado, vinda do computador: atualizada ' + (mesmo ? 'às ' + hh : 'a ' + x.getDate() + '/' + (x.getMonth() + 1) + ' às ' + hh) + '.';
   }
 
   // ── O que a página mostra ──
@@ -122,7 +146,7 @@
     return setores.join(', ') + ' · ' + eqs.map(function (e) { return 'equipa ' + e.nome; }).join(', ');
   }
   /** Os comandos ainda não entregues desta conta. */
-  function pendentes(fila, contaId) { return lista(fila).filter(function (q) { return q && q.tipo === 'fab' && q.contaId === contaId && q.estado !== 'entregue'; }); }
+  function pendentes(fila, contaId, equipaId) { return lista(fila).filter(function (q) { return q && q.tipo === 'fab' && q.contaId === contaId && q.estado !== 'entregue' && ((q.campos && q.campos.equipaId) || '') === (equipaId || ''); }); }
   /** O setor do dia pode registar-se: com a lista do computador (o dia tem retrato) ou com a equipa de reserva do servidor. */
   function registavel(x, s) { return !!(x && s && (x.retrato || s.reserva === true)); }
   /** O dia e setor vêm sem a lista de esperados (a equipa de reserva do servidor). */
@@ -136,7 +160,7 @@
       «por enviar»). [{ k, dia, centroId, titulo, sub, n, semLista }] */
   function porRegistar(d, fila, contaId) {
     if (!d) return [];
-    var pend = {}; pendentes(fila, contaId).forEach(function (q) { if (q.accao === 'registo' && q.estado !== 'parado') pend[q.campos.dia + '|' + q.campos.centroId] = true; });
+    var pend = {}; pendentes(fila, contaId, eqDe(d)).forEach(function (q) { if (q.accao === 'registo' && q.estado !== 'parado') pend[q.campos.dia + '|' + q.campos.centroId] = true; });
     var out = [];
     if (d.escolherSetor) {
       var xh = diaDe(d, d.hoje), sh = xh ? lista(xh.setores).filter(function (s) { return registavel(xh, s) && lista(s.outras).length; }) : [];
@@ -187,8 +211,8 @@
   function registados(d, fila, contaId) {
     if (!d) return [];
     var out = [], anulando = {};
-    pendentes(fila, contaId).forEach(function (q) { if (q.accao === 'anular' && q.estado !== 'parado') anulando[q.campos.registoId] = true; });
-    pendentes(fila, contaId).forEach(function (q) {
+    pendentes(fila, contaId, eqDe(d)).forEach(function (q) { if (q.accao === 'anular' && q.estado !== 'parado') anulando[q.campos.registoId] = true; });
+    pendentes(fila, contaId, eqDe(d)).forEach(function (q) {
       if (q.accao !== 'registo' || anulando[q.registoId]) return;
       var c = q.campos, tot = arred(lista(c.linhas).reduce(function (s, l) { return s + (Number(l.horas) || 0); }, 0));
       out.push({ k: 'rg-' + q.registoId, dia: c.dia, centroId: c.centroId, registoId: q.registoId, horas: tot, via: 'movel', porEnviar: q.estado !== 'parado', parado: q.estado === 'parado', q: q, daEquipa: true,
@@ -224,7 +248,7 @@
   function esperadosNoPosto(cel, postoId) { return lista(cel && cel.esperados).filter(function (p) { return !postoId || p.postoId === postoId; }); }
   /** O formulário novo de um dia e setor: os esperados marcados; as OPs planeadas nesse dia (uma só leva as horas todas). */
   function novoForm(d, dia, centroId, postoId) {
-    var cel = celula(d, dia, centroId), f = { dia: dia, centroId: centroId, postoId: postoId || '', presentes: {}, extra: [], linhas: [], sujo: false };
+    var cel = celula(d, dia, centroId), f = { dia: dia, centroId: centroId, postoId: postoId || '', presentes: {}, extra: [], linhas: [], sujo: false, equipaId: eqDe(d), equipaNome: d && d.diretor ? String(d.diretor.equipaNome || '') : '' };
     esperadosNoPosto(cel, f.postoId).forEach(function (p) { f.presentes[p.id] = true; });
     var ops = lista(cel && cel.ops).filter(function (id) { return !!opDe(d, id); });
     f.linhas = ops.map(function (id) { return { opId: id, horas: '', feito: '' }; });
@@ -308,7 +332,7 @@
     // O registo de outro chefe no mesmo setor (e posto) neste dia, sem ninguém em comum: não trava (duas equipas no mesmo setor).
     var cel = celula(d, f.dia, f.centroId), meu = d && d.chefe ? d.chefe.id : '', jaNomes = [];
     lista(cel && cel.registos).forEach(function (g) {
-      if (g.por === meu || (g.postoId && f.postoId && g.postoId !== f.postoId)) return;
+      if (g.por === meu || (eqDe(d) && g.equipaId === eqDe(d)) || (g.postoId && f.postoId && g.postoId !== f.postoId)) return;
       if (lista(g.presentes).some(function (p) { return ids.indexOf(p.id) >= 0; })) return;
       var nome = g.porNome || 'outra pessoa'; if (jaNomes.indexOf(nome) < 0) jaNomes.push(nome);
     });
@@ -323,7 +347,7 @@
   }
 
   // ── Os comandos (a fila única da casca, tipo 'fab') ──
-  /** o: { accao: 'registo', form, d } ou { accao: 'anular', registoId, motivo, titulo, filaDe? }; + contaId, contaNome, novoId, agora, adiarMs. */
+  /** o: { accao: 'registo', form, d } ou { accao: 'anular', registoId, motivo, titulo, equipaId? }; + contaId, contaNome, novoId, agora, adiarMs. */
   function itemComando(o) {
     var agora = o.agora || new Date(), pedidoId = novoPedidoId(o.novoId), campos, titulo, registoId;
     if (o.accao === 'registo') {
@@ -331,9 +355,16 @@
       campos = { dia: f.dia, centroId: f.centroId, postoId: f.postoId || '', presentesIds: presentesIds(d, f),
         linhas: f.linhas.filter(function (l) { return l.opId && num(l.horas) > 0; }).map(function (l) { var ff = num(l.feito); return { opId: l.opId, horas: arred(num(l.horas)), feito: ff == null || isNaN(ff) ? null : arred(ff) }; }) };
       titulo = nomeDia(f.dia, d.hoje) + ' · ' + setorNome(d, f.centroId) + (f.postoId && postoNome(d, f.centroId, f.postoId) ? ' › ' + postoNome(d, f.centroId, f.postoId) : '');
+      // o Diretor, em nome da equipa: SEMPRE a do formulário (nunca a de `dados()`, que pode já ser outra: o Desfazer volta a um formulário antigo)
+      if (f.equipaId) {
+        campos.equipaId = String(f.equipaId);
+        campos.equipaNome = String(f.equipaNome || (eqDe(d) === f.equipaId ? d.diretor.equipaNome : '') || '');
+        titulo += ' · equipa ' + campos.equipaNome;
+      }
       registoId = registoIdDe(pedidoId);
     } else {
       campos = { registoId: o.registoId, motivo: String(o.motivo || '').trim() };
+      if (o.equipaId) campos.equipaId = String(o.equipaId);   // só para a fila (cada equipa vê os seus); o servidor não o recebe
       titulo = o.titulo || 'Registo'; registoId = o.registoId;
     }
     return { id: 'q-' + uuid(o.novoId), tipo: 'fab', accao: o.accao, estado: 'a-enviar', contaId: String(o.contaId || ''), contaNome: String(o.contaNome || ''),
@@ -342,19 +373,19 @@
   }
   function corpoComando(q) {
     var c = q.campos || {};
-    if (q.accao === 'registo') return { pedidoId: q.pedidoId, dia: c.dia, centroId: c.centroId, postoId: c.postoId || '', presentesIds: c.presentesIds.slice(), linhas: copia(c.linhas) };
+    if (q.accao === 'registo') { var corpo = { pedidoId: q.pedidoId, dia: c.dia, centroId: c.centroId, postoId: c.postoId || '', presentesIds: c.presentesIds.slice(), linhas: copia(c.linhas) }; if (c.equipaId) corpo.equipaId = c.equipaId; return corpo; }
     return { pedidoId: q.pedidoId, registoId: c.registoId, motivo: c.motivo };
   }
   function rota(q) { return q.accao === 'registo' ? ROTA_REG : ROTA_ANU; }
   function totalItem(q) { return arred(lista(q.campos && q.campos.linhas).reduce(function (s, l) { return s + (Number(l.horas) || 0); }, 0)); }
-  function tituloItem(q) { return q.accao === 'registo' ? 'Horas do dia · ' + h(totalItem(q)) + ' h' : 'Anular as horas'; }
+  function tituloItem(q) { var eq = q.campos && q.campos.equipaNome ? ' da equipa ' + q.campos.equipaNome : ''; return q.accao === 'registo' ? 'Horas do dia' + eq + ' · ' + h(totalItem(q)) + ' h' : 'Anular as horas' + eq; }
   function resumoItem(q) { return q.titulo; }
   /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, longo, recuada, retryAfter, rede } */
   function mensagem(e) {
     var c = (e && e.code) || '', s = (e && e.status) || 0, m = (e && e.message) || '', dt = (e && e.details) || {};
     if (e && e.rede) return D.mensagemDiario(e);
     if (c === 'TOKEN_DE_AMBITO' || c === 'ROUTE_NOT_FOUND' || c === 'NOT_FOUND' || (s === 404 && !c)) return { accao: 'repetir', longo: true, recuada: true, code: c, texto: A_PREPARAR };
-    if (c === 'FABRICO_POR_INSTALAR') return { accao: 'repetir', longo: true, code: c, texto: A_PREPARAR };
+    if (c === 'FABRICO_POR_INSTALAR' || c === 'FABRICO_DIR_POR_INSTALAR') return { accao: 'repetir', longo: true, code: c, texto: A_PREPARAR };
     if (c === 'JA_REGISTADO') return { accao: 'parar', code: c, details: copia(dt), texto: 'Este dia já foi registado' + (dt.via === 'movel' ? ' no telemóvel' : ' no computador') + (dt.por ? ' por ' + dt.por : '') + '.' };
     if (PARAR.indexOf(c) >= 0) return { accao: 'parar', code: c, details: copia(dt), texto: m || MENSAGENS[c] || RECUSA[c] || 'Não foi aceite.' };
     var x = D.mensagemDiario(e);
@@ -392,9 +423,9 @@
   }
 
   return {
-    ROTA: ROTA, ROTA_REG: ROTA_REG, ROTA_ANU: ROTA_ANU, FUNC: FUNC, LS: LS, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, SEM_LISTA: SEM_LISTA,
+    ROTA: ROTA, ROTA_REG: ROTA_REG, ROTA_ANU: ROTA_ANU, FUNC: FUNC, LS: LS, LS_DIR: LS_DIR, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, SEM_LISTA: SEM_LISTA,
     registavel: registavel, semLista: semLista, sugerido: sugerido, diasRegistar: diasRegistar,
-    disponivel: disponivel, lerFabrico: lerFabrico, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado,
+    disponivel: disponivel, lerFabrico: lerFabrico, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, deGuardadoDir: deGuardadoDir, eqDe: eqDe, retratoTxt: retratoTxt,
     setorNome: setorNome, postoNome: postoNome, setorDe: setorDe, opDe: opDe, tituloOp: tituloOp, diaDe: diaDe, celula: celula, nomeDia: nomeDia, subHeroi: subHeroi, h: h, num: num,
     porRegistar: porRegistar, registados: registados, opsDaEquipa: opsDaEquipa, pendentes: pendentes,
     novoForm: novoForm, mudarPosto: mudarPosto, pessoasForm: pessoasForm, outrasPessoas: outrasPessoas, presentesIds: presentesIds, horario: horario, possivel: possivel, somaOps: somaOps,

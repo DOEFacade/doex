@@ -7,15 +7,21 @@
    - quem vê decide-o o servidor (GET /movel/fabrico/diretor: 403 SEM_PAPEL_FABRICO a quem não é PROD_DIR nem PROD_RESP):
      a recusa tira o monitor sem barulho e nada muda para essa conta; a Edge de antes (403 TOKEN_DE_AMBITO, 404) deixa-o fora
      nesta abertura, sem pedir o login;
-   - nenhum botão que não faz nada: registar por equipa, ajustar o plano, ajustar a data de fim e atualizar a produção são o
-     resto da entrega 2; a folha diz que isso continua no computador;
+   - nenhum botão que não faz nada: o que ainda não existe (ajustar o plano além do fim, empréstimos de pessoas, planear pessoas
+     por posto) continua no computador e a folha di-lo;
    - a leitura é a pedido (com a do Hoje, ao voltar a rede, ao abrir a Fábrica) e a cópia fica na localStorage numa chave
      própria com a conta dentro (`doeMovel.diretorFabrico`); a casca apaga-a ao sair e quando o telemóvel é desligado.
    Entrega 2, fatia 1 (17 dez 2026): no pé da ficha, «Paragem» (ou «Retomar», numa bloqueada) e «Mudar equipa», só com
    `comandos` na leitura; o «+» e o herói ganham «Paragem» (a escolha da OP). Cada comando vai na fila única da casca (tipo
    'dfo') com Desfazer: só segue depois de o aviso acabar, e só conta quando o servidor o aceita (até lá, a ficha diz «a
    enviar», «por enviar» ou «recusado» com a mensagem do servidor; o estado da OP é sempre o lido). Aceite, relê e redesenha a
-   ficha e o Hoje. O resto (datas, produção, registar por equipa, emprestar pessoas) continua no computador e a ficha di-lo. */
+   ficha e o Hoje. O resto (as outras datas, emprestar pessoas, planear pessoas por posto) continua no computador e a ficha di-lo.
+   Entrega 2, fatia 3 (18 dez 2026): «Registar por equipa» (o «+» e o herói, em casca.js, chamam `FA.abrirPorEquipa(equipasRegisto())`
+   do chefe, fabrico-ecra.js): só com `podeRegistar` (a leitura traz `comandoDir` e as equipas). «Atualizar a produção» é esse
+   registo (a quantidade feita do dia, por OP). Aqui só se diz se há ação e quais as equipas.
+   Entrega 2, fatia 2 (18 dez 2026): «Ajustar fim» no pé da ficha (OP aberta, só com `comandoFim` na leitura): um selector de data e
+   o motivo obrigatório numa folha; muda o fim PROVISÓRIO da OP e grava logo (a expedição prevista fica no computador). Mesma fila
+   `dfo`, mesmo Desfazer e mesma recusa que a Paragem. */
 (function () {
   'use strict';
   var F = self.DoeMovelDf, D = self.DoeMovelDiario;
@@ -59,6 +65,9 @@
     function podeMudar() { return ativo() && F.comandos(dados()); }
     /** Os comandos da fila seguem: o monitor ativo e a leitura com `comandos` (sem eles, a SQL recuada, ficam à espera). */
     function disponivel() { return podeMudar(); }
+    /** «Registar por equipa»: o servidor disse que a SQL de 18 dez está instalada e há equipas do Fabrico ativas. */
+    function podeRegistar() { return ativo() && F.podeRegistar(dados()); }
+    function equipasRegisto() { var d = dados(); return d ? d.equipasRegisto : []; }
 
     // ── Leitura ──
     async function ler(forcar) {
@@ -201,7 +210,8 @@
       campos(cc, [['Equipa', x.equipa], ['Falta', x.falta]], 'dfb-op-equipa');
       var pode = podeMudar();
       if (pode && o.estado === 'BLOCKED' && !F.podeRetomar(o)) { var nr = el('p', 'dfb-nota', 'Esta OP foi bloqueada já concluída: retoma-se no computador.'); nr.id = 'dfb-op-retomar-pc'; cc.appendChild(nr); }
-      var nt = el('p', 'dfb-nota', pode ? 'Mudar as datas ou a produção faz-se no computador.' : 'Só para ler. Mudar as datas, a equipa ou a produção faz-se no computador.'); nt.id = 'dfb-op-ler'; cc.appendChild(nt);
+      var nt = el('p', 'dfb-nota', pode ? (F.podeRegistar(dados()) ? (F.podeFim(dados(), o) ? 'Mudar as outras datas faz-se no computador.' : 'Mudar as datas faz-se no computador.') + ' A produção do dia regista-se em «Registar por equipa».'   // fatia 3: a quantidade feita do dia
+      : F.podeFim(dados(), o) ? 'Mudar as outras datas ou a produção faz-se no computador.' : 'Mudar as datas ou a produção faz-se no computador.') : 'Só para ler. Mudar as datas, a equipa ou a produção faz-se no computador.'); nt.id = 'dfb-op-ler'; cc.appendChild(nt);
     }
     /** A frase do comando desta OP que ainda não foi aceite (o último), antes de tudo na ficha. */
     function faixaComando(cc, o) {
@@ -219,6 +229,7 @@
       var w = el('div', 'mvb-pilha');
       if (F.podeRetomar(o)) { var r = bt('mvb-btn pri', 'Retomar'); r.id = 'b-dfb-retomar'; r.addEventListener('click', function () { abrirMotivo(o.id, 'retomar'); }); w.appendChild(r); }
       else if (F.podeBloquear(o)) { var b = bt('mvb-btn', 'Paragem'); b.id = 'b-dfb-paragem'; b.addEventListener('click', function () { abrirMotivo(o.id, 'bloquear'); }); w.appendChild(b); }
+      if (F.podeFim(dados(), o)) { var f = bt('mvb-btn', 'Ajustar fim'); f.id = 'b-dfb-fim'; f.addEventListener('click', function () { abrirFim(o.id); }); w.appendChild(f); }
       var e = bt('mvb-btn', 'Mudar equipa'); e.id = 'b-dfb-equipa'; e.addEventListener('click', function () { abrirEquipa(o.id); }); w.appendChild(e);
       p.appendChild(w); p.hidden = false;
     }
@@ -269,6 +280,54 @@
         },
         foco: function () { return $('c-dfb-motivo'); } });
       if (dd) dd.setAttribute('data-dono', 'dfx:' + acao + ':' + id);
+    }
+    /** «Ajustar fim»: o fim PROVISÓRIO da OP (`dataRealFim`). Um selector de data e o motivo, obrigatório; grava logo e fica no registo
+        da OP. A expedição prevista (o «Fim planeado») não muda: está no computador. */
+    function abrirFim(id) {
+      var o = F.achar(dados(), id), d = dados();
+      if (!o) { K.toast('Esta OP já não está aberta.'); return; }
+      if (!F.podeFim(d, o)) { abrirOp(id); return; }
+      var x = F.ficha(o, new Date()), hoje = d.hoje || '';
+      var st = { dia: o.dataRealFim || o.dataPrevFim || '', texto: '' };
+      var dd = K.folha({ b: true, titulo: 'Ajustar fim', sub: x.titulo,
+        corpo: function (cc) {
+          campos(cc, [['Fim provisório agora', o.dataRealFim ? F.diaTxt(o.dataRealFim, hoje) : 'Ainda sem fim provisório'], ['Fim planeado', o.dataPrevFim ? F.diaTxt(o.dataPrevFim, hoje) : '—']], 'dfb-fim-de');
+          var lb = el('label', 'mv-lh', 'Novo fim provisório'); lb.htmlFor = 'c-dfb-fim'; cc.appendChild(lb);
+          var inp = el('input', 'mv-in'); inp.type = 'date'; inp.id = 'c-dfb-fim'; inp.setAttribute('data-k', 'fim'); inp.value = st.dia; inp.required = true;
+          if (F.fimMinimo(o)) inp.min = F.fimMinimo(o);
+          var er = el('p', 'mv-erro', ''); er.id = 'dfb-fim-erro'; er.setAttribute('role', 'alert'); er.hidden = true;
+          var mudou = function () { st.dia = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ''; if (!er.hidden) { var m = F.fimInvalido(o, st.dia, hoje); er.textContent = m; er.hidden = !m; } };
+          inp.addEventListener('change', mudou); inp.addEventListener('input', mudou);
+          cc.appendChild(inp); cc.appendChild(er);
+          var lm = el('label', 'mv-lh', 'Porque mudas · fica no registo da OP'); lm.htmlFor = 'c-dfb-motivo'; cc.appendChild(lm);
+          var ta = el('textarea', 'mv-campo curto'); ta.id = 'c-dfb-motivo'; ta.setAttribute('data-k', 'motivo'); ta.maxLength = F.LIMITES.motivo; ta.required = true;
+          var em = el('p', 'mv-erro', ''); em.id = 'dfb-motivo-erro'; em.setAttribute('role', 'alert'); em.hidden = true;
+          ta.addEventListener('input', function () { st.texto = ta.value; if (!em.hidden) { var m = F.motivoInvalido(st.texto, true, 'fim'); em.textContent = m; em.hidden = !m; } });
+          cc.appendChild(ta); cc.appendChild(em);
+          var n = el('p', 'dfb-nota', 'Muda o fim provisório da OP e grava logo. A data de entrega prevista continua a ser a do computador.'); n.id = 'dfb-fim-nota'; cc.appendChild(n);
+        },
+        pe: function (p) {
+          var w = el('div', 'mvb-pilha');
+          var b = bt('mvb-btn pri', 'Guardar data'); b.id = 'b-dfb-fim-ok';
+          b.addEventListener('click', function () {
+            var m = F.fimInvalido(o, st.dia, hoje), mm = F.motivoInvalido(st.texto, true, 'fim');
+            if (m || mm) {
+              var e1 = $('dfb-fim-erro'), e2 = $('dfb-motivo-erro');
+              if (e1) { e1.textContent = m; e1.hidden = !m; }
+              if (e2) { e2.textContent = mm; e2.hidden = !mm; }
+              var alvo = $(m ? 'c-dfb-fim' : 'c-dfb-motivo'); if (alvo) alvo.focus();
+              return;
+            }
+            K.fecharFolha();   // como a Paragem: o aviso com o Desfazer está por baixo da folha
+            var s = K.sessao() || {};
+            var it = F.itemComando({ acao: 'fim', op: o, dataFim: st.dia, motivo: st.texto, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+            comando(it, 'A mudar o fim da ' + o.rotulo + ' para ' + F.diaTxt(st.dia, hoje));
+          });
+          var v = bt('mvb-btn', 'Voltar'); v.id = 'b-dfb-fim-voltar'; v.addEventListener('click', function () { abrirOp(id); });
+          w.appendChild(b); w.appendChild(v); p.appendChild(w);
+        },
+        foco: function () { return $('c-dfb-fim'); } });
+      if (dd) dd.setAttribute('data-dono', 'dfx:fim:' + id);
     }
     /** «Mudar equipa»: as equipas ativas do Fabrico (as do servidor), a atual marcada. Emprestar pessoas fica no computador. */
     function abrirEquipa(id) {
@@ -391,7 +450,7 @@
     function aoSair() { clearTimeout(S.timer); S = novo(); }
     return {
       VISTAS: VISTAS, ativo: ativo, recusado: recusado, diretor: diretor, ler: ler, heroi: heroi, seccoes: seccoes, desenhar: desenhar, abrirOp: abrirOp,
-      podeMudar: podeMudar, disponivel: disponivel, abrirParagemEscolha: abrirParagemEscolha,
+      podeMudar: podeMudar, disponivel: disponivel, podeRegistar: podeRegistar, equipasRegisto: equipasRegisto, abrirParagemEscolha: abrirParagemEscolha,
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: F.tituloItem,
       redesenhar: function () { if (K.vista() === 'v-fabrica' && K.A.vista() === 'v-fabrica') desenhar('v-fabrica'); redesenharFolha(); },   // a casca redesenha o Hoje; aqui a Fábrica e a folha
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },

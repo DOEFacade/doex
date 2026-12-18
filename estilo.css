@@ -371,7 +371,7 @@ html.mv-com-folha { overflow: hidden; }   /* a página por baixo não rola com a
 /* o véu: o ::backdrop não herda variáveis em browsers antigos, daí a reserva igual ao --veu */
 .mv-folha::backdrop { background: var(--veu, rgba(10, 14, 16, .28)); opacity: 0; transition: opacity var(--d-veu) ease-out; }
 .mv-folha.on::backdrop { opacity: 1; }
-.mv-folha-in { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--mv-sa-bot); }
+.mv-folha-in { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--mv-sa-bot); }
 .mv-pega { width: var(--mv-pega-w); height: var(--mv-pega-h); border-radius: var(--r-xs); background: var(--fileteF); margin: var(--e2) auto 0; flex: none; }
 .mv-folha-h { display: flex; align-items: center; gap: var(--e3); padding: var(--e2) var(--e2) var(--e3) var(--e4); flex: none; }
 .mv-folha-ht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
@@ -379,7 +379,7 @@ html.mv-com-folha { overflow: hidden; }   /* a página por baixo não rola com a
 .mv-folha-h h2 { font-size: var(--mv-fs-tit); font-weight: 650; margin: 0; line-height: var(--mv-lh-cab); overflow-wrap: anywhere; }
 .mv-folha-h small { font-size: var(--mv-fs-sec); color: var(--t2); }
 .mv-icb { width: var(--mv-alvo); height: var(--mv-alvo); display: grid; place-items: center; border: 0; background: none; border-radius: 50%; color: var(--t2); flex: none; padding: 0; }
-.mv-folha-c { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--e4) var(--e2); }
+.mv-folha-c { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--e4) var(--e2); }
 .mv-folha-p { flex: none; padding: var(--e2) var(--e4) var(--e3); border-top: 1px solid var(--filete); }
 .mv-op {
   display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: var(--mv-linha-g); padding: var(--e3); border: 0; border-top: 1px solid var(--filete);
@@ -984,8 +984,9 @@ button.mvb-heroi-num { width: 100%; min-height: var(--mv-alvo); padding: 0; bord
 button.mvb-heroi-chip { isolation: isolate; min-height: var(--mv-alvo); margin: calc(var(--e3) - var(--e2)) 0 calc(-1 * var(--e2)); background: none; }   /* que se toca: o alvo tem 48, a pílula à vista 32 */
 button.mvb-heroi-chip::before { content: ""; position: absolute; inset: var(--e2) 0; z-index: -1; border-radius: var(--mv-r-pilula); background: var(--mv-sh-campo); }
 .mvb-heroi-chip > i { width: var(--e2); height: var(--e2); border-radius: 50%; background: var(--marca-ocre-c); flex: none; }
-/* acções redondas: até 4 lado a lado, o círculo e a palavra por baixo; sobre o petróleo por omissão, .claro num cartão */
+/* acções redondas: até 4 lado a lado (mais de 4: `.muitas`, em duas linhas), o círculo e a palavra por baixo; sobre o petróleo por omissão, .claro num cartão */
 .mvb-acoes { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--e1); margin-top: var(--e5); }   /* as que houver (1 a 4), sem lugar vazio */
+.mvb-acoes.muitas { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--e2); }   /* mais de 4: duas linhas de até 3, o rótulo longo («Registar por equipa») quebra em vez de esmagar */
 .mvb-acao { display: flex; flex-direction: column; align-items: center; gap: var(--e2); min-height: var(--mv-alvo); padding: var(--e1) var(--mv-fino); border: 0; background: none; color: var(--mv-sh-t1); font-size: var(--mv-fs-leg); line-height: var(--mv-lh-tit); text-align: center; border-radius: var(--r-l); }
 .mvb-acao > span { position: relative; width: var(--mv-acao); height: var(--mv-acao); display: grid; place-items: center; border-radius: 50%; background: var(--mv-sh-acao); color: var(--mv-sh); flex: none; }
 .mvb-acao > span > i { position: absolute; top: var(--e1); right: var(--e1); width: var(--e3); height: var(--e3); border-radius: 50%; background: var(--marca-ocre-c); box-shadow: 0 0 0 var(--mv-fino) var(--mv-heroi-a); }   /* há por fazer (o rótulo acessível diz quantos) */

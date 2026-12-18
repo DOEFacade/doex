@@ -25,7 +25,15 @@
    - bloquear pede sempre o motivo; retomar volta ao estado de onde se bloqueou (`retomaPara`, do servidor) e pede o motivo
      quando volta a Em Produção (o telemóvel não vê o material; o computador pedia-o só com material em falta); uma OP
      bloqueada já concluída retoma-se no computador; nenhum comando leva a OP a Concluída nem a cancela;
-   - a fila é a única da casca (tipo 'dfo', por conta, com Desfazer e um pedidoId igual em cada tentativa). */
+   - a fila é a única da casca (tipo 'dfo', por conta, com Desfazer e um pedidoId igual em cada tentativa).
+   Entrega 2, fatia 2 (18 dez 2026): «Ajustar fim», o fim PROVISÓRIO da OP aberta (`dataRealFim`; decisão do Pedro: grava logo, com
+   motivo obrigatório e rasto; a expedição prevista, `dataPrevFim`, fica no computador). Só com `comandoFim` na leitura (a SQL de
+   18 dez instalada, por cima da de 17). As regras são as de _opDataRealLinhaErro (op-ordens-producao.js), repetidas no servidor
+   (fabricoOp.js dataFimErro e a SQL) e aqui só para avisar antes de enviar: data que existe, de 2000 em diante, o fim pode ser
+   futuro, nunca antes do início real (nem, sem ele, do início previsto), nem igual ao que já lá está; o servidor decide.
+   Entrega 2, fatia 3 (18 dez 2026): «Registar por equipa». A leitura traz `comandoDir` (a SQL de 18 dez instalada) e
+   `equipasRegisto` (as equipas ativas do Fabrico: id, nome, setor, chefe); a ação só aparece com as duas (`podeRegistar`). O
+   formulário, a fila e o Desfazer são os do chefe (fabrico.js, fabrico-ecra.js, com a equipa); aqui só se diz se há ação. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./material.js'));
   else raiz.DoeMovelDf = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelPm);
@@ -33,6 +41,7 @@
   'use strict';
   var ROTA = '/movel/fabrico/diretor', ROTA_OP = '/movel/fabrico/op', LS = 'doeMovel.diretorFabrico', LIMITE_COPIA = 400 * 1024;
   var LIMITES = { motivo: 300 };   // LIMITES_OP (fabricoOp.js)
+  var ANO_MIN = 2000;
   var RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
   var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   var EM_BREVE = 'O monitor da fábrica no telemóvel chega em breve. Por agora, no computador.';
@@ -76,6 +85,9 @@
   function fundir(r) {
     if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !r.resumo || typeof r.resumo !== 'object') return null;
     return { lidoEm: String(r.lidoEm || ''), hoje: dia(r.hoje), truncado: r.truncado === true, resumo: r.resumo, comandos: r.comandos === true,
+      comandoFim: r.comandoFim === true, comandoDir: r.comandoDir === true,
+      equipasRegisto: lista(r.equipasRegisto).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; })
+        .map(function (e) { return { id: e.id, nome: e.nome, setor: typeof e.setor === 'string' ? e.setor : '', chefe: typeof e.chefe === 'string' ? e.chefe : '' }; }),
       equipas: lista(r.equipas).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; }),
       ops: r.ops.filter(function (o) { return o && typeof o.id === 'string' && o.id; }) };
   }
@@ -204,7 +216,7 @@
     datas.push(['Fim planeado', o.dataPrevFim ? diaMes(o.dataPrevFim) : '—']);
     datas.push(['Início previsto', o.dataPrevInicio ? diaMes(o.dataPrevInicio) : '—']);
     datas.push(['Início real', o.dataRealInicio ? diaMes(o.dataRealInicio) : '—']);
-    if (o.dataRealFim) datas.push(['Fim real', diaMes(o.dataRealFim)]);
+    if (o.dataRealFim) datas.push(['Fim provisório', diaMes(o.dataRealFim)]);   // as OPs desta lista estão abertas: o fim é uma previsão (a Concluída não vem do servidor)
     var ps = pct(o.feito, o);
     var avanco = o.quantidade == null ? 'Sem quantidade na OP' : (o.feito == null ? 'Ninguém disse quanto foi feito · ' + qtd(o.quantidade, o) + ' na OP'
       : qtd(o.feito, o) + ' de ' + qtd(o.quantidade, o) + (ps != null ? ' · ' + ps + ' %' : ''));
@@ -231,13 +243,15 @@
     RETOMAR_NO_COMPUTADOR: 'Esta OP foi bloqueada já concluída: retoma-se no computador.',
     EQUIPA_INVALIDA: 'Essa equipa já não existe ou não está ativa no Fabrico.',
     MESMA_EQUIPA: 'A OP já está com essa equipa.',
+    MESMO_FIM: 'O fim provisório da OP já é essa data.',
+    FIM_INVALIDO: 'Esta data de fim não serve para esta OP: lê a OP outra vez.',
     ID_EM_USO: 'Este pedido já tinha sido usado noutro. Apaga-o e faz outra vez.',
     ID_ALHEIO: 'Isso é de outra pessoa.',
     TEXTO_PERIGOSO: 'O texto tem uma parte que não posso gravar. Tira-a.',
     PAPEL_SEM_ESCRITA: 'O teu papel (só leitura) não muda OPs.',
   };
   var PARAR = Object.keys(MENSAGENS).concat(['VALIDATION_ERROR', 'FORBIDDEN', 'SEM_PAPEL_FABRICO', 'CONTA_EXTERNA', 'SEM_PERFIL']);
-  var ACOES = { bloquear: 'Paragem da OP', retomar: 'Retomar a OP', equipa: 'Mudar a equipa' };
+  var ACOES = { bloquear: 'Paragem da OP', retomar: 'Retomar a OP', equipa: 'Mudar a equipa', fim: 'Ajustar o fim da OP' };
 
   /** A leitura permite mandar (a SQL instalada, a conta não é só de leitura). */
   function comandos(d) { return !!(d && d.comandos === true); }
@@ -245,6 +259,26 @@
   function podeBloquear(o) { return !!o && (o.estado === 'PLANNED' || o.estado === 'IN_EXECUTION'); }
   /** A OP retoma-se no telemóvel: bloqueada, e não a partir de Concluída (essa volta a Concluída: no computador). */
   function podeRetomar(o) { return !!o && o.estado === 'BLOCKED' && (o.retomaPara === 'PLANNED' || o.retomaPara === 'IN_EXECUTION'); }
+  /** A OP aceita o «Ajustar fim»: aberta (Planeada, Em Produção ou Bloqueada, mas não a bloqueada que veio de Concluída: o fim é um facto) e a SQL de 18 dez instalada (`comandoFim`). */
+  function podeFim(d, o) { return comandos(d) && d.comandoFim === true && !!o && (o.estado === 'PLANNED' || o.estado === 'IN_EXECUTION' || (o.estado === 'BLOCKED' && o.retomaPara !== 'COMPLETED')); }
+  /** «Registar por equipa» existe nesta leitura: a SQL de 18 dez instalada (`comandoDir`) e pelo menos uma equipa do Fabrico ativa. */
+  function podeRegistar(d) { return !!d && d.comandoDir === true && lista(d.equipasRegisto).length > 0; }
+  /** «16 dez», e «3 jan 2027» quando não é o ano de `hoje` (AAAA-MM-DD). */
+  function diaTxt(d, hoje) { var t = diaMes(d); return t && hoje && dia(hoje) && d.slice(0, 4) !== hoje.slice(0, 4) ? t + ' ' + d.slice(0, 4) : t; }
+  /** AAAA-MM-DD que existe no calendário (não há 2026-02-31). */
+  function diaExiste(v) { if (!dia(v)) return false; var p = v.split('-'), d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]))); return d.getUTCFullYear() === Number(p[0]) && d.getUTCMonth() === Number(p[1]) - 1 && d.getUTCDate() === Number(p[2]); }
+  /** O porquê de este fim provisório não servir a esta OP (a OP lida), ou '' se serve. `hoje` só para dizer o ano. */
+  function fimInvalido(o, v, hoje) {
+    if (!dia(v)) return 'Escolhe a data de fim.';
+    if (!diaExiste(v) || Number(v.slice(0, 4)) < ANO_MIN) return 'Essa data não existe ou é anterior a 2000.';
+    var ini = dia(o && o.dataRealInicio), prev = dia(o && o.dataPrevInicio);
+    if (ini && v < ini) return 'O fim (' + diaTxt(v, hoje) + ') é anterior ao início real (' + diaTxt(ini, hoje) + ').';
+    if (!ini && prev && v < prev) return 'O fim (' + diaTxt(v, hoje) + ') é anterior ao início previsto (' + diaTxt(prev, hoje) + '), e a OP ainda não tem início real.';
+    if (o && dia(o.dataRealFim) === v) return 'O fim provisório da OP já é ' + diaTxt(v, hoje) + '.';
+    return '';
+  }
+  /** O dia mais cedo que o selector aceita (o início real ou, sem ele, o previsto), ou ''. */
+  function fimMinimo(o) { return dia(o && o.dataRealInicio) || dia(o && o.dataPrevInicio) || ''; }
   /** Retomar para Em Produção pede o motivo (o servidor não vê o material; decisão de 17 dez 2026). */
   function retomarPedeMotivo(o) { return !!o && o.retomaPara === 'IN_EXECUTION'; }
   /** Os comandos desta conta ainda não aceites para uma OP (a enviar, por enviar, parados). */
@@ -252,19 +286,20 @@
   /** O motivo: '' (serve) ou o porquê. `obrig`: vazio não serve. */
   function motivoInvalido(t, obrig, acao) {
     var s = String(t || '').replace(/\r\n?/g, '\n').trim();
-    if (!s) return obrig ? (acao === 'retomar' ? 'Escreve porque retomas: a OP volta a Em Produção.' : 'Escreve o motivo da paragem.') : '';
+    if (!s) return obrig ? (acao === 'retomar' ? 'Escreve porque retomas: a OP volta a Em Produção.' : (acao === 'fim' ? 'Escreve porque mudas o fim.' : 'Escreve o motivo da paragem.')) : '';
     if (/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/.test(s)) return 'O motivo tem caracteres que não são texto.';
     if (s.length > LIMITES.motivo) return 'O motivo tem no máximo ' + LIMITES.motivo + ' caracteres.';
     return (M && M.avisoPerigoso ? M.avisoPerigoso('O motivo', s) : '') || '';
   }
   function uuid(novoId) { return String(novoId ? novoId() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ''); }
   /** Um comando para a fila. o: { acao: 'bloquear'|'retomar'|'equipa', op (a OP lida, com a assinatura), motivo?, equipa?: {id, nome},
-      contaId, contaNome, novoId, agora, adiarMs }. O pedidoId é o mesmo em todas as tentativas. */
+      contaId, contaNome, novoId, agora, adiarMs }; `acao: 'fim'` leva `dataFim` (AAAA-MM-DD). O pedidoId é o mesmo em todas as tentativas. */
   function itemComando(o) {
     var agora = o.agora || new Date(), op = o.op || {}, eq = o.equipa || {};
     var campos = { opId: String(op.id || ''), acao: o.acao, motivo: String(o.motivo || '').replace(/\r\n?/g, '\n').trim(), equipaId: o.acao === 'equipa' ? String(eq.id || '') : '',
-      equipaNome: o.acao === 'equipa' ? String(eq.nome || '') : '', assinatura: String(op.assinatura || ''), rotulo: String(op.rotulo || 'OP'), de: String(op.estado || ''), equipaDe: String(op.equipa || '') };
-    var titulo = o.acao === 'bloquear' ? 'Bloquear ' + campos.rotulo : (o.acao === 'retomar' ? 'Retomar ' + campos.rotulo : campos.rotulo + ' · equipa ' + campos.equipaNome);
+      equipaNome: o.acao === 'equipa' ? String(eq.nome || '') : '', assinatura: String(op.assinatura || ''), rotulo: String(op.rotulo || 'OP'), de: String(op.estado || ''), equipaDe: String(op.equipa || ''),
+      dataFim: o.acao === 'fim' ? String(o.dataFim || '') : '', fimDe: o.acao === 'fim' ? String(op.dataRealFim || '') : '' };
+    var titulo = o.acao === 'bloquear' ? 'Bloquear ' + campos.rotulo : (o.acao === 'retomar' ? 'Retomar ' + campos.rotulo : (o.acao === 'fim' ? 'Fim da ' + campos.rotulo + ' · ' + (diaMes(campos.dataFim) || campos.dataFim) : campos.rotulo + ' · equipa ' + campos.equipaNome));
     return { id: 'q-' + uuid(o.novoId), tipo: 'dfo', accao: o.acao, estado: 'a-enviar', contaId: String(o.contaId || ''), contaNome: String(o.contaNome || ''),
       registoId: 'op:' + campos.opId, titulo: titulo, campos: campos, pedidoId: ('dfo-' + uuid(o.novoId)).slice(0, 64), criadoEm: agora.toISOString(),
       adiadoAte: o.adiarMs ? new Date(agora.getTime() + o.adiarMs).toISOString() : '', tentou: false, resposta: null, erro: '', code: '', details: null };
@@ -273,13 +308,14 @@
     var c = q.campos || {}, b = { pedidoId: q.pedidoId, opId: c.opId, acao: c.acao, assinatura: c.assinatura };
     if (c.motivo) b.motivo = c.motivo;
     if (c.acao === 'equipa') b.equipaId = c.equipaId;
+    if (c.acao === 'fim') b.dataFim = c.dataFim;
     return b;
   }
   function tituloItem(q) { return ACOES[q && q.campos && q.campos.acao] || 'OP'; }
   /** O que ficou feito, depois de o servidor aceitar: «26-109 bloqueada», «26-109 retomada», «26-109 com a equipa Corte B». */
   function feitoTxt(q) {
     var c = (q && q.campos) || {};
-    return c.acao === 'bloquear' ? c.rotulo + ' bloqueada' : (c.acao === 'retomar' ? c.rotulo + ' retomada' : c.rotulo + ' com a equipa ' + c.equipaNome);
+    return c.acao === 'bloquear' ? c.rotulo + ' bloqueada' : (c.acao === 'retomar' ? c.rotulo + ' retomada' : (c.acao === 'fim' ? c.rotulo + ' com o fim a ' + (diaMes(c.dataFim) || c.dataFim) : c.rotulo + ' com a equipa ' + c.equipaNome));
   }
   function resumoItem(q) { return q.titulo; }
   /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, porInstalar } */
@@ -326,7 +362,7 @@
 
   return {
     ROTA: ROTA, ROTA_OP: ROTA_OP, LIMITES: LIMITES, MENSAGENS: MENSAGENS, POR_INSTALAR: POR_INSTALAR,
-    comandos: comandos, podeBloquear: podeBloquear, podeRetomar: podeRetomar, retomarPedeMotivo: retomarPedeMotivo, pendentesOp: pendentesOp, motivoInvalido: motivoInvalido,
+    comandos: comandos, podeFim: podeFim, podeRegistar: podeRegistar, fimInvalido: fimInvalido, fimMinimo: fimMinimo, diaTxt: diaTxt, podeBloquear: podeBloquear, podeRetomar: podeRetomar, retomarPedeMotivo: retomarPedeMotivo, pendentesOp: pendentesOp, motivoInvalido: motivoInvalido,
     itemComando: itemComando, corpoComando: corpoComando, tituloItem: tituloItem, feitoTxt: feitoTxt, resumoItem: resumoItem, mensagem: mensagem, processar: processar, estadoComando: estadoComando,
     LS: LS, LIMITE_COPIA: LIMITE_COPIA, RECUSA: RECUSA, EM_BREVE: EM_BREVE, ESTADO: ESTADO,
     lerDiretor: lerDiretor, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, achar: achar,

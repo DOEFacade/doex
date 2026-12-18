@@ -10,7 +10,13 @@
    - o registo vai na fila única da casca (tipo 'fab', por conta, no IndexedDB), com Desfazer; sem rede fica «por enviar» e
      segue sozinho; o dia já registado (pela própria equipa) abre-se só para ver; anula-se o que se registou no próprio dia (o
      por enviar que nunca saiu sai da fila; o que já se tentou enviar anula-se no servidor, depois de ele chegar);
-   - a cópia da leitura fica na localStorage numa chave própria com a conta dentro (`doeMovel.fabrico`). */
+   - a cópia da leitura fica na localStorage numa chave própria com a conta dentro (`doeMovel.fabrico`).
+   Registar por equipa (18 dez 2026, entrega 2 do Diretor de Fabrico, fatia 3): o PROD_DIR e o PROD_RESP abrem, no «+» e no herói do
+   ecrã do Diretor (casca.js), `abrirPorEquipa`: escolhem a equipa, e daí o dia e o formulário são OS MESMOS do chefe, contra a
+   leitura dessa equipa (`GET /movel/fabrico?equipa=`). Não há leitura nem cópia do chefe para estas contas (SEM_EQUIPA): a cópia do
+   Diretor tem a sua chave (`doeMovel.fabricoDir`, a última equipa lida, com a conta dentro) e nunca se mistura com a do chefe.
+   `S.dirEq` diz em que equipa se está: com ela, `dados()` é a leitura dessa equipa; os cartões do Hoje do chefe, `chefe()` e o
+   «+ Registar» do chefe usam sempre a do chefe. O comando é o mesmo da fila (tipo 'fab', `campos.equipaId`); o autor é a conta. */
 (function () {
   'use strict';
   var F = self.DoeMovelFab, D = self.DoeMovelDiario;
@@ -22,7 +28,7 @@
     var S = novo();
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
     var retidos = {};
-    function novo() { return { lendo: false, erro: '', fora: false, foraTexto: '', recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, ger: 0, copia: null, form: null, ver: null, busca: '' }; }
+    function novo() { return { lendo: false, erro: '', fora: false, foraTexto: '', recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, ger: 0, copia: null, form: null, ver: null, busca: '', dirEq: null, dir: {}, dirLer: '', dirLerNome: '', dirTick: 0 }; }
 
     // ── A cópia da conta ──
     function lsLer() { try { return localStorage.getItem(F.LS); } catch (e) { return null; } }
@@ -40,15 +46,33 @@
       var g = F.paraGuardar(S.copia.contaId, data);
       try { if (g) localStorage.setItem(F.LS, g.texto); else lsApagar(); } catch (e) { /* sem espaço: fica em memória */ }
     }
-    function apagarCopia() { S.copia = null; lsApagar(); }
-    function dados() { var c = copia(); return c ? c.data : null; }
+    function apagarCopiaChefe() { S.copia = null; lsApagar(); }
+    /** A casca apaga as duas cópias ao sair e quando o telemóvel é desligado. */
+    function apagarCopia() { apagarCopiaChefe(); S.dir = {}; S.dirEq = null; try { localStorage.removeItem(F.LS_DIR); } catch (e) { /* sem armazenamento */ } }
+    function dadosChefe() { var c = copia(); return c ? c.data : null; }
+    // A cópia do Diretor: na memória uma por equipa; na localStorage só a última (chave própria, com a conta dentro).
+    function dirDados() {
+      if (!S.dirEq) return null;
+      var conta = K.contaId(), m = S.dir[S.dirEq.id];
+      if (m && m.contaId === conta) return m.data;
+      var t = null; try { t = localStorage.getItem(F.LS_DIR); } catch (e) { t = null; }
+      var c = t && conta ? F.deGuardadoDir(t, conta) : null;
+      if (c && c.data.diretor.equipaId === S.dirEq.id) { S.dir[S.dirEq.id] = { contaId: conta, data: c.data }; return c.data; }
+      return null;
+    }
+    function dirGuardar(data) {
+      var conta = K.contaId(); S.dir[data.diretor.equipaId] = { contaId: conta, data: data };
+      var g = F.paraGuardar(conta, data);
+      try { if (g) localStorage.setItem(F.LS_DIR, g.texto); else localStorage.removeItem(F.LS_DIR); } catch (e) { /* sem espaço: fica em memória */ }
+    }
+    function dados() { return S.dirEq ? dirDados() : dadosChefe(); }
 
     // ── Quem é chefe (o servidor decide) ──
     function disponivel() { return F.disponivel(K.funcs()); }
     function recusado() { return !!S.recusa; }
     function ativo() { return !S.fora && !recusado() && disponivel(); }
     /** A conta é chefe de equipa do Fabrico: o servidor leu-lhe o Hoje (uma cópia desta conta basta, sem rede). */
-    function chefe() { return ativo() && !!dados(); }
+    function chefe() { return ativo() && !!dadosChefe(); }
     function semComandos() { var d = dados(); return !!d && d.comandos === false; }
 
     // ── Leitura ──
@@ -71,7 +95,7 @@
       var f = F.falha(r);
       if (f.tipo === 'rede') { S.semLigacao = K.online(); redesenhar(); return; }
       if (f.tipo === 'embreve') { S.fora = true; S.foraTexto = f.texto; redesenhar(); return; }
-      if (f.tipo === 'recusa') { apagarCopia(); S.recusa = f.code; redesenhar(); return; }
+      if (f.tipo === 'recusa') { apagarCopiaChefe(); S.recusa = f.code; redesenhar(); return; }
       if (f.tipo === 'login') { K.talvezLogin({ accao: 'login', texto: f.texto, revogado: f.revogado }); return; }
       S.erro = f.texto;
       if (f.tipo === 'repetir') {
@@ -80,6 +104,22 @@
       }
       redesenhar();
     }
+    // ── A leitura de uma equipa (o Diretor) ──
+    /** Lê o dia de uma equipa (GET /movel/fabrico?equipa=). → { ok: true } | { ok: false, texto, rede } . Guarda a cópia dessa equipa. */
+    async function lerDirDe(equipaId) {
+      var conta = K.contaId(), s0 = S;
+      var r = await F.lerFabrico(K.deps(), equipaId);
+      if (S !== s0 || K.contaId() !== conta) return { ok: false, texto: '' };
+      if (r.ok) {
+        var d = F.fundir(r.data);
+        if (!d || !d.diretor || d.diretor.equipaId !== equipaId) return { ok: false, texto: 'Não consegui ler o dia dessa equipa.' };
+        dirGuardar(d); return { ok: true };
+      }
+      var f = F.falha(r);
+      if (f.tipo === 'login') { K.talvezLogin({ accao: 'login', texto: f.texto, revogado: f.revogado }); return { ok: false, texto: '' }; }
+      return { ok: false, rede: f.tipo === 'rede', texto: f.tipo === 'rede' ? f.texto : (f.tipo === 'embreve' ? F.EM_BREVE : (f.texto || 'Não consegui ler o dia dessa equipa.')) };
+    }
+
     function redesenhar() { K.redesenharHoje(); if (K.desenharNav) K.desenharNav(); redesenharFolha(); }
 
     // ── O Hoje do chefe ──
@@ -105,7 +145,7 @@
     }
     /** Os três cartões do Hoje do chefe (o protótipo): Por registar, Registado, As OPs da equipa. */
     function seccoes() {
-      var d = dados(), w = document.createDocumentFragment();
+      var d = dadosChefe(), w = document.createDocumentFragment();
       var pr = F.porRegistar(d, K.fila(), K.contaId()), rg = F.registados(d, K.fila(), K.contaId()), ops = F.opsDaEquipa(d);
       var s1 = cartao('fbc-pr', 'Por registar', pr.length);
       if (S.erro) s1.appendChild(faixa('ama', 'alerta', S.erro));
@@ -118,13 +158,13 @@
       var semEquipa = semLista && !lista(d.dias).some(function (x) { return lista(x.setores).some(function (s) { return s.reserva === true && lista(s.outras).length; }); });
       // sem a lista, «Por registar» só sugere hoje e os dias com horas no setor: não se promete «tudo registado» nos 7 dias
       if (!pr.length && d && !semNada && !semEquipa) calmo(s1, 'fbc-pr-nada', semLista ? 'Nada por registar hoje. Para outro dia, «+ Registar».' : 'Tudo registado nos últimos 7 dias úteis.');
-      pr.forEach(function (x) { s1.appendChild(linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { abrirDia(x.dia, x.centroId); })); });
+      pr.forEach(function (x) { s1.appendChild(linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { S.dirEq = null; abrirDia(x.dia, x.centroId); })); });
       w.appendChild(s1);
       var s2 = cartao('fbc-rg', 'Registado');
       if (!rg.length) s2.appendChild(el('p', 'fbc-nota', 'Nada registado nestes dias.'));
       rg.slice(0, 10).forEach(function (x) {
         var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : F.h(x.horas) + ' h'), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
-        var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { abrirVer(x.k); });
+        var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { S.dirEq = null; abrirVer(x.k); });
         w2(b, x); s2.appendChild(b);
       });
       w.appendChild(s2);
@@ -137,7 +177,8 @@
     function w2(b, x) { b.setAttribute('data-registo', x.registoId); }
 
     // ── Escolher o dia («+ Registar») ──
-    function abrirRegistar() {
+    function abrirRegistar() { S.dirEq = null; escolherDia(); }
+    function escolherDia() {
       var d = dados();
       if (!d) { K.toast(S.lendo ? 'Ainda a ler o dia da equipa…' : 'Ainda não sei o dia da equipa: aparece quando houver rede.'); return; }
       if (semComandos()) { K.toast('Registar pelo telemóvel ainda não está instalado no servidor: por agora, no computador.'); return; }
@@ -168,8 +209,60 @@
       // «Já registado» só pelo da própria equipa: o registo de outro chefe no mesmo setor não fecha o dia (vai como aviso no formulário).
       r = r.filter(function (x) { return x.daEquipa !== false; });
       if (r.length && (cel && cel.registado || r.some(function (x) { return x.porEnviar; }))) { abrirVer(r[0].k); return; }
-      if (!S.form || S.form.dia !== dia || S.form.centroId !== centroId) S.form = F.novoForm(d, dia, centroId, '');
+      if (!S.form || S.form.dia !== dia || S.form.centroId !== centroId || (S.form.equipaId || '') !== F.eqDe(d)) S.form = F.novoForm(d, dia, centroId, '');
       mostrarForm();
+    }
+
+    // ── Registar por equipa (o Diretor, fatia 3) ──
+    /** A folha das equipas do Fabrico (as que o servidor deu na leitura do Diretor); escolhida uma, lê-se o dia dela e segue o do chefe. */
+    function abrirPorEquipa(equipas) {
+      if (!disponivel()) { K.toast('Registar por equipa ainda não está instalado no servidor: por agora, no computador.'); return; }
+      var eqs = lista(equipas).filter(function (e) { return e && typeof e.id === 'string' && e.id && typeof e.nome === 'string' && e.nome; });
+      if (!eqs.length) { K.toast('Não há equipas ativas do Fabrico.'); return; }
+      var dd = K.folha({ b: true, titulo: 'Registar por equipa', sub: 'Escolhe a equipa · o registo fica em nome dela, com o teu nome',
+        corpo: function (cc) {
+          if (S.dirLer) cc.appendChild(indicadorLer());
+          var w = el('div', 'mv-grupo fbc-equipas'); w.id = 'fbc-equipas';
+          eqs.forEach(function (e) {
+            var sub = [e.setor || 'Sem setor', e.chefe ? 'chefe ' + e.chefe : 'sem chefe'].join(' · ');
+            w.appendChild(linha('eq-' + e.id, 'neu', 'pessoa', e.nome, sub, '', '', function () { escolherEquipa(e); }));
+          });
+          cc.appendChild(w);
+        } });
+      if (dd) dd.setAttribute('data-dono', 'fab-equipas');
+    }
+    /** O indicador de que se está a ler o dia de uma equipa: vive na própria folha das equipas (não é um aviso que se cole depois). */
+    function indicadorLer() { var p = el('p', 'fbc-nota', 'A ler o dia da equipa ' + S.dirLerNome + '…'); p.id = 'fbc-a-ler'; p.setAttribute('role', 'status'); return p; }
+    function mostrarIndicadorLer() {
+      var cc = folhaDe('fab-equipas') ? $('fx-c') : null; if (!cc) return;
+      var v = $('fbc-a-ler'); if (v) v.remove();
+      if (S.dirLer) cc.insertBefore(indicadorLer(), cc.firstChild);
+    }
+    /** Lê a equipa (sem rede, usa a cópia da última vez, se for desta equipa) e segue para o dia. Uma leitura em curso da MESMA equipa
+        não se repete; escolher outra descarta a anterior (o resultado dela já não abre nada) e lê-se a nova. */
+    async function escolherEquipa(e) {
+      if (S.dirLer === e.id) return;
+      S.dirEq = { id: e.id, nome: e.nome };
+      var tick = ++S.dirTick;
+      if (!K.online() || !K.A.sessaoValida()) {
+        S.dirLer = ''; mostrarIndicadorLer();
+        if (dirDados()) { escolherDia(); return; }
+        S.dirEq = null; K.toast(!K.online() ? 'Sem rede: ainda não tenho o dia desta equipa.' : 'Entra outra vez para ver o dia desta equipa.'); return;
+      }
+      var s0 = S;
+      S.dirLer = e.id; S.dirLerNome = e.nome; mostrarIndicadorLer();
+      var r;
+      try { r = await lerDirDe(e.id); } catch (x) { r = { ok: false, texto: 'Não consegui ler o dia dessa equipa.' }; }
+      if (S !== s0 || tick !== S.dirTick) return;   // outra equipa foi escolhida entretanto (ou saiu-se): esta leitura não abre nada
+      S.dirLer = ''; mostrarIndicadorLer();
+      if (!S.dirEq || S.dirEq.id !== e.id) return;
+      if (!r.ok) {
+        if (r.texto) K.toast(r.texto, { ms: 5000 });
+        if (!dirDados()) { S.dirEq = null; return; }   // sem cópia desta equipa não há o que abrir
+        if (!r.texto) return;
+      }
+      if (!folhaDe('fab-equipas')) return;   // a pessoa fechou a folha enquanto se lia: não se abre nada por cima
+      escolherDia();
     }
 
     // ── A folha «Horas do dia» ──
@@ -193,6 +286,7 @@
       var f = S.form, d = dados(); if (!f || !d) return;
       var cel = F.celula(d, f.dia, f.centroId);
       // Onde: o setor (só se a conta tiver mais de um) e o posto, opcional
+      if (d.diretor) { var em = el('p', 'fbc-nota', 'Registas em nome da equipa ' + d.diretor.equipaNome + (d.diretor.chefeNome ? ' (chefe ' + d.diretor.chefeNome + ')' : '') + '. Fica o teu nome no registo.'); em.id = 'fbc-em-nome'; cc.appendChild(em); }
       sec(cc, 'Onde');
       // os setores deste dia (um setor sem célula nesse dia não se regista: o servidor recusaria)
       var meus = d.setores.filter(function (s) { var x = F.diaDe(d, f.dia); return x && F.registavel(x, F.celula(d, f.dia, s.centroId)); });
@@ -214,7 +308,9 @@
         sg.appendChild(b);
       });
       cc.appendChild(sg);
-      cc.appendChild(el('p', 'fbc-nota', d.chefe.semSetor ? 'A tua equipa não tem setor: escolhe o setor; só com as pessoas da tua equipa.' : 'O setor é o da tua equipa. O posto é opcional.'));
+      var dr = d.diretor;
+      cc.appendChild(el('p', 'fbc-nota', dr ? (d.chefe.semSetor ? 'A equipa ' + dr.equipaNome + ' não tem setor: escolhe o setor; só com as pessoas dessa equipa.' : 'O setor é o da equipa ' + dr.equipaNome + '. O posto é opcional.')
+        : (d.chefe.semSetor ? 'A tua equipa não tem setor: escolhe o setor; só com as pessoas da tua equipa.' : 'O setor é o da tua equipa. O posto é opcional.')));
       // Quem esteve: os esperados marcados, os ausentes riscados; um toque tira ou põe
       sec(cc, 'Quem esteve');
       var pes = F.pessoasForm(d, f), wp = el('div', 'mv-chips envolve fbc-pessoas'); wp.id = 'fbc-pessoas';
@@ -229,6 +325,7 @@
       mais.addEventListener('click', abrirOutraPessoa); wp.appendChild(mais);
       cc.appendChild(wp);
       if (cel && cel.reserva === true) cc.insertBefore(faixa('ama', 'alerta', F.SEM_LISTA, null, 'fbc-reserva'), wp);
+      else if (dr && F.retratoTxt(d)) cc.insertBefore(el('p', 'fbc-nota', F.retratoTxt(d)), wp);
       else if (!cel || (!lista(cel.esperados).length && !lista(cel.fora).length)) cc.appendChild(el('p', 'fbc-nota', 'Ninguém esperado aqui neste dia.'));
       var ct = el('p', 'fbc-conta'); ct.id = 'fbc-conta'; cc.appendChild(ct);
       // Em que OPs: horas e quantidade feita por OP
@@ -299,10 +396,15 @@
     function enviar() {
       var f = S.form, d = dados(); if (!f || !d) return;
       var falta = F.faltaForm(d, f); if (falta) { K.toast(falta); return; }
+      if ((f.equipaId || '') !== F.eqDe(d)) { K.toast('Este formulário é de outra equipa: abre-o de novo.'); return; }   // falha fechada: nunca em nome da equipa errada
       S.form = null; K.fecharFolha();
       var s = K.sessao() || {};
       var it = F.itemComando({ accao: 'registo', form: f, d: d, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
-      comando(it, 'Enviado · ' + F.h(F.totalItem(it)) + ' h · ' + it.titulo.toLowerCase(), function () { S.form = f; mostrarForm(); });
+      comando(it, 'Enviado · ' + F.h(F.totalItem(it)) + ' h · ' + it.titulo.toLowerCase(), function () {
+        // o Desfazer volta ao formulário COM a equipa dele (a pessoa pode entretanto ter escolhido outra)
+        S.dirEq = f.equipaId ? { id: f.equipaId, nome: f.equipaNome || f.equipaId } : null;
+        S.form = f; mostrarForm();
+      });
     }
     function redesenharForm() {
       if (!folhaDe('fab-form') || !S.form) return;
@@ -432,7 +534,7 @@
             if (m) { var e = $('fbc-motivo-erro'); if (e) { e.textContent = m; e.hidden = false; } K.toast(m); return; }
             K.fecharFolha();
             var s = K.sessao() || {};
-            var it = F.itemComando({ accao: 'anular', registoId: x.registoId, motivo: st.texto, titulo: x.titulo, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
+            var it = F.itemComando({ accao: 'anular', registoId: x.registoId, motivo: st.texto, titulo: x.titulo, equipaId: F.eqDe(dados()), contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
             comando(it, 'Anulado · ' + x.titulo.toLowerCase());
           });
           var v = bt('mvb-btn', 'Voltar'); v.addEventListener('click', function () { abrirVer(x.k); });
@@ -464,6 +566,7 @@
       delete retidos[it.id]; it.adiadoAte = '';
       if (K.fila().indexOf(it) < 0) return false;
       if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'fab' && q.accao === it.accao && q.contaId === it.contaId && q.estado === 'parado'
+        && (q.campos.equipaId || '') === (it.campos.equipaId || '')
         && (it.accao === 'anular' ? q.registoId === it.registoId : (q.campos.dia === it.campos.dia && q.campos.centroId === it.campos.centroId)); }).forEach(tirarDaFila);
       K.guardarItem(it);
       return true;
@@ -482,8 +585,9 @@
         var esp = K.fila().filter(function (y) { return y !== q && y.tipo === 'fab' && y.accao === 'anular' && y.contaId === q.contaId && y.campos && y.campos.registoId === q.registoId; });
         if (esp.length) { esp.forEach(tirarDaFila); tirarDaFila(q); }
       }
-      if (res.estado === 'entregue') { S.lidoMs = 0; ler(true); }
-      else if (res.estado === 'parar') { K.toast(q.titulo + ': ' + (q.erro || 'não entrou'), { ms: 6000 }); S.lidoMs = 0; ler(true); }
+      var eq = q.campos && q.campos.equipaId;   // em nome de uma equipa (o Diretor): relê-se a dela, não a do chefe
+      if (res.estado === 'entregue') { S.lidoMs = 0; if (eq) lerDirDe(eq).then(redesenhar); else ler(true); }
+      else if (res.estado === 'parar') { K.toast(q.titulo + ': ' + (q.erro || 'não entrou'), { ms: 6000 }); S.lidoMs = 0; if (eq) lerDirDe(eq).then(redesenhar); else ler(true); }
       redesenhar();
     }
     function linhaFila(q, emCurso) {
@@ -492,15 +596,24 @@
       var est = parado ? (q.erro || 'Não entrou') : (emCurso ? 'A enviar…' : (adiado ? 'Segue daqui a nada' : (!K.A.sessaoValida() ? 'À espera de entrares' : (!K.online() ? 'À espera de rede' : (q.erro || 'Na fila')))));
       if (saiu && !emCurso) est += ' · pode já ter seguido';
       var acoes = [];
-      if (parado) acoes.push(['chev', 'Ver', function () { K.irHoje(); abrirVer('rg-' + q.registoId); }]);
+      if (parado) acoes.push(['chev', 'Ver', function () { K.irHoje(); verDaFila(q); }]);
       else acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } K.largarToastDe(q.id); soltar(q); K.drenar(true); }]);
       return { ic: 'ok', titulo: F.tituloItem(q), resumo: F.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado || !saiu };
+    }
+    /** «Ver» um registo parado da fila: o do chefe abre-se logo; o de uma equipa (Diretor) precisa do dia dessa equipa (cópia ou leitura). */
+    async function verDaFila(q) {
+      var eq = q.campos && q.campos.equipaId;
+      if (!eq) { S.dirEq = null; abrirVer('rg-' + q.registoId); return; }
+      S.dirEq = { id: eq, nome: q.campos.equipaNome || eq };
+      if (!dirDados() && K.online() && K.A.sessaoValida()) await lerDirDe(eq);
+      if (!S.dirEq || S.dirEq.id !== eq) return;
+      if (dirDados()) abrirVer('rg-' + q.registoId); else { S.dirEq = null; K.toast('Ainda não tenho o dia desta equipa: aparece quando houver rede.'); }
     }
     function aoSair() { clearTimeout(S.timer); S = novo(); }
 
     return {
       disponivel: disponivel, ativo: ativo, recusado: recusado, chefe: chefe, ler: ler, seccoes: seccoes, subHeroi: function () { return F.subHeroi(dados()); },
-      abrirRegistar: abrirRegistar, abrirDia: abrirDia, redesenhar: redesenharFolha,
+      abrirRegistar: abrirRegistar, abrirPorEquipa: abrirPorEquipa, abrirDia: abrirDia, redesenhar: redesenharFolha,
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: F.tituloItem,
       aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },

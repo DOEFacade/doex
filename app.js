@@ -532,10 +532,22 @@
     if (foco) focar(foco);
     var on = function () { if (folhaAberta === dlg) dlg.classList.add('on'); };
     if (semMovimento() || typeof requestAnimationFrame !== 'function') on(); else requestAnimationFrame(function () { requestAnimationFrame(on); });
+    // Rede de segurança (18 dez 2026, iPhone mais recente do Vitor): a folha da conta ficou só com o cabeçalho à vista, colada
+    // ao fundo, sem se chegar ao «Sair». Se ao fim da animação ainda estiver quase toda fora do ecrã ou sem altura, pára-se a
+    // transição e põe-se à altura do conteúdo, no sítio.
+    setTimeout(function () {
+      if (folhaAberta !== dlg || !dlg.hasAttribute('open') || typeof dlg.getBoundingClientRect !== 'function') return;
+      var r = dlg.getBoundingClientRect(), vh = window.innerHeight || 0;
+      if (vh && r.width > 0 && (r.top > vh - 160 || r.height < 140)) {
+        dlg.style.transition = 'none'; dlg.style.transform = 'none'; dlg.classList.add('on');
+        dlg.style.height = Math.round(vh * 0.6) + 'px';
+        dlg._forcada = true;
+      }
+    }, 700);
   }
   function aoFecharFolha(dlg) {   // a folha fechou mesmo (pelo nosso fecho, pelo Esc ou pelo gesto «voltar» do Android)
     clearTimeout(dlg._t); dlg.classList.remove('on');
-    dlg.classList.remove('mv-folha-topo'); dlg.style.top = ''; dlg.style.maxHeight = ''; dlg.style.height = '';   // sem o topo do teclado (garantirCampoVisivel) na próxima vez
+    dlg.classList.remove('mv-folha-topo'); dlg.style.top = ''; dlg.style.maxHeight = ''; dlg.style.height = ''; dlg.style.transition = ''; dlg.style.transform = '';   // sem o topo do teclado (garantirCampoVisivel) na próxima vez
     if (folhaAberta === dlg) folhaAberta = null;
     if (!folhaAberta) {
       $('app').removeAttribute('inert'); document.documentElement.classList.remove('mv-com-folha');
