@@ -12,6 +12,9 @@
    - o dia já registado nesse setor (no computador ou no telemóvel) abre-se só para ver;
    - sem a lista de esperados do computador (16 dez 2026, `reserva` no setor do dia), regista-se na mesma: aparecem as pessoas
      da equipa, ninguém marcado, e marca-se quem esteve (o servidor só aceita a equipa);
+   - o dia fecha por pessoa (22 dez 2026, aprovado pelo Pedro): o servidor diz quem falta (`faltam`), só esses abrem marcados, e um
+     toque passa de «esteve» a «não esteve» e a «por marcar»; quem fica por marcar deixa o dia em «Por registar». Sem `faltam` (a
+     Edge de antes, uma cópia antiga ou a equipa de reserva) tudo funciona como antes;
    - um comando leva um pedidoId próprio, igual em cada tentativa; o registoId é o que o servidor vai dar ('fhm-' + pedidoId),
      por isso o «Anular» de um registo ainda por enviar tira-o da fila.
    Registar por equipa (18 dez 2026, entrega 2 do Diretor de Fabrico, fatia 3): o PROD_DIR e o PROD_RESP regista o dia de QUALQUER
@@ -37,7 +40,7 @@
   };
   var CODIGOS_RECUSA = Object.keys(RECUSA);
   var MENSAGENS = {
-    JA_REGISTADO: 'Este dia já está registado neste setor.',
+    JA_REGISTADO: 'Já há horas de alguma destas pessoas neste dia e setor.',
     PASSA_24H: 'Passaria de 24 h nesse dia.',
     MAIS_24H_PESSOA: 'Mais de 24 horas por pessoa num dia?',
     PESSOA: 'Há pessoas que não podes marcar neste setor.',
@@ -75,7 +78,7 @@
   function disponivel(funcs) { return lista(funcs).indexOf(FUNC) >= 0; }
 
   // ── A leitura ──
-  function lerFabrico(deps, equipaId) { return D.pedir(deps, 'GET', equipaId ? ROTA + '?equipa=' + encodeURIComponent(equipaId) : ROTA); }
+  function lerFabrico(deps, equipaId) { return D.pedir(deps, 'GET', ROTA + '?pessoas=1' + (equipaId ? '&equipa=' + encodeURIComponent(equipaId) : '')); }
   /** O que fazer com uma leitura que falhou (a regra do «Por validar»). SEM_EQUIPA: a conta não é chefe (nada aparece, sem barulho). */
   function falha(r) {
     r = r || {};
@@ -93,7 +96,7 @@
   function fundir(r) {
     if (!r || typeof r !== 'object' || !r.chefe || !Array.isArray(r.dias)) return null;
     var dr = r.diretor && typeof r.diretor === 'object' && typeof r.diretor.equipaId === 'string' && r.diretor.equipaId ? r.diretor : null;
-    var out = { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, retrato: r.retrato || null, chefe: r.chefe, escolherSetor: r.escolherSetor === true,
+    var out = { lidoEm: String(r.lidoEm || ''), hoje: String(r.hoje || ''), comandos: r.comandos === true, semNinguem: r.semNinguem === true, retrato: r.retrato || null, chefe: r.chefe, escolherSetor: r.escolherSetor === true,
       setores: lista(r.setores), dias: lista(r.dias).filter(function (d) { return d && typeof d.dia === 'string'; }), ops: lista(r.ops).filter(function (o) { return o && typeof o.id === 'string'; }) };
     if (dr) out.diretor = { id: String(dr.id || ''), equipaId: dr.equipaId, equipaNome: String(dr.equipaNome || dr.equipaId), chefeNome: String(dr.chefeNome || '') };
     return out;
@@ -154,6 +157,52 @@
   /** Na reserva (sem a lista do computador), o dia e setor é sugerido em «Por registar» só quando o servidor o diz (`sugerido`:
       hoje, ou um dia em que o setor já tem horas; revisão de 16 dez 2026). Um servidor de antes, sem o campo: só hoje. */
   function sugerido(d, x, s) { return s.reserva !== true || (s.sugerido === undefined ? x.dia === d.hoje : s.sugerido === true); }
+  /** A leitura sem os registos que esta conta mandou anular e ainda não seguiram (22 dez 2026): quem lá estava volta a faltar e as
+      horas dele deixam de contar, para o dia se poder registar de novo sem rede. Sem nenhum, a própria leitura. */
+  function semAnulados(d, fila, contaId) {
+    if (!d) return d;
+    var anu = {}, algum = false;
+    pendentes(fila, contaId, eqDe(d)).forEach(function (q) { if (q.accao === 'anular' && q.estado !== 'parado') { anu[q.campos.registoId] = true; algum = true; } });
+    if (!algum) return d;
+    var out = Object.assign({}, d);
+    out.dias = lista(d.dias).map(function (x) {
+      var gs = []; lista(x.setores).forEach(function (s) { lista(s.registos).forEach(function (g) { if (anu[g.registoId]) gs.push(g); }); });
+      if (!gs.length) return x;
+      var ja = {}; Object.keys(x.jaNoDia || {}).forEach(function (id) { ja[id] = lista(x.jaNoDia[id]).filter(function (r) { return !anu[r.registoId]; }); });
+      var volta = {}; gs.forEach(function (g) { lista(g.presentes).concat(lista(g.naoEstiveram)).forEach(function (p) { if (p && !(ja[p.id] || []).length) volta[p.id] = true; }); });
+      return Object.assign({}, x, { jaNoDia: ja, setores: lista(x.setores).map(function (s) {
+        var regs = lista(s.registos).filter(function (g) { return !anu[g.registoId]; }), n = Object.assign({}, s, { registos: regs });
+        if (regs.length < lista(s.registos).length) n.registado = regs.some(function (g) { return g.daEquipa !== false; });
+        if (Array.isArray(s.faltam)) {
+          n.faltam = lista(s.esperados).map(function (p) { return p.id; }).filter(function (id) { return s.faltam.indexOf(id) >= 0 || volta[id]; });
+          n.naoEstiveram = lista(s.naoEstiveram).filter(function (id) { return !volta[id]; });
+        }
+        return n;
+      }) });
+    });
+    return out;
+  }
+  /** Quem não esteve, dito: «não veio ninguém» só quando são todos os esperados; senão os nomes. */
+  function fraseNao(d, dia, centroId, ids) {
+    var esp = lista((celula(d, dia, centroId) || {}).esperados), q = esp.filter(function (p) { return ids.indexOf(p.id) >= 0; });
+    if (!q.length || q.length === esp.length) return 'não veio ninguém';
+    return juntarNomes(q.map(function (p) { return primeiro(p.nome); })) + (q.length === 1 ? ' não esteve' : ' não estiveram');
+  }
+  /** Quem falta num dia e setor, já sem os registos por enviar desta conta: [ids]; null sem `faltam` (a regra de antes). */
+  function faltamDe(d, fila, contaId, dia, centroId) {
+    var c = celula(d, dia, centroId); if (!c || !Array.isArray(c.faltam)) return null;
+    var ja = {};
+    pendentes(fila, contaId, eqDe(d)).forEach(function (q) { if (q.accao === 'registo' && q.estado !== 'parado' && q.campos.dia === dia) lista(q.campos.presentesIds).concat(lista(q.campos.naoEstiveramIds)).forEach(function (id) { ja[id] = true; }); });
+    return c.faltam.filter(function (id) { return !ja[id]; });
+  }
+  /** O dia e setor já não pede nada: o que o servidor disse, mais o que está na fila. */
+  function fechado(d, fila, contaId, dia, centroId) { var c = celula(d, dia, centroId), f = faltamDe(d, fila, contaId, dia, centroId); return !!c && (f && lista(c.esperados).length ? !f.length : !!c.registado); }
+  function primeiro(n) { return String(n || '').split(' ')[0]; }
+  /** «Manuel e Tiago»; com muitos, «Manuel, Tiago, Rui e mais 2». */
+  function juntarNomes(l) {
+    if (l.length > 4) return l.slice(0, 3).join(', ') + ' e mais ' + (l.length - 3);
+    return l.length < 2 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
+  }
   /** «Por registar»: cada dia e setor sem registo, com alguém esperado ou uma OP planeada (o mais recente primeiro); sem a lista
       do computador, só os sugeridos e com alguém na equipa (nunca dias × setores todos); uma equipa sem setor e sem onde ter
       registado tem uma linha só, «Hoje · escolhe o setor» (`escolherSetor`). Os por enviar saem daqui (vão para «Registado»,
@@ -174,13 +223,14 @@
     lista(d.dias).forEach(function (x) {
       lista(x.setores).forEach(function (s) {
         // sem o retrato desse dia e sem a equipa de reserva (o servidor de antes) não se sabe quem pode estar: fica de fora
-        if (!registavel(x, s) || s.registado || pend[x.dia + '|' + s.centroId] || !sugerido(d, x, s)) return;
-        var reserva = s.reserva === true, n = reserva ? lista(s.outras).length : lista(s.esperados).length;
+        var fal = faltamDe(d, fila, contaId, x.dia, s.centroId), porPessoa = !!(fal && lista(s.esperados).length);
+        if (!registavel(x, s) || !sugerido(d, x, s) || (porPessoa ? !fal.length : (s.registado || pend[x.dia + '|' + s.centroId]))) return;
+        var reserva = s.reserva === true, n = reserva ? lista(s.outras).length : lista(s.esperados).length, parte = porPessoa && fal.length < n;
         if (!n && (reserva || !lista(s.ops).length)) return;
         var ops = lista(s.ops).map(function (id) { var o = opDe(d, id); return o ? o.rotulo : ''; }).filter(Boolean);
-        out.push({ k: 'pr-' + x.dia + '-' + s.centroId, dia: x.dia, centroId: s.centroId, n: n, semLista: reserva,
+        out.push({ k: 'pr-' + x.dia + '-' + s.centroId, dia: x.dia, centroId: s.centroId, n: n, semLista: reserva, lembrete: s.lembrete === true,
           titulo: nomeDia(x.dia, d.hoje) + ' · ' + setorNome(d, s.centroId),
-          sub: [reserva ? 'equipa de ' + n + ' · sem lista' : n + (n === 1 ? ' esperado' : ' esperados')].concat(ops.slice(0, 3)).join(' · ') + (ops.length > 3 ? ' · +' + (ops.length - 3) : '') });
+          sub: parte ? (fal.length === 1 ? 'Falta ' : 'Faltam ') + juntarNomes(lista(s.esperados).filter(function (p) { return fal.indexOf(p.id) >= 0; }).map(function (p) { return primeiro(p.nome); })) : [reserva ? 'equipa de ' + n + ' · sem lista' : n + (n === 1 ? ' esperado' : ' esperados')].concat(ops.slice(0, 3)).join(' · ') + (ops.length > 3 ? ' · +' + (ops.length - 3) : '') });
       });
     });
     return out;
@@ -217,16 +267,16 @@
       var c = q.campos, tot = arred(lista(c.linhas).reduce(function (s, l) { return s + (Number(l.horas) || 0); }, 0));
       out.push({ k: 'rg-' + q.registoId, dia: c.dia, centroId: c.centroId, registoId: q.registoId, horas: tot, via: 'movel', porEnviar: q.estado !== 'parado', parado: q.estado === 'parado', q: q, daEquipa: true,
         titulo: nomeDia(c.dia, d.hoje) + ' · ' + setorNome(d, c.centroId) + (c.postoId && postoNome(d, c.centroId, c.postoId) ? ' › ' + postoNome(d, c.centroId, c.postoId) : ''),
-        sub: [lista(c.presentesIds).length + ' pessoas'].concat(lista(c.linhas).map(function (l) { var o = opDe(d, l.opId); return (o ? o.rotulo : 'OP') + ' (' + h(l.horas) + ' h' + (l.feito != null ? ' · ' + h(l.feito) + ' ' + ((o && o.unidade) || 'un') : '') + ')'; })).join(' · ') });
+        ninguem: !lista(c.presentesIds).length, sub: !lista(c.presentesIds).length ? fraseNao(d, c.dia, c.centroId, lista(c.naoEstiveramIds)) : [lista(c.presentesIds).length + ' pessoas'].concat(lista(c.linhas).map(function (l) { var o = opDe(d, l.opId); return (o ? o.rotulo : 'OP') + ' (' + h(l.horas) + ' h' + (l.feito != null ? ' · ' + h(l.feito) + ' ' + ((o && o.unidade) || 'un') : '') + ')'; })).join(' · ') });
     });
     lista(d.dias).forEach(function (x) {
       lista(x.setores).forEach(function (s) {
         lista(s.registos).forEach(function (g) {
           if (anulando[g.registoId]) return;
           // daEquipa: o registo é desta equipa (feito por esta conta, ou com gente em comum); o de outro chefe no mesmo setor não fecha o dia
-          out.push({ k: 'rg-' + g.registoId, dia: x.dia, centroId: g.centroId || s.centroId, registoId: g.registoId, horas: g.horas, via: g.via, podeAnular: !!g.podeAnular, g: g, daEquipa: g.daEquipa !== false,
+          out.push({ k: 'rg-' + g.registoId, dia: x.dia, centroId: g.centroId || s.centroId, registoId: g.registoId, horas: g.horas, via: g.via, podeAnular: !!g.podeAnular, g: g, daEquipa: g.daEquipa !== false, ninguem: g.ninguem === true,
             titulo: nomeDia(x.dia, d.hoje) + ' · ' + setorNome(d, g.centroId || s.centroId) + (g.postoId && postoNome(d, g.centroId, g.postoId) ? ' › ' + postoNome(d, g.centroId, g.postoId) : ''),
-            sub: [g.pessoas + (g.pessoas === 1 ? ' pessoa' : ' pessoas')].concat(lista(g.ops).map(function (o) { return o.rotulo + ' (' + h(o.horas) + ' h' + (o.feito != null ? ' · ' + h(o.feito) + ' ' + (o.unidade || 'un') : '') + ')'; })).join(' · ') });
+            sub: g.ninguem === true ? fraseNao(d, x.dia, g.centroId || s.centroId, lista(g.naoEstiveram).map(function (p) { return p.id; })) : [g.pessoas + (g.pessoas === 1 ? ' pessoa' : ' pessoas')].concat(lista(g.ops).map(function (o) { return o.rotulo + ' (' + h(o.horas) + ' h' + (o.feito != null ? ' · ' + h(o.feito) + ' ' + (o.unidade || 'un') : '') + ')'; })).join(' · ') });
         });
       });
     });
@@ -238,7 +288,8 @@
   function opsDaEquipa(d) {
     return lista(d && d.ops).filter(function (o) { return o.doSetor; }).map(function (o) {
       var feito = o.feito != null ? h(o.feito) : '0';
-      return { id: o.id, titulo: tituloOp(o), estado: o.estado || '', sub: [o.desc, o.total != null ? feito + ' de ' + h(o.total) + ' ' + (o.unidade || 'un') : (o.feito != null ? feito + ' ' + (o.unidade || 'un') + ' feitos' : '')].filter(Boolean).join(' · ') };
+      if (o.estado === 'bloqueada') return { id: o.id, titulo: tituloOp(o), estado: o.estado, cor: 'neg', sub: [o.desc, o.motivo].filter(Boolean).join(' · ') };
+      return { id: o.id, titulo: tituloOp(o), estado: o.estado || '', cor: '', sub: [o.desc, o.total != null ? feito + ' de ' + h(o.total) + ' ' + (o.unidade || 'un') : (o.feito != null ? feito + ' ' + (o.unidade || 'un') + ' feitos' : '')].filter(Boolean).join(' · ') };
     });
   }
 
@@ -246,20 +297,44 @@
   /** Os esperados de uma célula, com um posto escolhido só os desse posto (o lugar do quadro do computador, fhxCelula: quem
       tem lugar só no setor, sem posto, não é esperado num posto). */
   function esperadosNoPosto(cel, postoId) { return lista(cel && cel.esperados).filter(function (p) { return !postoId || p.postoId === postoId; }); }
-  /** O formulário novo de um dia e setor: os esperados marcados; as OPs planeadas nesse dia (uma só leva as horas todas). */
-  function novoForm(d, dia, centroId, postoId) {
-    var cel = celula(d, dia, centroId), f = { dia: dia, centroId: centroId, postoId: postoId || '', presentes: {}, extra: [], linhas: [], sujo: false, equipaId: eqDe(d), equipaNome: d && d.diretor ? String(d.diretor.equipaNome || '') : '' };
-    esperadosNoPosto(cel, f.postoId).forEach(function (p) { f.presentes[p.id] = true; });
+  /** O formulário novo de um dia e setor: os esperados marcados (com `faltam`, só esses); as OPs planeadas nesse dia (uma só leva as
+      horas todas). `f.nao`: quem se marcou «não esteve». */
+  function novoForm(d, dia, centroId, postoId, faltam) {
+    var cel = celula(d, dia, centroId), f = { dia: dia, centroId: centroId, postoId: postoId || '', presentes: {}, nao: {}, faltam: faltam || null, extra: [], linhas: [], sujo: false, equipaId: eqDe(d), equipaNome: d && d.diretor ? String(d.diretor.equipaNome || '') : '' };
+    marcarEsperados(cel, f);
     var ops = lista(cel && cel.ops).filter(function (id) { return !!opDe(d, id); });
     f.linhas = ops.map(function (id) { return { opId: id, horas: '', feito: '' }; });
     if (f.linhas.length === 1 && possivel(d, f) > 0) f.linhas[0].horas = h(possivel(d, f));   // sem ninguém marcado (sem lista), fica vazio
     return f;
   }
+  function marcarEsperados(cel, f) { esperadosNoPosto(cel, f.postoId).forEach(function (p) { if ((!f.faltam || f.faltam.indexOf(p.id) >= 0) && !(f.nao || {})[p.id]) f.presentes[p.id] = true; }); }
+  /** Um toque numa pessoa. De quem se espera o dia (`faltam`): esteve → não esteve → por marcar → esteve. Os outros: põe ou tira. */
+  function tocar(f, id) {
+    if (!f.nao) f.nao = {};
+    if (f.presentes[id]) { delete f.presentes[id]; if (f.faltam && f.faltam.indexOf(id) >= 0) f.nao[id] = true; }
+    else if (f.nao[id]) delete f.nao[id];
+    else f.presentes[id] = true;
+    f.sujo = true;
+  }
+  function naoIds(f) { return f.faltam ? f.faltam.filter(function (id) { return f.nao && f.nao[id] && !f.presentes[id]; }) : []; }
+  /** Ninguém esteve e está dito de quem: o dia fecha-se sem horas (só com o servidor que o sabe guardar). */
+  function semNinguem(d, f) { return !!(d && d.semNinguem) && !presentesIds(d, f).length && naoIds(f).length > 0; }
+  /** O botão que grava um «não esteve» sem horas: «Fechar o dia» só quando não fica ninguém por marcar. */
+  function textoFechar(d, f) { var n = naoIds(f); return (n.length === lista(f.faltam).length ? 'Fechar o dia · ' : 'Guardar · ') + fraseNao(d, f.dia, f.centroId, n); }
+  /** Quem já não falta: «Rui já tem 8 h na Serra.» · «Tiago não esteve.» [frases] */
+  function jaTratados(d, f) {
+    var cel = celula(d, f.dia, f.centroId), x = diaDe(d, f.dia); if (!f.faltam || !cel) return [];
+    return lista(cel.esperados).filter(function (p) { return f.faltam.indexOf(p.id) < 0 && !f.presentes[p.id]; }).map(function (p) {
+      var hs = lista(x && x.jaNoDia && x.jaNoDia[p.id]);
+      if (hs.length) return primeiro(p.nome) + ' já tem ' + hs.map(function (r) { return h(r.h) + ' h na ' + r.onde; }).join(' e ') + '.';
+      return lista(cel.naoEstiveram).indexOf(p.id) >= 0 ? primeiro(p.nome) + ' não esteve.' : primeiro(p.nome) + ' já está num registo por enviar.';
+    });
+  }
   /** Mudar o posto (ou tirá-lo): os esperados voltam a ser os desse posto; o que se juntou à mão fica. */
   function mudarPosto(d, f, postoId) {
     var cel = celula(d, f.dia, f.centroId);
     f.postoId = postoId || ''; f.presentes = {};
-    esperadosNoPosto(cel, f.postoId).forEach(function (p) { f.presentes[p.id] = true; });
+    marcarEsperados(cel, f);
     f.extra.forEach(function (id) { f.presentes[id] = true; });
     f.sujo = true;
     return f;
@@ -267,8 +342,8 @@
   /** As pessoas à vista: os esperados (do posto), os ausentes riscados e quem se juntou. [{ id, nome, fora, motivo, marcado }] */
   function pessoasForm(d, f) {
     var cel = celula(d, f.dia, f.centroId), out = [], vistos = {};
-    var junta = function (id, nome, fora, motivo) { if (vistos[id]) return; vistos[id] = true; out.push({ id: id, nome: nome, fora: !!fora, motivo: motivo || '', marcado: !!f.presentes[id] }); };
-    lista(cel && cel.esperados).forEach(function (p) { junta(p.id, p.nome); });   // todos os do setor à vista; o posto decide só quem vem marcado (um toque põe)
+    var junta = function (id, nome, fora, motivo) { if (vistos[id]) return; vistos[id] = true; out.push({ id: id, nome: nome, fora: !!fora, motivo: motivo || '', marcado: !!f.presentes[id], nao: naoIds(f).indexOf(id) >= 0 }); };
+    lista(cel && cel.esperados).forEach(function (p) { if (!f.faltam || f.faltam.indexOf(p.id) >= 0) junta(p.id, p.nome); });   // todos os do setor à vista; o posto decide só quem vem marcado (um toque põe)
     lista(cel && cel.fora).forEach(function (p) { junta(p.id, p.nome, true, p.motivo); });
     if (cel && cel.reserva === true) lista(cel.outras).forEach(function (p) { junta(p.id, p.nome); });   // sem lista: a equipa à vista, ninguém marcado
     var todas = lista(cel && cel.esperados).concat(lista(cel && cel.outras), lista(cel && cel.fora));
@@ -289,6 +364,7 @@
   /** O que impede de enviar (vazio = pode). Os avisos não impedem. */
   function faltaForm(d, f) {
     var n = presentesIds(d, f).length;
+    if (semNinguem(d, f)) return '';
     if (!n) return 'Marca quem esteve.';
     if (n > LIMITES.presentes) return 'No máximo ' + LIMITES.presentes + ' pessoas num registo.';
     var com = f.linhas.filter(function (l) { return l.opId || String(l.horas).trim() || String(l.feito).trim(); });
@@ -315,6 +391,7 @@
   /** Os avisos que não travam: [{ k, titulo, texto }] (o protótipo: «O Rui já tem 4 h noutro setor neste dia», «Faltam 6 h por
       OP», «Sem quantidade na OP 26-109»). */
   function avisos(d, f) {
+    if (semNinguem(d, f)) return [];
     var out = [], x = diaDe(d, f.dia), ids = presentesIds(d, f), n = ids.length, soma = somaOps(f);
     ids.forEach(function (id) {
       var noutro = lista(x && x.jaNoDia && x.jaNoDia[id]).filter(function (r) { return r.centroId !== f.centroId; });
@@ -353,7 +430,8 @@
     if (o.accao === 'registo') {
       var d = o.d, f = o.form;
       campos = { dia: f.dia, centroId: f.centroId, postoId: f.postoId || '', presentesIds: presentesIds(d, f),
-        linhas: f.linhas.filter(function (l) { return l.opId && num(l.horas) > 0; }).map(function (l) { var ff = num(l.feito); return { opId: l.opId, horas: arred(num(l.horas)), feito: ff == null || isNaN(ff) ? null : arred(ff) }; }) };
+        linhas: semNinguem(d, f) ? [] : f.linhas.filter(function (l) { return l.opId && num(l.horas) > 0; }).map(function (l) { var ff = num(l.feito); return { opId: l.opId, horas: arred(num(l.horas)), feito: ff == null || isNaN(ff) ? null : arred(ff) }; }) };
+      if (naoIds(f).length) { campos.naoEstiveramIds = naoIds(f); if (!campos.presentesIds.length) campos.naoTexto = fraseNao(d, f.dia, f.centroId, campos.naoEstiveramIds); }   // naoTexto: só para a fila
       titulo = nomeDia(f.dia, d.hoje) + ' · ' + setorNome(d, f.centroId) + (f.postoId && postoNome(d, f.centroId, f.postoId) ? ' › ' + postoNome(d, f.centroId, f.postoId) : '');
       // o Diretor, em nome da equipa: SEMPRE a do formulário (nunca a de `dados()`, que pode já ser outra: o Desfazer volta a um formulário antigo)
       if (f.equipaId) {
@@ -373,12 +451,12 @@
   }
   function corpoComando(q) {
     var c = q.campos || {};
-    if (q.accao === 'registo') { var corpo = { pedidoId: q.pedidoId, dia: c.dia, centroId: c.centroId, postoId: c.postoId || '', presentesIds: c.presentesIds.slice(), linhas: copia(c.linhas) }; if (c.equipaId) corpo.equipaId = c.equipaId; return corpo; }
+    if (q.accao === 'registo') { var corpo = { pedidoId: q.pedidoId, dia: c.dia, centroId: c.centroId, postoId: c.postoId || '', presentesIds: c.presentesIds.slice(), linhas: copia(c.linhas) }; if (lista(c.naoEstiveramIds).length) corpo.naoEstiveramIds = c.naoEstiveramIds.slice(); if (c.equipaId) corpo.equipaId = c.equipaId; return corpo; }
     return { pedidoId: q.pedidoId, registoId: c.registoId, motivo: c.motivo };
   }
   function rota(q) { return q.accao === 'registo' ? ROTA_REG : ROTA_ANU; }
   function totalItem(q) { return arred(lista(q.campos && q.campos.linhas).reduce(function (s, l) { return s + (Number(l.horas) || 0); }, 0)); }
-  function tituloItem(q) { var eq = q.campos && q.campos.equipaNome ? ' da equipa ' + q.campos.equipaNome : ''; return q.accao === 'registo' ? 'Horas do dia' + eq + ' · ' + h(totalItem(q)) + ' h' : 'Anular as horas' + eq; }
+  function tituloItem(q) { var eq = q.campos && q.campos.equipaNome ? ' da equipa ' + q.campos.equipaNome : ''; return q.accao === 'registo' ? 'Horas do dia' + eq + ' · ' + (lista(q.campos.presentesIds).length ? h(totalItem(q)) + ' h' : (q.campos.naoTexto || 'não veio ninguém')) : 'Anular as horas' + eq; }
   function resumoItem(q) { return q.titulo; }
   /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, longo, recuada, retryAfter, rede } */
   function mensagem(e) {
@@ -428,6 +506,7 @@
     disponivel: disponivel, lerFabrico: lerFabrico, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, deGuardadoDir: deGuardadoDir, eqDe: eqDe, retratoTxt: retratoTxt,
     setorNome: setorNome, postoNome: postoNome, setorDe: setorDe, opDe: opDe, tituloOp: tituloOp, diaDe: diaDe, celula: celula, nomeDia: nomeDia, subHeroi: subHeroi, h: h, num: num,
     porRegistar: porRegistar, registados: registados, opsDaEquipa: opsDaEquipa, pendentes: pendentes,
+    faltamDe: faltamDe, semAnulados: semAnulados, textoFechar: textoFechar, fechado: fechado, tocar: tocar, naoIds: naoIds, semNinguem: semNinguem, jaTratados: jaTratados,
     novoForm: novoForm, mudarPosto: mudarPosto, pessoasForm: pessoasForm, outrasPessoas: outrasPessoas, presentesIds: presentesIds, horario: horario, possivel: possivel, somaOps: somaOps,
     faltaForm: faltaForm, avisos: avisos, jaNoDia: jaNoDia, registoIdDe: registoIdDe,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, totalItem: totalItem, mensagem: mensagem, processar: processar, motivoInvalido: motivoInvalido,

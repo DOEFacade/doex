@@ -60,6 +60,8 @@
     function lista(ob) { var x = P.listaDe(K.cache(), ob); return x ? x : null; }
     function pedidos(ob) { var x = lista(ob || S.obra); return P.comPendentes(x ? (x.data.pedidos || []) : [], minhaFila(), ob || S.obra, hoje(), eu()); }
     function pedidoDe(id, ob) { return pedidos(ob).filter(function (p) { return p.id === id; })[0] || null; }
+    function podeVisto(ob) { var x = lista(ob); return !!(x && x.data.podeVisto === true); }
+    function podePedir(ob) { var x = lista(ob); return !(x && x.data.podePedir === false); }
     function pode(x, a) { return (x.pode || []).indexOf(a) >= 0; }
 
     // ── A régua de 4 passos (Pedido · Aceite · A caminho · Recebido) ──
@@ -115,7 +117,7 @@
       return b;
     }
     function linhaLista(p, l) {
-      var w = P.palavra(l, p, hoje()), d = el('span', 'pm-l' + (l.estado === 'ANULADO' || l.estado === 'RECUSADO' ? ' apagada' : ''));
+      var w = P.palavra(l, p, hoje()), d = el('span', 'pm-l' + (l.estado === 'ANULADO' || (l.estado === 'RECUSADO' && !l.porVer) ? ' apagada' : ''));
       var n = el('span', 'pm-l-n', l.texto); n.appendChild(el('span', null, ' · ' + P.qtdUn(l))); d.appendChild(n);
       d.appendChild(el('span', 'pm-l-e ' + w.c, w.p));
       var s = el('span', 'pm-l-s'); if (w.passo >= 0) s.appendChild(regua(w)); s.appendChild(el('span', null, w.f)); d.appendChild(s);
@@ -186,7 +188,7 @@
       }
     }
     function linhaFolha(p, l) {
-      var w = P.palavra(l, p, hoje()), d = el('div', 'pm-l' + (l.estado === 'ANULADO' || l.estado === 'RECUSADO' || l.estado === 'CANCELADO' ? ' apagada' : '')); d.setAttribute('data-n', String(l.n));
+      var w = P.palavra(l, p, hoje()), d = el('div', 'pm-l' + (l.estado === 'ANULADO' || (l.estado === 'RECUSADO' && !l.porVer) || l.estado === 'CANCELADO' ? ' apagada' : '')); d.setAttribute('data-n', String(l.n));
       var n = el('span', 'pm-l-n', l.texto); n.appendChild(el('span', null, ' · ' + P.qtdUn(l))); d.appendChild(n);
       var dec = !p.porEnviar && (pode(l, 'aceitar') || pode(l, 'recusar'));
       if (dec) {   // decidir: ✕ recusa (com motivo), ✓ aceita
@@ -201,6 +203,11 @@
       if (fs.length) d.appendChild(grelhaServidor(fs, 'MAT', p.id, p.porEnviar ? null : function (f) { K.fecharFolha(); comando(p, 'foto-tirar', { n: f.n }, 'Foto tirada · ' + l.texto); }));
       if (p.porEnviar) return d;
       var acc = el('div', 'pm-acc');
+      // 22 dez 2026: o recusado por ver (`porVer`: o servidor diz a quem) pede-se outra vez, já preenchido, ou dá-se por visto
+      if (l.porVer && podeVisto(p.obraId)) {
+        if (podePedir(p.obraId)) { var ov = botao('peq', 'Pedir outra vez', function () { abrirForm(p.obraId, { form: P.formOutraVez(p, l, hoje()) }); }); ov.setAttribute('data-k', 'outra-' + l.n); acc.appendChild(ov); }
+        var vi = botao('peq ghost', 'Visto', function () { K.fecharFolha(); comando(p, 'visto', { n: l.n }, 'Visto · ' + l.texto); }); vi.setAttribute('data-k', 'visto-' + l.n); vi.setAttribute('aria-label', 'Visto: ' + l.texto); acc.appendChild(vi);
+      }
       // entrega 2: com as entregas no servidor, «Recebi» abre a guia (a foto é obrigatória; «Não há guia · só receber» é o de antes)
       if (pode(l, 'recebi')) { var rb = botao('peq', 'Recebi', function () { if (entDisponivel()) { abrirGuia(p, [l]); return; } K.fecharFolha(); comando(p, 'recebi', { linhas: [l.n] }, 'Recebido · ' + l.texto); }, 'ok'); rb.setAttribute('data-k', 'recebi-' + l.n); acc.appendChild(rb); }
       var en = l.estado === 'RECEBIDO' && l.recebido && l.recebido.ent;
@@ -412,7 +419,7 @@
         if (K.talvezLogin(D.mensagemDiario(r))) return false;
         if (ob === S.obra) S.erroEnt = r.rede ? '' : P.mensagemEnt(r).texto;   // o erro de outra obra (a escolha da guia) não vai para esta lista
         return false;
-      } finally { S.lendoEnt = false; redesenharLista(); redesenharEnt(); }
+      } finally { S.lendoEnt = false; redesenharLista(); redesenharEnt(); if (S.guia && S.guia.f.obraId === ob) redesenharGuia(); }   // chegam os fornecedores e os transportes
     }
     function entregas(ob) { var o2 = ob || S.obra, x = P.entregasDe(K.cache(), o2); return P.comPendentesEnt(x ? (x.data.entregas || []) : [], minhaFila(), o2, hoje(), eu()); }
     function entDe(id, ob) { return entregas(ob).filter(function (e) { return e.id === id; })[0] || null; }
@@ -528,7 +535,7 @@
       }
       var f = P.formGuia({ obraId: p.obraId, linhas: ls.map(function (l) { return { pmId: p.id, n: l.n, texto: l.texto, quantidade: l.quantidade, unidade: l.unidade }; }) });
       S.guia = { f: f, p: p, ls: ls }; S.prob = null;
-      if (!P.entregasDe(K.cache(), p.obraId)) lerEnt(p.obraId);   // as sugestões de fornecedor desta obra
+      lerEnt(p.obraId);   // as sugestões de fornecedor e os transportes por chegar (22 dez: sempre, para não oferecer um que já chegou)
       mostrarGuia();
     }
     /** A Entrega sem pedido (10 dez 2026): a mesma folha da guia, sem linhas. Entra pelo «+» e pelo «Registar entrega» do Material. */
@@ -537,7 +544,7 @@
       if (!ob || !entLivreDisponivel(ob)) return;
       var f = P.formGuia({ obraId: ob, livre: true }); f.obraFixa = !!fixa;
       S.guia = { f: f, p: null, ls: [] }; S.prob = null;
-      if (!P.entregasDe(K.cache(), ob)) lerEnt(ob);   // as sugestões de fornecedor desta obra
+      lerEnt(ob);   // idem
       mostrarGuia();
     }
     function tituloGuia(f) { return f.livre ? 'Entrega em obra' : 'A guia desta entrega'; }
@@ -614,6 +621,7 @@
         cc.appendChild(el('p', 'mv-fotos-nota', '1 a ' + L.guias + ' páginas. A guia é obrigatória para registar a entrega.'));
       } else cc.appendChild(grelhaLocal(f.paginas, prep, L.guias, 'Página', function (i) { f.paginas.splice(i, 1); redesenharGuia(); }, botaoAdd('', 'mais', 'Página', 'Fotografar outra página', 'm-cam', 'guia', 'b-ent-pag', prep)));
       erroFoto(cc, f);
+      transporteGuia(cc, f);
       // o fornecedor e o n.º: opcionais, fechados até se tocar (o que se escreveu fica à vista)
       var aberto = !!(f.mais || String(f.fornecedor || '').trim() || String(f.guia || '').trim());
       var lk = link(aberto ? 'Fornecedor e n.º da guia' : 'Fornecedor e n.º da guia · opcional', aberto ? 'menos' : 'mais', function () { f.mais = !aberto; redesenharGuia(); var y = $('c-ent-forn'); if (y && f.mais) y.focus(); });
@@ -647,6 +655,22 @@
       cc.appendChild(ta);
       cc.appendChild(el('p', 'mv-lh', 'Fotos do problema · até ' + L.problemas));
       cc.appendChild(grelhaLocal(f.problemas, 0, L.problemas, '', function (i) { f.problemas.splice(i, 1); redesenharGuia(); }, botaoAdd('cam', 'cam', 'Foto', 'Fotografar o problema', 'm-cam', 'prob', 'b-ent-prob-cam', prep)));
+    }
+    /** «Que transporte é?» (22 dez 2026): os que faltam chegar a esta obra, nenhum escolhido; tocar outra vez tira. */
+    function transporteGuia(cc, f) {
+      var l = P.transportesDe(K.cache(), f.obraId);
+      var lidas = P.entregasDe(K.cache(), f.obraId), sabe = !!(lidas && Array.isArray(lidas.data.transportes));   // uma leitura sem a lista não tira a escolha
+      if (f.ptId && f.ptObra !== f.obraId) f.ptId = '';   // mudou a obra
+      else if (f.ptId && sabe && !l.some(function (t) { return t.id === f.ptId; })) { f.ptId = ''; K.toast((f.ptNome || 'Esse transporte') + ' já não está por chegar: a guia segue sem transporte', { ms: 5000 }); }
+      if (f.ptId && !l.length) l = [{ id: f.ptId, numero: f.ptNome }];
+      if (!l.length) return;
+      cc.appendChild(el('p', 'mv-lh', 'Que transporte é? · opcional'));
+      var c = el('div', 'mv-chips envolve'); c.id = 'c-ent-pt'; c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Que transporte é?');
+      l.forEach(function (t, i) {
+        var b = bt('mv-chip', P.textoTransporte(t)); b.setAttribute('data-k', 'pt-' + i); b.setAttribute('data-pt', t.id); b.setAttribute('aria-pressed', String(f.ptId === t.id));
+        b.addEventListener('click', function () { f.ptId = f.ptId === t.id ? '' : t.id; f.ptObra = f.obraId; f.ptNome = t.numero || ''; redesenharGuia(); }); c.appendChild(b);
+      });
+      cc.appendChild(c);
     }
     function peGuia(pe) {
       var g = S.guia; if (!g) return;
@@ -748,6 +772,7 @@
       var cs = el('div', 'mvb-campos'), campo = function (r, v) { var d = el('div', 'mvb-campo'); d.appendChild(el('span', null, r)); d.appendChild(el('b', null, v)); cs.appendChild(d); };
       if (e.fornecedor) campo('Fornecedor', e.fornecedor);
       if (e.guia) campo('N.º da guia', e.guia);
+      if (e.transporte && e.transporte.numero) campo('Transporte', e.transporte.numero);
       campo('Está tudo bem?', e.ok !== false ? 'Sim' : ((e.frases || []).map(P.nomeFraseEnt).join(' · ') || 'Há um problema') + (e.nota ? ': ' + e.nota : ''));
       var rc = e.recebeu || [];
       if (!rc.length) campo('Pedido', 'Sem pedido');   // 10 dez 2026: registada só com a guia
@@ -792,7 +817,7 @@
     function abrirForm(ob, o) {
       o = o || {};
       if (!ob) { K.toast('Ainda não estás em nenhuma obra. Fala com o GP ou com o Diretor de Obra.'); return; }
-      S.form = P.formNovo({ obraId: ob }); S.form.uid = K.novoId(); S.form.conta = K.contaId();
+      S.form = o.form || P.formNovo({ obraId: ob }); S.form.uid = K.novoId(); S.form.conta = K.contaId();
       if (!lista(ob) || K.online()) lerLista(ob);   // para quem vai e os «Pedidos antes nesta obra»
       K.abrir('v-pm-form', !!o.substituir, !!o.daFolha);
     }
@@ -890,6 +915,9 @@
       try {
         var s = K.sessao(), c = P.camposCriar(f);
         var item = P.itemComando({ accao: 'criar', pm: { id: P.novoIdPm(K.novoId), obraId: f.obraId }, obraId: f.obraId, campos: c, contaId: K.contaId(), contaNome: s && s.nome, novoId: K.novoId, resumo: c.linhas[0].texto });
+        // «Pedir outra vez»: o recusado fica visto quando este pedido entrar (aoResultado); se mudou de obra, o pedido é outro e continua por ver
+        var antigo = f.visto && (lista(f.obraId) ? lista(f.obraId).data.pedidos || [] : []).filter(function (p) { return p.id === f.visto.id; })[0];
+        if (antigo && (antigo.linhas || []).some(function (l) { return l.n === f.visto.n && l.porVer; })) item.depoisVisto = { id: antigo.id, n: f.visto.n };
         await porNaFila(item);
         var ob = f.obraId; S.form = null;
         if (!K.A.sessaoValida()) { K.A.pedirLogin('Guardado no telemóvel · entra outra vez para seguir.'); }
@@ -911,6 +939,10 @@
       if (res.estado === 'entregue' && q.registo) {
         P.porRegisto(K.cache(), q.registo); P.fotosChegaram(K.cache(), q); K.gravarCache(); K.marcarReler();
         if (q.avisos && q.avisos.length) K.toast(q.avisos[0], { ms: 5000 });
+      }
+      if (res.estado === 'entregue' && q.depoisVisto && K.contaId() === q.contaId) {   // o pedido novo entrou: só agora o recusado fica visto
+        var dv = q.depoisVisto, va = (lista(q.obraId) ? lista(q.obraId).data.pedidos || [] : []).filter(function (p) { return p.id === dv.id; })[0] || { id: dv.id, obraId: q.obraId };
+        await porNaFila(itemDe(va, 'visto', { n: dv.n }, { resumo: ((va.linhas || []).filter(function (l) { return l.n === dv.n; })[0] || {}).texto || 'Material recusado' }));
       }
       if (res.estado === 'conflito') {   // o pedido relê-se; diz-se o que mudou e quem (o comando fica na fila, parado)
         await lerLista(q.obraId);

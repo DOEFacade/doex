@@ -49,7 +49,7 @@
     function apagarCopiaChefe() { S.copia = null; lsApagar(); }
     /** A casca apaga as duas cópias ao sair e quando o telemóvel é desligado. */
     function apagarCopia() { apagarCopiaChefe(); S.dir = {}; S.dirEq = null; try { localStorage.removeItem(F.LS_DIR); } catch (e) { /* sem armazenamento */ } }
-    function dadosChefe() { var c = copia(); return c ? c.data : null; }
+    function dadosChefe() { var c = copia(); return c ? F.semAnulados(c.data, K.fila(), K.contaId()) : null; }
     // A cópia do Diretor: na memória uma por equipa; na localStorage só a última (chave própria, com a conta dentro).
     function dirDados() {
       if (!S.dirEq) return null;
@@ -65,7 +65,7 @@
       var g = F.paraGuardar(conta, data);
       try { if (g) localStorage.setItem(F.LS_DIR, g.texto); else localStorage.removeItem(F.LS_DIR); } catch (e) { /* sem espaço: fica em memória */ }
     }
-    function dados() { return S.dirEq ? dirDados() : dadosChefe(); }
+    function dados() { return S.dirEq ? F.semAnulados(dirDados(), K.fila(), K.contaId()) : dadosChefe(); }
 
     // ── Quem é chefe (o servidor decide) ──
     function disponivel() { return F.disponivel(K.funcs()); }
@@ -158,22 +158,24 @@
       var semEquipa = semLista && !lista(d.dias).some(function (x) { return lista(x.setores).some(function (s) { return s.reserva === true && lista(s.outras).length; }); });
       // sem a lista, «Por registar» só sugere hoje e os dias com horas no setor: não se promete «tudo registado» nos 7 dias
       if (!pr.length && d && !semNada && !semEquipa) calmo(s1, 'fbc-pr-nada', semLista ? 'Nada por registar hoje. Para outro dia, «+ Registar».' : 'Tudo registado nos últimos 7 dias úteis.');
-      pr.forEach(function (x) { s1.appendChild(linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { S.dirEq = null; abrirDia(x.dia, x.centroId); })); });
+      pr.forEach(function (x) { var b = linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { S.dirEq = null; abrirDia(x.dia, x.centroId); }); comLembrete(b, x); s1.appendChild(b); });
       w.appendChild(s1);
       var s2 = cartao('fbc-rg', 'Registado');
       if (!rg.length) s2.appendChild(el('p', 'fbc-nota', 'Nada registado nestes dias.'));
       rg.slice(0, 10).forEach(function (x) {
-        var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : F.h(x.horas) + ' h'), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
+        var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : (x.ninguem ? 'ninguém' : F.h(x.horas) + ' h')), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
         var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { S.dirEq = null; abrirVer(x.k); });
         w2(b, x); s2.appendChild(b);
       });
       w.appendChild(s2);
       var s3 = cartao('fbc-ops', 'As OPs da equipa');
       if (!ops.length) s3.appendChild(el('p', 'fbc-nota', 'Sem OPs planeadas no setor nestes dias.'));
-      ops.forEach(function (o) { s3.appendChild(linha('op-' + o.id, 'neu', 'lista', o.titulo, o.sub, o.estado, '', null)); });
+      ops.forEach(function (o) { s3.appendChild(linha('op-' + o.id, 'neu', 'lista', o.titulo, o.sub, o.estado, o.cor, null)); });
       w.appendChild(s3);
       return w;
     }
+    /** O «Lembrar» do computador, na linha do dia: sai quando as horas entram. */
+    function comLembrete(b, x) { if (x && x.lembrete) b.querySelector('.mvb-linha-t').appendChild(el('small', 'vld-alerta', 'Lembrete para registar')); }
     function w2(b, x) { b.setAttribute('data-registo', x.registoId); }
 
     // ── Escolher o dia («+ Registar») ──
@@ -191,10 +193,10 @@
           // Numa equipa sem setor sem a lista do computador, um dia sem setor sugerido é uma linha só (escolhe-se o setor no formulário).
           F.diasRegistar(d, K.fila(), K.contaId()).forEach(function (x) {
             var p = x.por, sem = F.semLista(d, x.dia, x.centroId), cel = F.celula(d, x.dia, x.centroId);
-            var aberto = !!p || x.escolher || (sem && !(cel && cel.registado));
+            var aberto = !!p || x.escolher || (sem && !F.fechado(d, K.fila(), K.contaId(), x.dia, x.centroId));
             var b = linha(x.k, aberto ? 'ama' : 'pos', aberto ? 'cal' : 'ok', F.nomeDia(x.dia, d.hoje) + ' · ' + (x.escolher ? 'escolhe o setor' : F.setorNome(d, x.centroId)),
               p ? p.sub : (aberto ? 'equipa · sem lista' : 'registado'), aberto ? 'por registar' : 'ver', aberto ? 'ama' : '', function () { abrirDia(x.dia, x.centroId); });
-            w.appendChild(b);
+            comLembrete(b, p); w.appendChild(b);
           });
           if (!w.childNodes.length) w.appendChild(el('p', 'mv-folha-txt', 'Sem dias com a lista de quem era esperado. Regista no computador.'));
           cc.appendChild(w);
@@ -205,11 +207,12 @@
     function abrirDia(dia, centroId) {
       var d = dados(); if (!d) return;
       var r = F.registados(d, K.fila(), K.contaId()).filter(function (x) { return x.dia === dia && x.centroId === centroId; });
-      var cel = F.celula(d, dia, centroId);
+      var cel = F.celula(d, dia, centroId), faltam = F.faltamDe(d, K.fila(), K.contaId(), dia, centroId), porPessoa = !!(faltam && lista(cel.esperados).length);
       // «Já registado» só pelo da própria equipa: o registo de outro chefe no mesmo setor não fecha o dia (vai como aviso no formulário).
       r = r.filter(function (x) { return x.daEquipa !== false; });
-      if (r.length && (cel && cel.registado || r.some(function (x) { return x.porEnviar; }))) { abrirVer(r[0].k); return; }
-      if (!S.form || S.form.dia !== dia || S.form.centroId !== centroId || (S.form.equipaId || '') !== F.eqDe(d)) S.form = F.novoForm(d, dia, centroId, '');
+      // Por pessoa (22 dez 2026): enquanto faltar alguém abre-se o formulário só com quem falta; senão, para ver.
+      if (r.length && (porPessoa ? !faltam.length : (cel && cel.registado || r.some(function (x) { return x.porEnviar; })))) { abrirVer(r[0].k); return; }
+      if (!S.form || S.form.dia !== dia || S.form.centroId !== centroId || (S.form.equipaId || '') !== F.eqDe(d) || (!S.form.sujo && porPessoa)) S.form = F.novoForm(d, dia, centroId, '', porPessoa ? faltam : null);
       mostrarForm();
     }
 
@@ -294,7 +297,7 @@
         var ws = el('div', 'mv-chips envolve fbc-setores'); ws.id = 'fbc-setores';
         meus.forEach(function (s) {
           var b = bt('mv-chip', s.nome); b.setAttribute('aria-pressed', String(s.centroId === f.centroId)); b.setAttribute('data-k', 'setor-' + s.centroId);
-          b.addEventListener('click', function () { if (s.centroId === f.centroId) return; S.form = F.novoForm(d, f.dia, s.centroId, ''); redesenharForm(); });
+          b.addEventListener('click', function () { if (s.centroId === f.centroId) return; var c2 = F.celula(d, f.dia, s.centroId); S.form = F.novoForm(d, f.dia, s.centroId, '', c2 && lista(c2.esperados).length ? F.faltamDe(d, K.fila(), K.contaId(), f.dia, s.centroId) : null); redesenharForm(); });
           ws.appendChild(b);
         });
         cc.appendChild(ws);
@@ -315,10 +318,10 @@
       sec(cc, 'Quem esteve');
       var pes = F.pessoasForm(d, f), wp = el('div', 'mv-chips envolve fbc-pessoas'); wp.id = 'fbc-pessoas';
       pes.forEach(function (p) {
-        var b = bt('mv-chip fbc-pe' + (p.fora && !p.marcado ? ' fbc-riscado' : ''), p.fora && !p.marcado ? p.nome.split(' ')[0] + ' · ' + p.motivo.toLowerCase() : p.nome.split(' ')[0]);
+        var b = bt('mv-chip fbc-pe' + ((p.fora || p.nao) && !p.marcado ? ' fbc-riscado' : ''), p.nao ? p.nome.split(' ')[0] + ' · não esteve' : p.fora && !p.marcado ? p.nome.split(' ')[0] + ' · ' + p.motivo.toLowerCase() : p.nome.split(' ')[0]);
         b.setAttribute('aria-pressed', String(p.marcado)); b.setAttribute('data-k', 'pe-' + p.id); b.setAttribute('data-pessoa', p.id);
-        b.setAttribute('aria-label', p.nome + (p.fora ? ' (' + p.motivo + ')' : '') + (p.marcado ? ': esteve' : ': não esteve'));
-        b.addEventListener('click', function () { if (f.presentes[p.id]) delete f.presentes[p.id]; else f.presentes[p.id] = true; f.sujo = true; redesenharForm(); });
+        b.setAttribute('aria-label', p.nome + (p.fora ? ' (' + p.motivo + ')' : '') + (p.marcado ? ': esteve' : (f.faltam && f.faltam.indexOf(p.id) >= 0 && !p.nao ? ': por marcar' : ': não esteve')));
+        b.addEventListener('click', function () { F.tocar(f, p.id); redesenharForm(); });
         wp.appendChild(b);
       });
       var mais = bt('mv-chip fbc-mais'); mais.id = 'b-fbc-pessoa'; mais.setAttribute('data-k', 'pe-mais'); mais.appendChild(document.createTextNode('+ outra pessoa'));
@@ -327,6 +330,7 @@
       if (cel && cel.reserva === true) cc.insertBefore(faixa('ama', 'alerta', F.SEM_LISTA, null, 'fbc-reserva'), wp);
       else if (dr && F.retratoTxt(d)) cc.insertBefore(el('p', 'fbc-nota', F.retratoTxt(d)), wp);
       else if (!cel || (!lista(cel.esperados).length && !lista(cel.fora).length)) cc.appendChild(el('p', 'fbc-nota', 'Ninguém esperado aqui neste dia.'));
+      var jt = F.jaTratados(d, f); if (jt.length) { var pj = el('p', 'fbc-nota', jt.join(' ')); pj.id = 'fbc-ja'; cc.appendChild(pj); }
       var ct = el('p', 'fbc-conta'); ct.id = 'fbc-conta'; cc.appendChild(ct);
       // Em que OPs: horas e quantidade feita por OP
       sec(cc, 'Em que OPs');
@@ -373,7 +377,7 @@
       var f = S.form, d = dados(); if (!f || !d) return;
       var falta = F.faltaForm(d, f), w = el('div', 'mvb-pilha');
       if (falta) { var e = el('p', 'mv-erro fbc-erro', falta); e.id = 'fbc-falta'; e.setAttribute('role', 'alert'); w.appendChild(e); }
-      var b = bt('mvb-btn pri'); b.id = 'b-fbc-enviar'; b.appendChild(document.createTextNode('Enviar · ' + F.h(F.somaOps(f)) + ' h'));
+      var b = bt('mvb-btn pri'); b.id = 'b-fbc-enviar'; b.appendChild(document.createTextNode(F.semNinguem(d, f) ? F.textoFechar(d, f) : 'Enviar · ' + F.h(F.somaOps(f)) + ' h'));
       b.setAttribute('aria-disabled', falta ? 'true' : 'false');
       b.addEventListener('click', function () {
         var falta2 = F.faltaForm(dados(), S.form); if (falta2) { K.toast(falta2); return; }
@@ -400,7 +404,7 @@
       S.form = null; K.fecharFolha();
       var s = K.sessao() || {};
       var it = F.itemComando({ accao: 'registo', form: f, d: d, contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR });
-      comando(it, 'Enviado · ' + F.h(F.totalItem(it)) + ' h · ' + it.titulo.toLowerCase(), function () {
+      comando(it, 'Enviado · ' + (it.campos.presentesIds.length ? F.h(F.totalItem(it)) + ' h' : (it.campos.naoTexto || 'não veio ninguém')) + ' · ' + it.titulo.toLowerCase(), function () {
         // o Desfazer volta ao formulário COM a equipa dele (a pessoa pode entretanto ter escolhido outra)
         S.dirEq = f.equipaId ? { id: f.equipaId, nome: f.equipaNome || f.equipaId } : null;
         S.form = f; mostrarForm();
@@ -449,7 +453,7 @@
       if (!q) l = l.filter(function (o) { return o.doSetor; }).concat(l.filter(function (o) { return !o.doSetor; }).slice(0, 20));
       if (!l.length) { w.appendChild(el('p', 'mv-folha-txt', q ? 'Nenhuma OP em curso com isso.' : 'Não há mais OPs em curso.')); return; }
       l.slice(0, 40).forEach(function (o) {
-        w.appendChild(linha('jo-' + o.id, o.doSetor ? '' : 'neu', 'lista', F.tituloOp(o), [o.desc, o.doSetor ? 'do setor' : ''].filter(Boolean).join(' · '), '', '', function () {
+        w.appendChild(linha('jo-' + o.id, o.doSetor ? '' : 'neu', 'lista', F.tituloOp(o), [o.desc, o.estado === 'bloqueada' ? o.motivo : (o.doSetor ? 'do setor' : '')].filter(Boolean).join(' · '), o.estado === 'bloqueada' ? 'bloqueada' : '', o.estado === 'bloqueada' ? 'neg' : '', function () {
           f.linhas.push({ opId: o.id, horas: '', feito: '' }); f.sujo = true; mostrarForm();
           setTimeout(function () { var x = $('fbc-h-' + (f.linhas.length - 1)); if (x) x.focus(); }, 0);
         }));
@@ -484,11 +488,16 @@
       else {
         var g = x.g || {}, hora = g.em ? new Date(g.em) : null;
         var quando = hora && !isNaN(hora.getTime()) ? ('0' + hora.getHours()).slice(-2) + ':' + ('0' + hora.getMinutes()).slice(-2) : '';
-        cc.appendChild(faixa('pos', 'ok', [g.porNome ? 'Por ' + g.porNome.split(' ')[0] + (quando ? ' às ' + quando : '') : '', F.setorNome(d, x.centroId), F.h(x.horas) + ' h'].filter(Boolean).join(' · ') + '.',
+        cc.appendChild(faixa('pos', 'ok', [g.porNome ? 'Por ' + g.porNome.split(' ')[0] + (quando ? ' às ' + quando : '') : '', F.setorNome(d, x.centroId), x.ninguem ? '' : F.h(x.horas) + ' h'].filter(Boolean).join(' · ') + '.',
           x.daEquipa === false ? 'Registo de outra equipa neste setor' : 'Este dia já foi registado ' + (x.via === 'movel' ? 'no telemóvel' : 'no computador'), 'fbc-ver-ja'));
-        if (!x.podeAnular) cc.appendChild(el('p', 'fbc-nota', 'Para corrigir: no computador, «Anular» e registar de novo.'));
+        if (!x.podeAnular) cc.appendChild(el('p', 'fbc-nota', x.ninguem ? 'Para corrigir: regista as horas no computador.' : 'Para corrigir: no computador, «Anular» e registar de novo.'));
       }
       var pessoas = x.g ? lista(x.g.presentes).map(function (p) { return p.nome; }) : (x.q ? F.pessoasForm(d, { dia: x.dia, centroId: x.centroId, postoId: x.q.campos.postoId, presentes: arrObj(x.q.campos.presentesIds), extra: x.q.campos.presentesIds.slice(), linhas: [] }).filter(function (p) { return p.marcado; }).map(function (p) { return p.nome; }) : []);
+      if (x.ninguem) {
+        var ids = x.q ? lista(x.q.campos.naoEstiveramIds) : [], cel = F.celula(d, x.dia, x.centroId);
+        var nomes = x.g ? lista(x.g.naoEstiveram).map(function (p) { return p.nome; }) : lista(cel && cel.esperados).filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return p.nome; });
+        sec(cc, 'Não estiveram'); cc.appendChild(el('p', 'fbc-texto', nomes.join(', ') || '—')); return;
+      }
       sec(cc, 'Quem esteve');
       cc.appendChild(el('p', 'fbc-texto', pessoas.join(', ') || '—'));
       sec(cc, 'Em que OPs');
@@ -517,14 +526,14 @@
     }
     function abrirAnular(x) {
       var st = { texto: '' };
-      var dd = K.folha({ b: true, titulo: 'Anular as horas', sub: x.titulo + ' · ' + F.h(x.horas) + ' h',
+      var dd = K.folha({ b: true, titulo: 'Anular as horas', sub: x.titulo + ' · ' + (x.ninguem ? x.sub : F.h(x.horas) + ' h'),
         corpo: function (cc) {
           var lb = el('label', 'mv-lh', 'Porquê anulas · fica no registo'); lb.htmlFor = 'c-fbc-motivo';
           var ta = el('textarea', 'mv-campo curto'); ta.id = 'c-fbc-motivo'; ta.setAttribute('data-k', 'motivo'); ta.maxLength = F.LIMITES.motivo;
           ta.addEventListener('input', function () { st.texto = ta.value; var e = $('fbc-motivo-erro'); if (e && !e.hidden) { var m = F.motivoInvalido(st.texto); e.textContent = m; e.hidden = !m; } });
           cc.appendChild(lb); cc.appendChild(ta);
           var e = el('p', 'mv-erro', ''); e.id = 'fbc-motivo-erro'; e.setAttribute('role', 'alert'); e.hidden = true; cc.appendChild(e);
-          cc.appendChild(el('p', 'fbc-nota', 'Anula o registo inteiro, em todas as OPs. Depois podes registar o dia de novo.'));
+          cc.appendChild(el('p', 'fbc-nota', x.ninguem ? 'O dia volta a «Por registar».' : 'Anula o registo inteiro, em todas as OPs. Depois podes registar o dia de novo.'));
         },
         pe: function (p) {
           var w = el('div', 'mvb-pilha');
@@ -571,9 +580,11 @@
       K.guardarItem(it);
       return true;
     }
-    /** Um comando espera: com o Desfazer à vista; e o «Anular» de um registo que ainda está na fila por enviar, até ele chegar. */
+    /** Um comando espera: com o Desfazer à vista; e o «Anular» de um registo que ainda está na fila por enviar, até ele chegar;
+        e um registo novo, até seguirem os «Anular» feitos antes (senão o servidor ainda via o dia registado). */
     function retido(q) {
       if (retidos[q.id]) return true;
+      if (q.accao === 'registo') return K.fila().some(function (y) { return y !== q && y.tipo === 'fab' && y.accao === 'anular' && y.contaId === q.contaId && y.estado === 'a-enviar' && y.campos.registoId !== q.registoId && String(y.criadoEm) <= String(q.criadoEm); });
       return q.accao === 'anular' && K.fila().some(function (y) { return y !== q && y.tipo === 'fab' && y.accao === 'registo' && y.contaId === q.contaId && y.registoId === q.campos.registoId && y.estado === 'a-enviar'; });
     }
     function processar(q) { return F.processar(q, K.deps()); }

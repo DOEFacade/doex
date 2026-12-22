@@ -119,7 +119,7 @@
   function contas(pedidos, hoje) {
     var s = { porDecidir: 0, aceites: 0, aCaminho: 0, chegaHoje: 0, atrasados: 0, porReceber: 0, recebidos: 0, abertos: 0, fechados: 0 };
     (pedidos || []).forEach(function (p) {
-      if (aberto(p)) s.abertos++; else s.fechados++;
+      if (naVista(p)) s.abertos++; else s.fechados++;
       (p.linhas || []).forEach(function (l) {
         if (l.estado === 'PEDIDO') s.porDecidir++;
         if (l.estado === 'ACEITE') s.aceites++;
@@ -133,11 +133,15 @@
   }
   /** Os pedidos de um filtro: «abertos» (alguma linha por receber) ou «fechados»; os abertos com atrasos primeiro, depois os
       mais antigos; os fechados, os mais recentes primeiro. */
+  /** 22 dez 2026: um pedido com um material recusado por ver fica em «Abertos» até ao «Visto» (`porVer`, do servidor). */
+  function temPorVer(p) { return ((p && p.linhas) || []).some(function (l) { return l.porVer; }); }
+  function naVista(p) { return aberto(p) || temPorVer(p); }
   function filtrar(pedidos, filtro, hoje) {
     var f = filtro === 'fechados' ? 'fechados' : 'abertos';
-    var l = (pedidos || []).filter(function (p) { return (f === 'abertos') === aberto(p); });
+    var l = (pedidos || []).filter(function (p) { return (f === 'abertos') === naVista(p); });
     l.sort(function (a, b) {
       if (f === 'fechados') return String(b.alteradoEm || b.criadoEm || '').localeCompare(String(a.alteradoEm || a.criadoEm || ''));
+      var va = temPorVer(a) ? 0 : 1, vb = temPorVer(b) ? 0 : 1; if (va !== vb) return va - vb;   // o recusado por ver primeiro
       var ra = (a.linhas || []).some(function (x) { return atrasadaLinha(x, a.precisoAte, hoje); }) ? 0 : 1, rb = (b.linhas || []).some(function (x) { return atrasadaLinha(x, b.precisoAte, hoje); }) ? 0 : 1;
       return ra - rb || String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''));
     });
@@ -159,6 +163,15 @@
   // ── O formulário (em memória; sem fotos) ──
   function linhaNova(un) { return { texto: '', qtd: '1', unidade: UNIDADES.indexOf(un) >= 0 ? un : 'un' }; }
   function formNovo(o) { return { obraId: (o && o.obraId) || '', linhas: [linhaNova()], precisoOp: '', precisoAte: null, nota: '', tentou: false }; }
+  /** «Pedir outra vez» (22 dez 2026): o formulário já com o material recusado, para corrigir antes de enviar; ao enviar, a linha
+      recusada fica vista (`visto`). O «preciso até» só passa se ainda não passou. */
+  function formOutraVez(p, l, hoje) {
+    var f = formNovo({ obraId: p.obraId });
+    f.linhas = [{ texto: l.texto || '', qtd: textoQtd(l.quantidade) || '1', unidade: UNIDADES.indexOf(l.unidade) >= 0 ? l.unidade : 'un' }];
+    if (p.precisoAte && p.precisoAte >= hoje) { f.precisoOp = 'escolher'; f.precisoAte = p.precisoAte; }
+    f.visto = { id: p.id, n: l.n };
+    return f;
+  }
   /** «Hoje · Amanhã · Esta semana (sexta; ao fim de semana, a sexta seguinte) · Escolher». */
   function opcoesPreciso(hoje) {
     var w = D.diaDaSemana(hoje), sex = (5 - w + 7) % 7;
@@ -229,7 +242,7 @@
   // ── Os comandos (a fila única: itens com tipo 'pm') ──
   var CAMPOS = { criar: ['linhas', 'precisoAte', 'nota'], editar: ['precisoAte', 'nota'], 'linha-juntar': ['linhas'], 'linha-editar': ['n', 'texto', 'quantidade', 'unidade'],
     'linha-tirar': ['n'], 'linha-repor': ['n'], anular: [], aceitar: ['linhas'], recusar: ['linhas', 'motivo'], cancelar: ['linhas', 'motivo'], reabrir: ['n'], recebi: ['linhas'],
-    problema: ['n', 'tipo', 'nota'], 'desfazer-rececao': ['n'], 'foto-tirar': ['n'] };
+    problema: ['n', 'tipo', 'nota'], 'desfazer-rececao': ['n'], 'foto-tirar': ['n'], visto: ['n'] };
   /** Entrega 2: as fotos de um comando, numeradas por ordem (o `n` LOCAL; o servidor devolve o seu em `nPedido` → `n`). */
   function fotosDoItem(lista, max, papel) {
     return (lista || []).slice(0, max).map(function (f, i) { var g = { n: i + 1, nPedido: i + 1, sha256: f.sha256, tipo: f.tipo, tamanho: f.tamanho, estado: 'por-declarar' }; if (papel || f.papel) g.papel = papel || f.papel; if (f.blob) g.blob = f.blob; return g; });
@@ -261,14 +274,15 @@
     var p = copia(p0) || {}, c = item.campos || {}, agora = new Date().toISOString(), nome = (eu && eu.nome) || '';
     var ls = function (ns) { return (p.linhas || []).filter(function (l) { return (ns || []).indexOf(l.n) >= 0; }); };
     var um = function (n) { return (p.linhas || []).filter(function (l) { return l.n === n; }); };
-    p.historico = (p.historico || []).concat([{ accao: item.accao, em: agora, nome: nome }]);
-    if (item.accao === 'aceitar') ls(c.linhas).forEach(function (l) { if (l.estado === 'PEDIDO') { l.estado = 'ACEITE'; l.decidido = { nome: nome, em: agora }; } });
+    if (item.accao !== 'visto') p.historico = (p.historico || []).concat([{ accao: item.accao, em: agora, nome: nome }]);
+    if (item.accao === 'visto') um(c.n).forEach(function (l) { l.porVer = false; });
+    else if (item.accao === 'aceitar') ls(c.linhas).forEach(function (l) { if (l.estado === 'PEDIDO') { l.estado = 'ACEITE'; l.decidido = { nome: nome, em: agora }; } });
     else if (item.accao === 'recusar') ls(c.linhas).forEach(function (l) { if (l.estado === 'PEDIDO') { l.estado = 'RECUSADO'; l.motivo = c.motivo; l.decidido = { nome: nome, em: agora }; } });
     else if (item.accao === 'recebi') ls(c.linhas).forEach(function (l) { if (l.estado === 'ACEITE' || l.estado === 'A_CAMINHO') { l.estado = 'RECEBIDO'; l.recebido = { nome: nome, em: agora, eu: true }; } });
     else if (item.accao === 'cancelar') ls(c.linhas).forEach(function (l) { if (l.estado === 'ACEITE' || l.estado === 'A_CAMINHO') { l.estado = 'CANCELADO'; l.motivo = c.motivo; l.cancelado = { nome: nome, em: agora, motivo: c.motivo }; } });
     else if (item.accao === 'reabrir') um(c.n).forEach(function (l) {
       if (l.estado === 'CANCELADO') { l.estado = 'ACEITE'; l.cancelado = null; l.motivo = null; l.chega = null; l.caminho = null; }   // volta a Aceite, sem data
-      else { l.estado = 'PEDIDO'; l.decidido = null; l.motivo = null; }
+      else { l.estado = 'PEDIDO'; l.decidido = null; l.motivo = null; l.porVer = false; }
     });
     else if (item.accao === 'problema') um(c.n).forEach(function (l) { l.problema = { tipo: c.tipo, nota: c.nota || null, nome: nome, em: agora }; if ((item.fotos || []).length) l.fotos = (l.fotos || []).concat(item.fotos.filter(function (f) { return f.estado !== 'removida'; }).map(function (f) { return { n: -(f.nPedido || f.n), papel: 'problema', estado: 'por-enviar', pode: [], local: true, _blob: f.blob || null }; })); });
     else if (item.accao === 'foto-tirar') (p.linhas || []).forEach(function (l) { if (l.fotos) l.fotos = l.fotos.filter(function (f) { return f.n !== c.n; }); });   // entrega 2: a foto sai logo da vista
@@ -379,7 +393,7 @@
   var ACCAO = { criar: 'Pedido', editar: 'Pedido mudado', 'linha-juntar': 'Material acrescentado', 'linha-editar': 'Material corrigido', 'linha-tirar': 'Material tirado',
     'linha-repor': 'Material reposto', anular: 'Pedido anulado', aceitar: 'Aceite', recusar: 'Recusado', reabrir: 'Reaberto', 'a-caminho': 'A caminho', cancelar: 'Cancelado',
     recebi: 'Recebido', problema: 'Há um problema', 'desfazer-rececao': 'Receção desfeita', 'foto-tirar': 'Foto tirada', 'foto-tirada': 'Foto tirada', 'foto-confirmada': 'Foto enviada',
-    'foto-arquivada': 'Foto arquivada', 'foto-retirada': 'Foto retirada' };
+    'foto-arquivada': 'Foto arquivada', 'foto-retirada': 'Foto retirada', visto: 'Visto' };
   function nomeAccao(a) { return ACCAO[a] || a; }
   var FRASE = { aceitar: 'já foi aceite', recusar: 'já foi recusado', 'a-caminho': 'já está a caminho', cancelar: 'já foi cancelado', recebi: 'já foi recebido', anular: 'já foi anulado', 'linha-tirar': 'já foi tirado', reabrir: 'já foi reaberto' };
   var JA_ESTADO = { ACEITE: 'aceite', RECUSADO: 'recusado', RECEBIDO: 'recebido', CANCELADO: 'cancelado', ANULADO: 'tirado' };
@@ -443,11 +457,18 @@
     return 'Recebe ' + pl(n, 'material', 'materiais') + ': ' + textoRecebeu(ls[0]) + (n > 1 ? ' e mais ' + (n - 1) : '');
   }
 
+  /** Os transportes por chegar à obra que a guia pode dizer (22 dez 2026): [{id, numero, nome, prevista}] do servidor. Sem o SQL, []. */
+  function transportesDe(cache, obra) {
+    var x = entregasDe(cache, obra);
+    return ((x && x.data.transportes) || []).filter(function (t) { return t && t.id; });
+  }
+  function textoTransporte(t) { return [t.numero || 'Transporte sem número', t.nome].filter(Boolean).join(' · '); }
+
   // ── A folha da guia (em memória; as fotos são as de A.comprimir: {blob, sha256, tipo, tamanho}) ──
   /** o: { obraId, linhas: [{pmId, n, texto, quantidade, unidade}], livre? (a Entrega sem pedido: só a guia, sem linhas) } */
   function formGuia(o) {
     return { obraId: (o && o.obraId) || '', livre: !!(o && o.livre), receber: ((o && o.linhas) || []).map(function (l) { return { pmId: l.pmId, n: l.n, texto: l.texto, quantidade: l.quantidade, unidade: l.unidade }; }),
-      paginas: [], problemas: [], ok: true, frases: [], fornecedor: '', guia: '', nota: '', mais: false, aPreparar: 0, erroFoto: '' };
+      paginas: [], problemas: [], ok: true, frases: [], fornecedor: '', guia: '', ptId: '', nota: '', mais: false, aPreparar: 0, erroFoto: '' };
   }
   /** Os chips de fornecedor: os da encomenda de cada linha (origem OC) e os que esta obra já escreveu (o servidor, até 4). */
   function sugestoesFornecedor(linhas, doServidor, f) {
@@ -480,13 +501,14 @@
     var fo = String(f.fornecedor || '').replace(/\s+/g, ' ').trim(), g = String(f.guia || '').replace(/\s+/g, ' ').trim();
     if (fo) c.fornecedor = fo.slice(0, LIMITES_ENT.fornecedor);
     if (g) c.guia = g.slice(0, LIMITES_ENT.guia);
+    if (f.ptId) c.ptId = f.ptId;
     return c;
   }
   /** As fotos do `criar`: as páginas (papel guia) e, com «Há um problema», as do problema; numeradas por ordem. */
   function fotosGuia(f) { return (f.paginas || []).slice(0, LIMITES_ENT.guias).map(function (x) { return Object.assign({}, x, { papel: 'guia' }); }).concat(f.ok === false ? (f.problemas || []).slice(0, LIMITES_ENT.problemas).map(function (x) { return Object.assign({}, x, { papel: 'problema' }); }) : []); }
 
   // ── Os comandos (a fila única: itens com tipo 'ent') ──
-  var CAMPOS_ENT = { criar: ['obraId', 'ok', 'frases', 'fornecedor', 'guia', 'nota', 'receber'], 'foto-juntar': [], 'foto-tirar': ['n'] };
+  var CAMPOS_ENT = { criar: ['obraId', 'ok', 'frases', 'fornecedor', 'guia', 'nota', 'ptId', 'receber'], 'foto-juntar': [], 'foto-tirar': ['n'] };
   /** Um item da fila. o: { accao, ent (a Entrega, ou {id, obraId} no criar), campos, fotos ([{blob, sha256, tipo, tamanho, papel?}]),
       recebeu (só para se ler na página: [{pmId, n, texto, quantidade, unidade}]), contaId, contaNome, novoId, agora, adiarMs, resumo }. */
   function itemEnt(o) {
@@ -506,7 +528,7 @@
     var fs = (item.fotos || []).filter(function (f) { return f.estado !== 'removida'; });
     if (item.accao === 'criar') {
       c.obraId = item.obraId; c.ok = k.ok !== false;
-      ['frases', 'fornecedor', 'guia', 'nota'].forEach(function (x) { if (k[x] !== undefined && k[x] !== null && k[x] !== '') c[x] = k[x]; });
+      ['frases', 'fornecedor', 'guia', 'nota', 'ptId'].forEach(function (x) { if (k[x] !== undefined && k[x] !== null && k[x] !== '') c[x] = k[x]; });
       if ((k.receber || []).length) c.receber = k.receber;   // a Entrega sem pedido não leva «receber» (10 dez 2026)
       c.fotos = fs.map(function (f) { return { n: f.nPedido != null ? f.nPedido : f.n, papel: f.papel || 'guia', sha256: f.sha256, tipo: f.tipo, tamanho: f.tamanho }; });
     } else if (item.accao === 'foto-juntar') {
@@ -526,7 +548,8 @@
     item.resposta = { versao: Number(data.versao) || 0, repetido: !!data.repetido, mudadas: data.mudadas || [], naoMudadas: data.naoMudadas || [], removidas: data.removidas || [] };
     item.registo = data.registo || null; item.pedidos = data.pedidos || [];
     item.avisos = [];
-    if (item.accao === 'criar') { var t = textoNaoRecebidos(data.naoMudadas, data.mudadas); if (t) item.avisos.push(t); }
+    if (item.accao === 'criar') { var t = textoNaoRecebidos(data.naoMudadas, data.mudadas); if (t) item.avisos.push(t);
+      if ((data.avisos || []).some(function (a) { return a && a.campo === 'ptId'; })) item.avisos.push('A guia ficou registada, mas sem o transporte escolhido: já não está por chegar a esta obra.'); }
     return item;
   }
   /** Os erros em linguagem de obra (o motor dos trabalhos faz a seguir: parar, repetir). */
@@ -637,7 +660,7 @@
     PADROES_PERIGOSOS: PADROES_PERIGOSOS, textoPerigoso: textoPerigoso, avisoPerigoso: avisoPerigoso, textoJa: textoJa,
     novoIdPm: novoIdPm, primeiro: primeiro, textoQtd: textoQtd, unidade: unidade, qtdUn: qtdUn, lerQtd: lerQtd, atrasadaLinha: atrasadaLinha, palavra: palavra, origemTexto: origemTexto,
     nomeProblema: nomeProblema, aberto: aberto, contas: contas, filtrar: filtrar, cabecalho: cabecalho, textoParaQuem: textoParaQuem,
-    linhaNova: linhaNova, formNovo: formNovo, opcoesPreciso: opcoesPreciso, faltaForm: faltaForm, camposCriar: camposCriar, sugestoes: sugestoes, juntarSugestao: juntarSugestao, passoQtd: passoQtd,
+    linhaNova: linhaNova, formNovo: formNovo, formOutraVez: formOutraVez, temPorVer: temPorVer, opcoesPreciso: opcoesPreciso, faltaForm: faltaForm, camposCriar: camposCriar, sugestoes: sugestoes, juntarSugestao: juntarSugestao, passoQtd: passoQtd,
     guardarLista: guardarLista, listaDe: listaDe, porRegisto: porRegisto, OBRAS_NA_CACHE: OBRAS_NA_CACHE,
     itemComando: itemComando, corpoComando: corpoComando, aplicarLocal: aplicarLocal, registoProvisorio: registoProvisorio, comPendentes: comPendentes, paradoNaoEntrou: paradoNaoEntrou,
     aplicarResposta: aplicarResposta, mensagemPm: mensagemPm, processarPm: processarPm, lerLista: lerLista, CFG_PM: CFG_PM,
@@ -646,7 +669,7 @@
     // entrega 2 (9 dez 2026): a Entrega em obra com a foto da guia
     LIMITES_ENT: LIMITES_ENT, FRASES_ENT: FRASES_ENT, ESTADO_ENT: ESTADO_ENT, NAO_RECEBIDO: NAO_RECEBIDO, novoIdEnt: novoIdEnt, entregasDisponivel: entregasDisponivel, entregasLivresDisponivel: entregasLivresDisponivel, nomeFraseEnt: nomeFraseEnt,
     estadoEnt: estadoEnt, palavraEnt: palavraEnt, tituloEnt: tituloEnt, paginasDe: paginasDe, problemasDe: problemasDe, envioEnt: envioEnt, textoRecebeu: textoRecebeu, subGuia: subGuia,
-    formGuia: formGuia, sugestoesFornecedor: sugestoesFornecedor, faltaGuia: faltaGuia, camposEnt: camposEnt, fotosGuia: fotosGuia,
+    formGuia: formGuia, transportesDe: transportesDe, textoTransporte: textoTransporte, sugestoesFornecedor: sugestoesFornecedor, faltaGuia: faltaGuia, camposEnt: camposEnt, fotosGuia: fotosGuia,
     itemEnt: itemEnt, corpoEnt: corpoEnt, textoNaoRecebidos: textoNaoRecebidos, aplicarRespostaEnt: aplicarRespostaEnt, mensagemEnt: mensagemEnt, CFG_ENT: CFG_ENT, processarEnt: processarEnt,
     lerEntregas: lerEntregas, urlFotoEnt: urlFotoEnt, guardarEntregas: guardarEntregas, entregasDe: entregasDe, entPorRegisto: entPorRegisto, fotosChegaram: fotosChegaram,
     entProvisoria: entProvisoria, comPendentesEnt: comPendentesEnt, resumoEnt: resumoEnt, tituloItemEnt: tituloEnt2,

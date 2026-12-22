@@ -556,7 +556,7 @@
   // ── Revisão de 3 dez 2026 (C): um comando de bloqueio ou de material ENTREGUE continua a descontar-se no Hoje («Precisa de ti»
   // e a faixa do material) até uma leitura do Hoje pedida depois da entrega: sem isto, ao sair da fila a linha voltava com os
   // números de antes. Guarda-se na cache da conta (cache.tiEntregues), para valer também numa página reaberta sem rede. ──
-  var TI_ENTREGUE = { bc: ['confirmar'], pm: ['aceitar', 'recusar', 'recebi', 'problema'], ent: ['criar'] };   // ent (entrega 2): a Entrega recebe as linhas dos pedidos `pmIds`
+  var TI_ENTREGUE = { bc: ['confirmar'], pm: ['aceitar', 'recusar', 'reabrir', 'visto', 'recebi', 'problema'], ent: ['criar'] };   // ent (entrega 2): a Entrega recebe as linhas dos pedidos `pmIds`
   var TI_ENTREGUE_MS = 2 * 864e5, TI_ENTREGUE_MAX = 200;   // revisão de 3 dez 2026: sem leituras do Hoje (fatia 1) a lista não cresce sem fim
   function entreguesVivos() { var ch = cache(), l = Array.isArray(ch.tiEntregues) ? ch.tiEntregues : [], limite = Date.now() - TI_ENTREGUE_MS, v = l.filter(function (x) { return x && x.em > limite; }).slice(-TI_ENTREGUE_MAX); if (v.length !== l.length) ch.tiEntregues = v; return v; }
   function marcarEntregue(q) {

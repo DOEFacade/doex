@@ -127,6 +127,7 @@
     { tipo: 'cli-sem-resposta', cor: 'neg', abre: 'cliente', ic: 'obra' },
     { tipo: 'trab-atrasados', cor: 'neg', abre: 'trabalhos', ic: 'falta' },
     { tipo: 'mat-atrasados', cor: 'neg', abre: 'material', ic: 'caixa' },
+    { tipo: 'mat-recusado', cor: 'neg', abre: 'material', ic: 'caixa' },   // 22 dez 2026: até ao «Visto» (ou 7 dias)
     { tipo: 'mat-decidir', cor: 'ama', abre: 'material', ic: 'caixa' },
     { tipo: 'cli-confirmar', cor: 'ama', abre: 'cliente', ic: 'obra' },
     { tipo: 'cli-enviar', cor: 'ama', abre: 'cliente', ic: 'obra' },
@@ -217,8 +218,13 @@
         if (bl) junta('trab-bloqueados', { titulo: pl(bl, 'trabalho bloqueado', 'trabalhos bloqueados'), sub: blc ? (blc === bl ? 'pelo cliente' : blc + ' pelo cliente') : 'Trabalhos em falta', valor: String(bl), estado: bl === 1 ? 'bloqueado' : 'bloqueados' }, bl);
       }
       if (ab.material && mat) {
-        var ma = num(mat.atrasados), dc = mat.decidir, ch = mat.chega;
+        var ma = num(mat.atrasados), dc = mat.decidir, ch = mat.chega, rc = mat.recusado;
         if (ma) junta('mat-atrasados', { titulo: pl(ma, 'material atrasado', 'materiais atrasados'), sub: 'Pedidos de material', valor: String(ma), estado: ma === 1 ? 'atrasado' : 'atrasados' }, ma);
+        if (rc && num(rc.n) > 0 && !pendSobre(rc.pedidoId, ['visto', 'reabrir'])) {
+          var nr = num(rc.n);
+          junta('mat-recusado', { titulo: nr === 1 ? 'Material recusado' : nr + ' materiais recusados', sub: [rc.texto, rc.motivo].filter(Boolean).join(' · ') + (nr > 1 ? ' · e mais ' + (nr - 1) : '') || 'Pedidos de material',
+            valor: String(nr), estado: 'recusado', pedidoId: rc.pedidoId || null }, nr);
+        }
         if (dc && num(dc.n) > 0 && !pendSobre(dc.pedidoId, ['aceitar', 'recusar'])) {
           var at = RE_DIA.test(String(dc.precisoAte || '')) ? dc.precisoAte : null, quem = primeiroNome(dc.autorNome), passou = !!(at && hoje && at < hoje);
           junta('mat-decidir', { titulo: num(dc.n) === 1 ? 'Material por decidir' : num(dc.n) + ' materiais por decidir',
