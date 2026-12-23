@@ -6,8 +6,8 @@
    - só com a funcionalidade `validar` (Edge + SQL de 15 dez); a Edge de antes (403 TOKEN_DE_AMBITO, 404) deixa-o fora nesta
      abertura, sem pedir o login; a conta que o servidor recusa (só de telemóvel, externa, só leitura) perde-o;
    - numa conta sem obras o Hoje é «N por validar» (casca.js, desenharValidar) só se houver alguma coisa à espera ou se a
-     conta aprova o nível 3 (`aprovaNivel3` do servidor; relevante()) — senão fica o Hoje de sempre; numa com obras, as
-     mesmas linhas entram no «Precisa de ti», a âmbar (juntarTi) e mais nada muda;
+     conta aprova o nível 3 (`aprovaNivel3` do servidor; relevante()) — senão fica o Hoje de sempre; numa com obras (o perfil
+     «Aprovador», 22 dez 2026), o mesmo cartão «Por validar» fixo no topo do Hoje (seccaoAprovador), com 3 linhas e «Ver tudo (N)», que some sem nada à espera (guarda o lugar enquanto se lê e durante o Desfazer);
    - a ordem dos fornecedores, o «mais barato» e o «proposta incompleta» são os do servidor (nada se compara aqui);
    - as decisões vão na fila única da casca (tipo 'val', por conta, no IndexedDB), com Desfazer de 5 s (com o aviso à vista
      nada sai); sem rede ficam «por enviar» e seguem sozinhas; 409 MUDOU relê e diz o que mudou; ACIMA_DO_SALDO pergunta
@@ -27,6 +27,9 @@
     var ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000;
     var S = novo();
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
+    var PF = {};        // os ecrãs dos perfis, por comando (22 dez 2026): 'avisar' é o do RH (rh-ecra.js), 'data' o das Compras (compras-ecra.js); os comandos deles vão nesta fila e abrem a folha deles
+    function doPerfil(q) { return Object.prototype.hasOwnProperty.call(PF, q.accao) ? PF[q.accao] : null; }
+    function campoPerfil(k) { var d = ativo() ? dados() : null; return (d && d[k]) || null; }
     var retidos = {};   // os comandos com o Desfazer à vista (a casca não os envia)
     function novo() { return { lendo: false, erro: '', fora: false, foraTexto: '', recusa: '', semLigacao: false, lidoMs: 0, leu: false, falhas: 0, timer: null, ger: 0, copia: null, aberto: '', obs: null, form: null }; }
 
@@ -81,6 +84,9 @@
       if (r.ok) {
         if (S.ger !== g0) { S.lidoMs = 0; return ler(true); }   // uma decisão teve resposta entretanto: lê-se outra vez
         var d = V.fundir(r.data);
+        // Comercial: uma falha passageira (listas `null`) não apaga a lista boa do mesmo dia.
+        var ant = copia() && copia().data && copia().data.comercial, novo = d && d.comercial;
+        if (ant && novo && ant.hoje === novo.hoje) ['followups', 'semResposta', 'nFollowups', 'nSemResposta'].forEach(function (k) { if (novo[k] == null) novo[k] = ant[k]; });
         if (d) guardar(d, d.lidoEm || new Date().toISOString());
         S.erro = ''; S.recusa = ''; S.semLigacao = false; S.falhas = 0; S.lidoMs = Date.now(); S.leu = true;
         redesenhar(); return;
@@ -97,7 +103,7 @@
       }
       redesenhar();
     }
-    function redesenhar() { K.redesenharHoje(); if (K.redesenharObras) K.redesenharObras(); redesenharFolha(); redesenharCriticos(); }
+    function redesenhar() { K.redesenharHoje(); if (K.redesenharObras) K.redesenharObras(); redesenharFolha(); redesenharCriticos(); Object.keys(PF).forEach(function (k) { PF[k].redesenhar(); }); }
 
     // ── O Hoje: o número, a secção «Por validar» e as linhas do «Precisa de ti» ──
     /** { n, t } do herói: «4 por validar»; sem saber, «–». */
@@ -116,13 +122,21 @@
       sec.setAttribute('aria-busy', 'true');
       for (var i = 0; i < 3; i++) { var r = el('div', 'mvb-linha hd-ti-sk'), t = el('span', 'mvb-linha-t'); r.setAttribute('aria-hidden', 'true'); r.appendChild(el('i', 'mv-sk mvb-selo')); t.appendChild(el('i', 'mv-sk w50')); t.appendChild(el('i', 'mv-sk w30')); r.appendChild(t); sec.appendChild(r); }
     }
-    /** O cartão «Por validar» do Hoje sem obras: uma linha por coisa (todas), o contador, e o que a página não sabe dito. */
-    function seccao() {
-      var d = dadosVista(), ls = V.itens(d);
+    /** O cartão «Por validar» do Hoje sem obras: uma linha por coisa (todas), o contador, e o que a página não sabe dito.
+        `max` (o Hoje de quem tem obras, 22 dez 2026): só as primeiras `max` e «Ver tudo (N)» no cabeçalho, que abre a folha com todas.
+        `o` (o RH, 22 dez 2026): { titulo, nada }, as palavras dele («Por confirmar»). */
+    function seccao(max, o) {
+      o = o || {};
+      var d = dadosVista(), ls = V.itens(d), mais = max > 0 && ls.length > max;
       var sec = el('section', 'mvb-cartao vld-sec'); sec.id = 'vld-sec'; sec.setAttribute('aria-labelledby', 'vld-sec-t');
-      var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, 'Por validar'); h2.id = 'vld-sec-t';
+      var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, o.titulo || 'Por validar'); h2.id = 'vld-sec-t';
       if (ls.length) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(ls.length))); }
-      h.appendChild(h2); sec.appendChild(h);
+      h.appendChild(h2);
+      if (mais) {
+        var vt = bt('mvb-cartao-lk', 'Ver tudo (' + ls.length + ')'); vt.id = 'b-vld-tudo'; vt.setAttribute('data-k', 'vld-tudo'); vt.setAttribute('aria-haspopup', 'dialog');
+        vt.setAttribute('aria-label', 'Ver tudo (' + ls.length + ') por validar'); vt.addEventListener('click', abrirTodos); h.appendChild(vt);
+      }
+      sec.appendChild(h);
       if (!d) {
         if (S.erro) sec.appendChild(el('p', 'mv-nada vld-msg', S.erro));
         else if (S.fora) sec.appendChild(el('p', 'mv-nada vld-msg', S.foraTexto));
@@ -135,25 +149,36 @@
       if (!ls.length) {
         var calmo = el('p', 'mvb-linha hd-ti-calmo'); calmo.id = 'vld-nada';
         var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); calmo.appendChild(ci);
-        calmo.appendChild(el('span', 'mvb-linha-t', certo() ? 'Nada por validar.' : 'Nada por validar, com o que este telemóvel sabe.')); sec.appendChild(calmo);
-      } else ls.forEach(function (x) { sec.appendChild(linha(x)); });
+        calmo.appendChild(el('span', 'mvb-linha-t', certo() ? (o.nada || 'Nada por validar.') : 'Nada por validar, com o que este telemóvel sabe.')); sec.appendChild(calmo);
+      } else (mais ? ls.slice(0, max) : ls).forEach(function (x) { sec.appendChild(linha(x)); });
       if (d.truncado) sec.appendChild(el('p', 'vld-nota', 'Há mais no computador: aqui só os primeiros.'));
       return sec;
     }
-    /** As linhas de «Por validar» no «Precisa de ti» de uma conta com obras: a âmbar, depois do vermelho e do âmbar que já
-        lá estão e antes do verde. `certo` só fica se a página também souber o que está por validar. */
-    function juntarTi(ls) {
-      if (!ativo()) return ls;
-      var d = dadosVista(), vs = V.itens(d).map(function (x) {
-        return { k: 'ti-' + x.k, vk: x.k, tipo: 'validar', cor: x.comErro ? 'neg' : 'ama', ic: x.tipo === 'ferias' ? 'cal' : 'lista', abre: 'validar', obraId: '', codigo: '', nome: 'Por validar', semObra: true,
-          titulo: x.titulo, sub: x.comErro ? 'não entrou · ' + x.sub : x.sub, valor: '', estado: 'por validar', dia: null, pedidoId: null };
-      });
-      var i = 0; while (i < ls.length && ls[i].cor !== 'pos') i++;
-      var r = ls.slice(0, i).concat(vs, ls.slice(i));
-      Object.defineProperty(r, 'certo', { value: !!ls.certo && (!!d || !S.lendo) && (certo() || !!S.fora) });
-      Object.defineProperty(r, 'lendo', { value: !!ls.lendo || (S.lendo && !d) });
-      Object.defineProperty(r, 'porSaber', { value: (ls.porSaber || 0) + (S.lendo && !d ? 1 : 0) });
-      return r;
+    /** O cartão «Por validar» fixo do Hoje de uma conta COM obras (o perfil «Aprovador»: o Gestor de Projeto e o Diretor de
+        Obra, 22 dez 2026): o mesmo cartão e as mesmas linhas do Diretor de Produção, por cima do «Precisa de ti», mas só as 3
+        primeiras e «Ver tudo (N)» (a folha com todas). Só quando há alguma coisa à espera (a leitura é a do servidor, que só
+        manda o que cabe a esta conta); sem nada, ou sem saber, não aparece (uma mensagem de «sem rede» em todas as contas que
+        nunca validam seria ruído). Dois casos guardam o lugar para o ecrã não saltar: enquanto se lê pela primeira vez neste
+        telemóvel (sem cópia), o esqueleto; e durante o Desfazer, o cartão fica mesmo que a última coisa já tenha saído. */
+    var NO_APROVADOR = 3;
+    function nRetidos() { return Object.keys(retidos).length; }
+    function haCartao() { var d = dadosVista(); return !!d && (V.itens(d).length > 0 || nRetidos() > 0); }
+    /** Uma leitura está por chegar (esta abertura ainda não leu, há rede e sessão, e nada a travou). */
+    function aLer() { return ativo() && !S.leu && K.online() && K.A.sessaoValida() && !S.erro && !S.semLigacao && !S.recusa; }
+    function seccaoAprovador() {
+      if (!ativo()) return null;
+      if (haCartao()) return seccao(NO_APROVADOR);
+      if (!dados() && aLer()) return seccao(NO_APROVADOR);   // sem cópia: o esqueleto das 3 linhas (seccao() desenha-o sem dados)
+      return null;
+    }
+    /** O que «Precisa de ti» sabe do «Por validar»: 'cartao' (há cartão à vista), 'lendo' (a leitura vem a caminho), 'saber'
+        (sem leitura certa e sem uma a caminho: sem rede, falhou, a sessão acabou) ou '' (a página SABE que não há nada). Só
+        com '' a linha calma «Nada à tua espera.» diz a verdade. */
+    function estadoTi() {
+      if (!ativo()) return '';
+      if (haCartao()) return 'cartao';
+      if (certo()) return '';
+      return aLer() ? 'lendo' : 'saber';
     }
 
     // ── Os Críticos (entrega 2, 15 dez 2026): o «Retrato do computador» (validar.js, fundirCriticos) ──
@@ -335,15 +360,17 @@
         ['Dias', n + (n === 1 ? ' dia' : ' dias') + (f.tipo === 'FERIAS' ? ' úteis' : '')], ['Passo', PASSO[f.etapa] || f.etapa || '—']]).id = 'vld-aus';
       if (semComandos()) nota(cc, 'Decidir pelo telemóvel ainda não está instalado no servidor: por agora, decide no computador.', 'vld-n-instalar');
     }
+    /** O aviso de uma aprovação: no passo do RH diz o que acontece a seguir (as férias ficam marcadas). */
+    function feitoAprovar(y) { return V.passoRH(y.x) ? 'Confirmado · ' + (y.x.nome ? y.x.nome + ' · ' : '') + (y.x.tipo === 'FERIAS' ? 'férias marcadas' : y.titulo) : 'Aprovado · ' + y.titulo; }
     function precisaSaldo(x) { return !!(x.x.acimaDoSaldo || x.paradoCode === 'ACIMA_DO_SALDO'); }
     function peFerias(p, x) {
       if (semComandos()) return;
       var w = el('div', 'mvb-pilha');
-      var b = bt('mvb-btn pri'); b.id = 'b-vld-aprovar'; b.appendChild(ic('ok')); b.appendChild(document.createTextNode('Aprovar'));
+      var b = bt('mvb-btn pri'); b.id = 'b-vld-aprovar'; b.appendChild(ic('ok')); b.appendChild(document.createTextNode(V.passoRH(x.x) ? 'Confirmar' : 'Aprovar'));   // o passo do RH é a confirmação final
       b.addEventListener('click', function () {
         var y = achar(x.k); if (!y) { K.fecharFolha(); K.toast('Isto já não está por decidir.'); return; }
         if (precisaSaldo(y)) { confirmarSaldo(y); return; }
-        K.fecharFolha(); comando({ tipo: 'ferias', item: y.x, accao: 'aprovar' }, 'Aprovado · ' + y.titulo);
+        K.fecharFolha(); comando({ tipo: 'ferias', item: y.x, accao: 'aprovar' }, feitoAprovar(y));
       });
       w.appendChild(b);
       var r = bt('mvb-btn'); r.id = 'b-vld-recusar'; r.appendChild(document.createTextNode('Recusar com motivo'));
@@ -358,7 +385,7 @@
         pe: function (p) {
           var w = el('div', 'mvb-pilha');
           var s = bt('mvb-btn pri', 'Aprovar na mesma'); s.id = 'b-vld-saldo-sim';
-          s.addEventListener('click', function () { var y = achar(x.k); K.fecharFolha(); if (!y) { K.toast('Isto já não está por decidir.'); return; } comando({ tipo: 'ferias', item: y.x, accao: 'aprovar', acimaDoSaldoVisto: true }, 'Aprovado · ' + y.titulo); });
+          s.addEventListener('click', function () { var y = achar(x.k); K.fecharFolha(); if (!y) { K.toast('Isto já não está por decidir.'); return; } comando({ tipo: 'ferias', item: y.x, accao: 'aprovar', acimaDoSaldoVisto: true }, feitoAprovar(y)); });
           var n = bt('mvb-btn', 'Voltar'); n.id = 'b-vld-saldo-nao'; n.addEventListener('click', function () { abrirItem(x.k); });
           w.appendChild(s); w.appendChild(n); p.appendChild(w);
         } });
@@ -375,9 +402,28 @@
       if (d) d.setAttribute('data-dono', 'val:' + k);
     }
     function abrirPrimeiro() { var l = itens(); if (!l.length) { K.toast(dadosVista() ? 'Nada por validar.' : 'Ainda não sei o que está por validar.'); return; } abrirItem(l[0].k); }
+    /** «Ver tudo (N)» do cartão do Aprovador: a folha com todas as linhas (cada uma abre a folha da decisão, no lugar desta). */
+    function corpoTodos(cc) {
+      var ls = itens();
+      if (!ls.length) { var n = el('p', 'mv-folha-txt', 'Nada por validar.'); n.id = 'vld-f-nada'; cc.appendChild(n); return; }
+      ls.forEach(function (x) { cc.appendChild(linha(x, 'vt-' + x.k)); });
+    }
+    function abrirTodos() {
+      var n = itens().length;
+      var d = K.folha({ b: true, alta: n > 6, titulo: 'Por validar · ' + n, corpo: corpoTodos,
+        depois: function () { return document.querySelector('#v-hoje [data-k="vld-tudo"]') || $('h-hola'); } });
+      if (d) d.setAttribute('data-dono', 'val-todos');
+    }
     function folhaDe(prefixo) { var d = $('folha-casca'); return d && d.open && String(d.getAttribute('data-dono') || '').indexOf(prefixo) === 0 ? d : null; }
     /** A folha aberta acompanha uma leitura ou um comando; se o que mostra saiu da lista, fecha e diz porquê. */
     function redesenharFolha() {
+      if (folhaDe('val-todos')) {   // a folha de «Ver tudo (N)»: acompanha as decisões e as leituras; sem nada, fecha
+        var ls = itens(), cl = $('fx-c'), ak = document.activeElement, kk = ak && cl.contains(ak) ? ak.getAttribute('data-k') : null, tp = cl.scrollTop;
+        if (!ls.length) { K.fecharFolha(); return; }
+        limpar(cl); corpoTodos(cl); $('fx-t').textContent = 'Por validar · ' + ls.length; cl.scrollTop = tp;
+        if (kk) { var yy = cl.querySelector('[data-k="' + kk + '"]'); if (yy) { try { yy.focus({ preventScroll: true }); } catch (e) { yy.focus(); } } }
+        return;
+      }
       if (!folhaDe('val:') || !S.aberto) return;
       var x = achar(S.aberto); if (!x) { K.fecharFolha(); K.toast('Isto já não está por validar.'); return; }
       var c = $('fx-c'), ae = document.activeElement, k = ae && c.contains(ae) ? ae.getAttribute('data-k') : null, top = c.scrollTop, p = $('fx-p');
@@ -455,9 +501,10 @@
     function soltar(it) {
       var tinha = retidos[it.id];
       delete retidos[it.id]; it.adiadoAte = '';
-      if (K.fila().indexOf(it) < 0) return false;
+      if (K.fila().indexOf(it) < 0) { if (tinha) redesenhar(); return false; }
       if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'val' && q.registoId === it.registoId && q.contaId === it.contaId && q.estado === 'parado'; }).forEach(tirarDaFila);
       K.guardarItem(it);
+      if (tinha) redesenhar();   // o Desfazer acabou: o cartão que o esperava pode já sair
       return true;
     }
     function retido(q) { return !!retidos[q.id]; }
@@ -466,6 +513,7 @@
       if (K.contaId() !== q.contaId) return;
       if (res.estado === 'entregue' || res.estado === 'parar') S.ger++;   // uma leitura em curso já não vale
       var c = copia();
+      if (q.accao !== 'mapa' && q.accao !== 'ferias') { var pf = doPerfil(q); if (pf) pf.aoResultado(q, res, c ? c.data : null); if (c && res.estado === 'entregue') gravarLs(c); if (res.estado === 'entregue' || res.estado === 'parar') { S.lidoMs = 0; ler(true); } redesenhar(); return; }
       if (res.estado === 'entregue') {
         if (c) { V.tirar(c.data, q.registoId); gravarLs(c); }
         var r = q.resposta || {};
@@ -484,7 +532,7 @@
       var est = parado ? (q.erro || 'Não entrou') : (emCurso ? 'A enviar…' : (adiado ? 'Segue daqui a nada' : (!K.A.sessaoValida() ? 'À espera de entrares' : (!K.online() ? 'À espera de rede' : (q.erro || 'Na fila')))));
       if (saiu && !emCurso) est += ' · pode já ter seguido';
       var acoes = [];
-      if (parado) acoes.push(['chev', 'Ver', function () { K.irHoje(); if (achar(q.registoId)) abrirItem(q.registoId); else K.toast('Já não está por validar.'); }]);
+      if (parado) acoes.push(['chev', 'Ver', function () { var pf = doPerfil(q); if (pf) { pf.verDaFila(q); return; } K.irHoje(); if (achar(q.registoId)) abrirItem(q.registoId); else K.toast('Já não está por validar.'); }]);
       else acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } K.largarToastDe(q.id); soltar(q); K.drenar(true); }]);
       return { ic: 'ok', titulo: V.tituloItem(q), resumo: V.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado || !saiu };
     }
@@ -493,9 +541,11 @@
     return {
       disponivel: disponivel, ativo: ativo, recusado: recusado, certo: certo,
       criticos: criticos, temCriticos: temCriticos, seccaoCriticos: seccaoCriticos, abrirCriticos: abrirCriticos, estadoObra: estadoObra,
-      ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: seccao, juntarTi: juntarTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
+      ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: seccao, seccaoAprovador: seccaoAprovador, estadoTi: estadoTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: V.tituloItem,
+      ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, itens: itens, comando: comando, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
+      pecas: { esqueleto: esqueleto, faixa: faixa, campos: campos, nota: nota },
       aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },
     };
   }

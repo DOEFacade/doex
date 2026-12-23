@@ -422,7 +422,7 @@
       o = o || {};
       var r = o.rascunho ? R[o.rascunho] : (o.loc === undefined && !o.tfs ? meusRascunhos()[0] : null);
       if (r && r.contaId !== K.contaId()) r = null;
-      if (!ob && !r) { K.toast('Ainda não estás em nenhuma obra. Fala com o GP ou com o Diretor de Obra.'); return; }
+      if (!ob && !r) { K.toast(K.semObraTxt()); return; }
       gravarRascunhoJa();
       if (r) { S.form = B.formDoRascunho(r); S.form.doRascunho = r.guardadoEm; ob = S.form.obraId; }
       else { var auto = o.loc === undefined, loc = auto ? ultimaLoc(ob) : o.loc; S.form = B.formNovo({ obraId: ob, loc: loc, locAuto: auto && !!loc, tfs: o.tfs }); S.form.rid = idRascunho(); }

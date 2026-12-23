@@ -194,8 +194,8 @@
   // ── Vistas, cabeçalho e progresso ──
   // As vistas: as da ocorrência (login, registo, envio) e as da casca (casca.js). Cada uma diz que barra tem em baixo:
   // a do formulário (por cima da barra de destinos, com «‹ Hoje» no cabeçalho) ou, no Hoje, a barra de destinos.
-  var VISTAS = ['v-login', 'v-registo', 'v-envio', 'v-hoje', 'v-diario', 'v-dia-envio', 'v-diario7', 'v-fila', 'v-tf', 'v-tf-form', 'v-tf-envio', 'v-bc', 'v-bc-form', 'v-bc-envio', 'v-pm', 'v-pm-form', 'v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-pes-horas', 'v-pes-hora-form', 'v-pes-atrasos', 'v-obras', 'v-conta', 'v-obra-ler', 'v-tarefas', 'v-fabrica'];   // + o Pessoal (pessoal-ecra.js, F1; o pedido e o «Feito» da F2; o formulário das despesas da F3); Obras e Conta (casca.js, 24 nov 2026)
-  var BARRA_DE = { 'v-registo': 'barra-reg', 'v-envio': 'barra-env', 'v-diario': 'barra-dia', 'v-dia-envio': 'barra-dia-env', 'v-diario7': 'barra-d7', 'v-tf-form': 'barra-tf', 'v-tf-envio': 'barra-tf-env', 'v-bc-form': 'barra-bc', 'v-bc-envio': 'barra-bc-env', 'v-pm': 'barra-pm-l', 'v-pm-form': 'barra-pm', 'v-pes-form': 'barra-pes', 'v-pes-feito': 'barra-pes-feito', 'v-pes-desp-form': 'barra-pes-desp', 'v-pes-hora-form': 'barra-pes-hora' };   // v-tf e v-bc (as listas) não têm barra em baixo
+  var VISTAS = ['v-login', 'v-registo', 'v-envio', 'v-hoje', 'v-diario', 'v-dia-envio', 'v-diario7', 'v-fila', 'v-tf', 'v-tf-form', 'v-tf-envio', 'v-bc', 'v-bc-form', 'v-bc-envio', 'v-pm', 'v-pm-form', 'v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-pes-horas', 'v-pes-hora-form', 'v-pes-atrasos', 'v-obras', 'v-conta', 'v-obra-ler', 'v-tarefas', 'v-fabrica', 'v-ausencias', 'v-chegar', 'v-pedidos', 'v-propostas', 'v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos'];   // + o Pessoal (pessoal-ecra.js, F1; o pedido e o «Feito» da F2; o formulário das despesas da F3); Obras e Conta (casca.js, 24 nov 2026)
+  var BARRA_DE = { 'v-registo': 'barra-reg', 'v-envio': 'barra-env', 'v-diario': 'barra-dia', 'v-dia-envio': 'barra-dia-env', 'v-diario7': 'barra-d7', 'v-tf-form': 'barra-tf', 'v-tf-envio': 'barra-tf-env', 'v-bc-form': 'barra-bc', 'v-bc-envio': 'barra-bc-env', 'v-pm': 'barra-pm-l', 'v-pm-form': 'barra-pm', 'v-pes-form': 'barra-pes', 'v-pes-feito': 'barra-pes-feito', 'v-pes-desp-form': 'barra-pes-desp', 'v-pes-hora-form': 'barra-pes-hora', 'v-arm-oc': 'barra-arm-oc', 'v-arm-pt': 'barra-arm-pt' };   // v-tf e v-bc (as listas) não têm barra em baixo
   /** A barra do sistema (theme-color) da cor do que está por baixo dela (direcção B, 7 dez 2026): no Hoje, o petróleo do
       herói (--mv-heroi-a); na entrada, o fundo dela (--mv-ent-fundo); nos outros ecrãs, a de sempre (as metas do index.html,
       uma por tema). A cor sai do token do tema à vista; quando o sistema muda de tema, volta a ler-se. */
@@ -234,6 +234,8 @@
   }
   function obrasDaSessao() { return (est.sessao && Array.isArray(est.sessao.obras)) ? est.sessao.obras : []; }
   function obraDe(id) { return id ? obrasDaSessao().filter(function (o) { return o.id === id; })[0] || null : null; }
+  /** «OP 26-109 · Alcântara Offices» (na fábrica) ou «ALC · Alcântara Offices»: a ordem de uma ocorrência. */
+  function ordemTexto(r) { return M.naFabrica(r) ? (r.op ? [r.op.rotulo, r.op.obra && r.op.obra.nome].filter(Boolean).join(' · ') : '') : obraTexto(r.projectId); }
   function obraTexto(id) { var o = obraDe(id); return o ? (o.codigo ? o.codigo + ' · ' + o.nome : o.nome) : ''; }
   function desenharCabecalho() {
     var s = est.sessao, nome = (s && s.nome) || '';
@@ -244,19 +246,19 @@
     if (C && C.ehCasca(est.vista)) { $('cab-t').textContent = C.titulo(est.vista); $('quem').textContent = ''; return; }
     $('conta-ini').textContent = M.iniciais(nome) || '·';
     $('conta').setAttribute('aria-label', 'Conta' + (nome ? ': ' + nome : ''));
-    if (est.vista === 'v-envio') { $('cab-t').textContent = 'Ocorrência'; $('quem').textContent = obraTexto(est.envioObra); return; }
+    if (est.vista === 'v-envio') { $('cab-t').textContent = 'Ocorrência'; $('quem').textContent = est.envioObra; return; }
     $('cab-t').textContent = 'Nova ocorrência';
-    $('quem').textContent = est.rolou && est.rasc ? (obraTexto(est.rasc.projectId) || 'Obra por escolher') : 'DOE Facade' + (nome ? ' · ' + nome : '');
+    $('quem').textContent = est.rolou && est.rasc ? (ordemTexto(est.rasc) || (M.naFabrica(est.rasc) ? 'OP por escolher' : 'Obra por escolher')) : 'DOE Facade' + (nome ? ' · ' + nome : '');
   }
   function aoRolar() {
     if (est.vista !== 'v-registo') return;
-    var s = $('sec-obra'), c = $('prog').hidden ? $('cab') : $('prog');
+    var s = $(est.rasc && M.naFabrica(est.rasc) ? 'sec-op' : 'sec-obra'), c = $('prog').hidden ? $('cab') : $('prog');
     var rolou = !!(s && c && s.getBoundingClientRect().bottom < c.getBoundingClientRect().bottom);
     if (rolou !== est.rolou) { est.rolou = rolou; desenharCabecalho(); }
   }
   function desenharProgresso() {
     var r = est.rasc; if (!r) return;
-    var segs = [!!r.projectId, M.temClassificacao(r), !!String(r.texto || '').trim(), r.fotos.length > 0];
+    var segs = [M.naFabrica(r) ? !!r.op : !!r.projectId, M.temClassificacao(r), !!String(r.texto || '').trim(), r.fotos.length > 0];
     Array.prototype.forEach.call($('prog').children, function (i, k) { i.className = segs[k] ? 'on' : ''; });
     $('prog').setAttribute('aria-label', segs.filter(Boolean).length + ' de 4 partes preenchidas');
   }
@@ -340,7 +342,36 @@
     t.appendChild(cod); b.appendChild(t);
     return { linha: b, t: t, cod: cod };
   }
+  // ── A ocorrência da fábrica (22 dez 2026, operário): «Onde» (só a quem tem também obras), a OP, e a obra que vem dela ──
+  function fabrica() { return C && C.fabrica ? C.fabrica() : null; }
+  function desenharOnde() {
+    var r = est.rasc, f = fabrica(), obras = obrasDaSessao().length;
+    if (f && (!r.onde || !obras)) r.onde = obras ? 'obra' : 'fabrica';   // quem tem obras parte sempre delas: «Na fábrica» só por omissão no Hoje do operário, que não as tem
+    if (!f && M.naFabrica(r) && !r.op) r.onde = '';   // já não é da fábrica: a obra, como sempre
+    var fab = M.naFabrica(r);
+    $('sec-onde').hidden = !(f && obras); $('sec-op').hidden = !fab;
+    $('b-onde-fab').setAttribute('aria-pressed', String(fab)); $('b-onde-obra').setAttribute('aria-pressed', String(!fab));
+    $('texto').placeholder = fab ? 'O que viu e onde.' : 'Material, fabrico ou montagem: o que viu e onde.';
+    if (!fab) return;
+    var box = $('op-linha'), b = botao('mv-obra'), i = el('span', 'mv-obra-ic'), t = el('span', 'mv-obra-t'), a = el('span', 'mv-obra-acc'); box.textContent = '';
+    b.id = 'b-op'; if (!r.op) b.classList.add('vazia');
+    i.appendChild(icone('lista')); b.appendChild(i);
+    t.appendChild(el('span', 'mv-obra-n', r.op ? [r.op.rotulo, r.op.desc].filter(Boolean).join(' · ') : 'Escolher a OP')); t.appendChild(el('span', 'mv-obra-cod', r.op ? 'Toca para trocar a OP' : 'A obra aparece sozinha')); b.appendChild(t);
+    a.appendChild(icone('chev')); b.appendChild(a);
+    b.addEventListener('click', function () { if (!fabrica()) { mostrarErro('e-op', 'A lista das OP aparece quando houver rede.'); return; } C.escolherOp(r.op ? r.op.id : '', escolherOp, function () { return $('b-op'); }); });
+    box.appendChild(b);
+  }
+  function escolherOp(op) { est.rasc.op = op; mostrarErro('e-op', ''); mudou(); desenharObra(); desenharProgresso(); desenharBarra(); }
+  function mudarOnde(onde) { if (est.rasc.onde === onde) return; est.rasc.onde = onde; mostrarErro('e-op', ''); mostrarErro('e-obra', ''); mudou(); desenharObra(); desenharProgresso(); desenharBarra(); }
   function desenharObra() {
+    desenharOnde();
+    $('sec-obra').hidden = M.naFabrica(est.rasc) && !est.rasc.op;
+    if (M.naFabrica(est.rasc)) {
+      var bo = $('obra-linha'), ob = (est.rasc.op && est.rasc.op.obra) || {}, y = linhaObra(null, false); bo.textContent = '';
+      y.t.insertBefore(el('span', 'mv-obra-n', ob.nome || ob.codigo || ''), y.cod);
+      if (ob.codigo) y.cod.appendChild(el('code', null, ob.codigo)); y.cod.appendChild(el('span', null, 'vem da OP'));
+      bo.appendChild(y.linha); return;
+    }
     var box = $('obra-linha'); box.textContent = '';
     var obras = obrasDaSessao(), o = obraDe(est.rasc.projectId), x;
     if (!obras.length) {
@@ -426,7 +457,7 @@
     if ($('texto').value !== (r.texto || '')) $('texto').value = r.texto || '';
     desenharContador();
     desenharObra(); desenharClassif(); desenharFotos();
-    ['e-obra', 'e-fotos', 'e-texto'].forEach(function (i) { mostrarErro(i, ''); });
+    ['e-op', 'e-obra', 'e-fotos', 'e-texto'].forEach(function (i) { mostrarErro(i, ''); });
     ir('v-registo');
     desenharProgresso(); desenharBarra();
   }
@@ -880,7 +911,7 @@
   function desenharEnvio(r, res) {
     var c = M.contarFotos(r), selo = $('e-selo'), num = $('e-num'), sub = $('e-sub');
     var retry = $('e-retry'), corr = $('e-corrigir'), nova = $('e-nova'), box = $('ev-fotos');
-    est.vistaId = r.id; est.envioObra = r.projectId;
+    est.vistaId = r.id; est.envioObra = ordemTexto(r);
     selo.textContent = ''; num.hidden = true; $('e-ref-r').hidden = $('e-ref').hidden = true; $('e-recibo').hidden = true; $('e-calmo').hidden = true;
     mostrarErro('e-erro', '');
     retry.hidden = corr.hidden = true; [retry, corr, nova].forEach(function (b) { b.className = 'mv-btn'; });
@@ -896,7 +927,7 @@
     var titulo;
     if (r.estado === 'entregue') {
       marcarSelo('', 'ok', 'Recebida'); titulo = 'Recebida'; verNum();
-      var o = obraDe(r.projectId);
+      var o = M.naFabrica(r) ? { nome: ordemTexto(r) } : obraDe(r.projectId);
       sub.textContent = [o ? o.nome : '', M.textoHora(r.recebidaEm || r.entregueEm, new Date())].filter(Boolean).join(' · ');
       desenharRecibo(r); $('e-calmo').hidden = false;
       nova.className = 'mv-btn pri';
@@ -1013,6 +1044,7 @@
   function tentarDeNovo(r) { r.parado = false; r.tentativas = 0; r.fotos.forEach(function (f) { if (f.estado === 'erro') f.estado = 'espera'; }); desenharEnvio(r, null); drenar(true); }
 
   function irParaFalta(fl) {
+    if (fl.campo === 'op') { var bp = $('b-op'); if (bp) bp.click(); return; }
     if (fl.campo === 'obra') { var b = $('b-obra'); if (b) b.click(); else mostrarErro('e-obra', 'Não há obras ativas na tua conta. Entra outra vez para atualizar a lista.'); return; }
     if (fl.campo === 'texto') {
       var t = $('texto');
@@ -1026,10 +1058,10 @@
   var aoEnviar = M.umaVez(async function () {
     var r = est.rasc;
     r.texto = $('texto').value;
-    ['e-obra', 'e-fotos', 'e-texto'].forEach(function (i) { mostrarErro(i, ''); });
+    ['e-op', 'e-obra', 'e-fotos', 'e-texto'].forEach(function (i) { mostrarErro(i, ''); });
     var fl = M.faltaParaEnviar(r, est.aPreparar);
     if (fl) { est.tentou = true; desenharBarra(); irParaFalta(fl); return; }   // o botão não fica mudo: diz o que falta e leva lá
-    lsGravar(LS_OBRA, r.projectId);
+    if (!M.naFabrica(r)) lsGravar(LS_OBRA, r.projectId);
     var dono = contaAtual();
     $('b-enviar').disabled = true;   // clique duplo: enquanto guarda, a segunda vez é ignorada (umaVez) e o botão fica parado
     M.congelar(r, new Date());
@@ -1051,7 +1083,7 @@
     est.vistaId = '';
     desenharRegisto();
     var u = r.ultimo;
-    if (u && u.mensagem && u.campo) mostrarErro(u.campo === 'obra' ? 'e-obra' : (u.campo === 'fotos' ? 'e-fotos' : 'e-texto'), u.mensagem);   // o que o servidor recusou, ao pé do campo
+    if (u && u.mensagem && u.campo) mostrarErro(u.campo === 'op' ? 'e-op' : u.campo === 'obra' ? 'e-obra' : (u.campo === 'fotos' ? 'e-fotos' : 'e-texto'), u.mensagem);   // o que o servidor recusou, ao pé do campo
   }
   function reabrirComoForm(r) {
     M.reabrir(r); r.parado = false;
@@ -1071,6 +1103,7 @@
       api: function () { return API; }, icone: icone, focar: focar, ir: ir, vista: function () { return est.vista; }, medirBarra: medirBarra,
       gravarJa: gravarJa, semArmazem: function () { return est.semArmazem; },
       abrirOcorrencia: function () { novaOcorrencia(); },
+      fabricaMudou: function () { if (est.vista === 'v-registo' && est.rasc) { desenharObra(); desenharProgresso(); desenharBarra(); } },   // o operário: a lista das OP chegou
       verOcorrencia: function (id) { var r = est.pend.filter(function (x) { return x.id === id; })[0]; if (r) desenharEnvio(r, r.ultimo || null); },
       temRascunho: function () { return !!(est.rasc && est.rasc.estado === 'rascunho' && !M.rascunhoVazio(est.rasc)); },
       ocorrenciasPorEnviar: function () { return { pend: listaPendentes().filter(function (r) { return M.ehDaConta(r, contaAtual()); }), alheios: est.alheios.slice(), rascunho: est.rasc && est.rasc.estado === 'rascunho' && !M.rascunhoVazio(est.rasc) ? est.rasc : null }; },
@@ -1205,6 +1238,7 @@
     $('c-outro').addEventListener('click', function () { est.verGrade = true; desenharClassif(); focar($('c-produtos').querySelector('.mv-tile[aria-pressed="false"]')); });
     $('c-feito').addEventListener('click', function () { est.verGrade = false; desenharClassif(); focar($('c-outro')); });
     $('b-enviar').addEventListener('click', aoEnviar);
+    $('b-onde-fab').addEventListener('click', function () { mudarOnde('fabrica'); }); $('b-onde-obra').addEventListener('click', function () { mudarOnde('obra'); });
     $('f-login').addEventListener('submit', function (ev) { ev.preventDefault(); entrarComForm(); });
     $('l-ver').addEventListener('click', verPalavraPasse);
     $('dica-fechar').addEventListener('click', fecharDica);

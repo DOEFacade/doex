@@ -269,10 +269,16 @@
   }
   /** Vazio = nada que a pessoa tenha feito: sem texto, sem fotos, sem produto escolhido e sem obra escolhida à mão
       (a obra que vem da memória, do link ou por ser a única não conta: o formulário novo já a traz). */
-  function rascunhoVazio(r) { return !String(r.texto || '').trim() && !(r.fotos || []).length && !(Array.isArray(r.tipoProduto) && r.tipoProduto.length) && !r.obraEscolhida; }
+  function rascunhoVazio(r) { return !String(r.texto || '').trim() && !(r.fotos || []).length && !(Array.isArray(r.tipoProduto) && r.tipoProduto.length) && !r.obraEscolhida && !(naFabrica(r) && r.op); }
+  // ── A ocorrência da fábrica (22 dez 2026, operário): indica a OP, e a obra vem dela (no servidor). `onde`: 'fabrica' ou 'obra'
+  // (sem ele, obra, como sempre); `op`: { id, rotulo, desc, obra: { codigo, nome } }, o que a lista dizia quando se escolheu. ──
+  function naFabrica(r) { return !!r && r.onde === 'fabrica'; }
+  /** { codigo, nome } para as linhas de «Por enviar»: o rótulo da OP. null se não é da fábrica ou ainda não tem OP. */
+  function ordemDaFabrica(r) { return naFabrica(r) && r.op ? { codigo: r.op.rotulo, nome: r.op.desc || '' } : null; }
   function marcarCaptura(r, agora) { if (!r.capturadoEm) r.capturadoEm = (agora instanceof Date ? agora : new Date()).toISOString(); return r; }
   function podeEnviar(r) {
-    if (!r.projectId) return { ok: false, campo: 'obra', motivo: 'Escolhe a obra.' };
+    if (naFabrica(r)) { if (!(r.op && r.op.id)) return { ok: false, campo: 'op', motivo: 'Escolhe a OP.' }; }
+    else if (!r.projectId) return { ok: false, campo: 'obra', motivo: 'Escolhe a obra.' };
     var t = String(r.texto || '').trim();
     if (!t) return { ok: false, campo: 'texto', motivo: 'Escreve o que se passa.' };
     if (t.length > LIMITES.descricao) return { ok: false, campo: 'texto', motivo: 'O texto tem mais de ' + LIMITES.descricao + ' caracteres.' };
@@ -286,6 +292,7 @@
   function faltaParaEnviar(r, aPreparar) {
     var p = podeEnviar(r);
     if (!p.ok && p.campo === 'obra') return { campo: 'obra', texto: 'Falta escolher a obra' };
+    if (!p.ok && p.campo === 'op') return { campo: 'op', texto: 'Escolhe a OP para poder enviar' };
     if (aPreparar > 0) return { campo: 'fotos', texto: 'A preparar a foto…', espera: true };
     if (p.ok) return null;
     if (p.campo === 'texto' && !String(r.texto || '').trim()) return { campo: 'texto', texto: 'Falta escrever o que se passa' };
@@ -339,6 +346,7 @@
       id: r.id, projectId: r.projectId, descricao: String(r.texto || '').trim(), capturadoEm: r.capturadoEm,
       fotos: r.fotos.map(function (f) { return { n: f.n, sha256: f.sha256, tipo: f.tipo, tamanho: f.tamanho }; }),
     };
+    if (naFabrica(r)) { corpo.opId = r.op ? r.op.id : ''; delete corpo.projectId; }   // a obra vem da OP, no servidor
     // Só vai o que a pessoa escolheu (e é válido). Sem escolha, o corpo é o de sempre.
     var c = classificacaoDe(r);
     if (c.tipoProduto.length) { corpo.tipoProduto = c.tipoProduto; if (Object.keys(c.defeitos).length) corpo.defeitos = c.defeitos; }
@@ -378,11 +386,13 @@
       case 'LIMITE_DIARIO': return { accao: 'parar', texto: 'Atingiste o limite de hoje. Fala com o gabinete.' };
       case 'DB_INDISPONIVEL': return { accao: 'repetir', texto: 'O servidor está ocupado. Guardada no telemóvel; tento outra vez.', retryAfter: e.retryAfter || 0 };
       case 'OBRA_INVALIDA': return { accao: 'corrigir', relogin: true, texto: 'Essa obra já não está ativa. Entra outra vez para atualizar a lista de obras.' };
+      case 'OP_INVALIDA': case 'OP_SEM_OBRA': return { accao: 'corrigir', campo: 'op', texto: m || 'Essa OP já não se pode escolher. Escolhe outra.' };
+      case 'OPERARIO_POR_INSTALAR': return { accao: 'repetir', texto: 'O servidor ainda não recebe as ocorrências da fábrica. Guardada no telemóvel; tento mais tarde.', retryAfter: e.retryAfter || 0 };
       case 'ID_EM_USO': return { accao: 'novo-id', texto: 'Identificador repetido; gero outro.' };
       case 'ID_INVALIDO': return { accao: 'parar', texto: 'Erro interno da página (identificador). Avisa o gabinete.' };
       case 'ID_ALHEIO': return { accao: 'parar', texto: 'Esta ocorrência foi iniciada por outra conta. Entra com essa conta para a terminar.' };
       case 'TEXTO_PERIGOSO': return { accao: 'corrigir', campo: 'texto', texto: m || 'O texto tem uma parte que não posso gravar. Tira-a e tenta de novo.' };
-      case 'VALIDATION_ERROR': return { accao: 'corrigir', campo: d.campo === 'projectId' ? 'obra' : (d.campo === 'descricao' ? 'texto' : d.campo), texto: m || 'Há um campo por corrigir.' };
+      case 'VALIDATION_ERROR': return { accao: 'corrigir', campo: d.campo === 'projectId' ? 'obra' : d.campo === 'opId' ? 'op' : (d.campo === 'descricao' ? 'texto' : d.campo), texto: m || 'Há um campo por corrigir.' };
       case 'CORPO_GRANDE': return { accao: 'parar', texto: 'O pedido ficou demasiado grande. Avisa o gabinete.' };
       case 'FOTO_GRANDE': return { accao: 'corrigir', campo: 'fotos', texto: 'Uma das fotos é demasiado grande (máximo 5 MB). Tira-a outra vez.' };
       case 'FOTO_TIPO': return { accao: 'corrigir', campo: 'fotos', texto: 'Uma das fotos tem um formato que o servidor não aceita. Tira-a no formato mais compatível (JPEG).' };
@@ -537,7 +547,7 @@
     definirClassificacao: definirClassificacao, classificacaoDisponivel: classificacaoDisponivel, defeitosDe: defeitosDe, classificacaoDe: classificacaoDe,
     temClassificacao: temClassificacao, alternarProduto: alternarProduto, escolherDefeito: escolherDefeito, semDefeito: semDefeito, resumoClassificacao: resumoClassificacao,
     escolherProduto: escolherProduto, juntarProduto: juntarProduto, tirarProduto: tirarProduto,
-    novoRascunho: novoRascunho, rascunhoVazio: rascunhoVazio, marcarCaptura: marcarCaptura, podeEnviar: podeEnviar,
+    naFabrica: naFabrica, ordemDaFabrica: ordemDaFabrica, novoRascunho: novoRascunho, rascunhoVazio: rascunhoVazio, marcarCaptura: marcarCaptura, podeEnviar: podeEnviar,
     faltaParaEnviar: faltaParaEnviar, iniciais: iniciais, filtrarObras: filtrarObras, textoHora: textoHora, textoDia: textoDia,
     podeAcrescentarFoto: podeAcrescentarFoto, congelar: congelar, reabrir: reabrir, corpoEntrada: corpoEntrada,
     contarFotos: contarFotos, textoEstado: textoEstado, mensagemErro: mensagemErro, esperaRetry: esperaRetry,

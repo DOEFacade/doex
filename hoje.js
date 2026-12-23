@@ -88,7 +88,7 @@
     if (pend) h.pend = pend;
     var util = D.diaUtil(ctx.hoje, ctx.feriados), fech = !!ctx.fechado || !!(o && o.diario && o.diario.aberto === false);   // 18 nov 2026: diario.aberto (GET /movel/hoje); ausente = aberto
     return { id: String(o.id), codigo: String(o.codigo || ''), nome: String(o.nome || ''), serie: s, util: util, tem: h.tem, homensHoje: h.tem ? h.total : null,
-      pend: pend, fechado: fech, porFazer: !fech && util && !h.tem && !pend, trabalhos: o.trabalhos || null, cliente: o.cliente || null, material: o.material || null,
+      pend: pend, fechado: fech, porFazer: !fech && util && !h.tem && !pend, trabalhos: o.trabalhos || null, cliente: o.cliente || null, material: o.material || null, saidas: Array.isArray(o.saidas) ? o.saidas : null,
       problema: o.problema === 'semResposta' || o.problema === 'atrasados' ? o.problema : null };
   }
   /** Uma palavra com cor: só o mais grave. rank 0 pede atenção primeiro (é a ordem da página Obras). */
@@ -122,7 +122,7 @@
 
   // ── «Precisa de ti» (fatia 2 do Hoje 2026-11; decisões do Pedro de 25 nov 2026; protótipo DOEX-Telemovel-Hoje-Fatia2-Prototipo.html) ──
   // Os tipos, pela ordem em que aparecem dentro da cor (vermelho, âmbar, verde). `ic`: o ícone da linha; `abre`: a lista que o
-  // toque abre (trabalhos, cliente, material): sem ela nesta página, a linha não aparece.
+  // toque abre (trabalhos, cliente, material): sem ela nesta página, a linha não aparece; `null`: a linha não se toca.
   var TIPOS_TI = [
     { tipo: 'cli-sem-resposta', cor: 'neg', abre: 'cliente', ic: 'obra' },
     { tipo: 'trab-atrasados', cor: 'neg', abre: 'trabalhos', ic: 'falta' },
@@ -133,6 +133,7 @@
     { tipo: 'cli-enviar', cor: 'ama', abre: 'cliente', ic: 'obra' },
     { tipo: 'trab-bloqueados', cor: 'ama', abre: 'trabalhos', ic: 'falta' },
     { tipo: 'mat-chega', cor: 'pos', abre: 'material', ic: 'camiao' },
+    { tipo: 'arm-saiu', cor: 'pos', abre: null, ic: 'camiao' },   // 22 dez 2026: o PT que o armazém deu por saído; só informa (não há ecrã do PT no telemóvel)
   ];
   var RANK_COR = { neg: 0, ama: 1, pos: 2 };
   /** O dia mais antigo dos pontos do cliente que passam no filtro (ou null). */
@@ -236,6 +237,17 @@
           junta('mat-chega', { titulo: ch.texto ? 'Chega hoje: ' + ch.texto : (num(ch.n) === 1 ? 'Chega hoje' : num(ch.n) + ' materiais chegam hoje'),
             sub: [ch.texto ? q : '', mais > 0 ? 'e mais ' + pl(mais, 'material', 'materiais') : ''].filter(Boolean).join(' · ') || 'Pedidos de material', valor: 'Hoje', estado: 'a caminho', pedidoId: ch.pedidoId || null }, num(ch.n));
         }
+      }
+      // o que o armazém deu por saído (22 dez 2026) e ainda não chegou. O dia é o da descarga escrita no PT; sem ela não se promete nenhum
+      if (m.saidas && m.saidas.length) {
+        var sd = m.saidas.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return (a.x.chega === hoje ? 0 : 1) - (b.x.chega === hoje ? 0 : 1) || a.i - b.i; }).map(function (y) { return y.x; });
+        var s1 = sd[0], nv = num(s1.volumes), ch1 = RE_DIA.test(String(s1.chega || '')) ? s1.chega : null, vem = !!ch1 && ch1 >= hoje;
+        var saiuA = [s1.dia === hoje ? 'hoje' : 'a ' + D.textoDiaMes(s1.dia), s1.saiuAs ? 'às ' + s1.saiuAs : ''].filter(Boolean).join(' ');
+        var rot = !vem ? 'Saiu da fábrica: ' : ch1 === hoje ? 'Chega hoje: ' : D.difDias(hoje, ch1) === 1 ? 'Chega amanhã: ' : 'Chega a ' + D.textoDiaMes(ch1) + ': ';
+        junta('arm-saiu', { titulo: sd.length > 1 ? sd.length + ' transportes a caminho' : rot + String(s1.numero || 'transporte'),
+          sub: sd.length > 1 ? sd.slice(0, 3).map(function (x) { return x.numero + (x.chega === hoje ? ' (chega hoje)' : ''); }).join(' · ')
+            : [nv ? pl(nv, 'volume', 'volumes') : '', (vem ? 'saiu da fábrica ' : '') + saiuA, ch1 && !vem ? 'devia ter chegado a ' + D.textoDiaMes(ch1) : ''].filter(Boolean).join(' · '),
+          valor: vem ? (ch1 === hoje ? 'Hoje' : D.textoDiaMes(ch1)) : '', estado: 'a caminho' }, sd.length);
       }
     });
     l.sort(function (a, b) {

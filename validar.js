@@ -55,7 +55,16 @@
     TEXTO_PERIGOSO: 'O texto tem uma parte que não posso gravar. Tira-a.',
     TRANSICAO_INVALIDA: 'Já não se pode decidir isto.',
   };
-  var PARAR = ['MUDOU', 'MESMA_PESSOA', 'SEM_PERMISSAO', 'RECUSADA', 'NAO_ENCONTRADO', 'SEM_DECISAO', 'ACIMA_DO_SALDO', 'ID_EM_USO', 'ID_ALHEIO', 'ID_INVALIDO',
+  // ── O perfil do RH (22 dez 2026, rh.js): os ausentes, as férias paradas e o comando «Avisar a chefia» ──
+  // A lógica vive em rh.js, que se liga aqui (ligarRh); sem esse ficheiro, o campo `rh` da leitura ignora-se e nada muda.
+  // O perfil das Compras (22 dez 2026, compras.js) liga-se da mesma maneira: cada perfil traz um campo da leitura (`rh`, `compras`,
+  // `comercial`) e um comando da fila (`avisar`, `data`, `nota`), com as mesmas funções (fundir, paraGuardar, campos, corpo, resposta, mudou, mensagem, entregue).
+  var PERFIS = {}, COMANDOS = {};
+  function ligar(campo, accao, x) { PERFIS[campo] = x; COMANDOS[accao] = x; }
+  function ligarRh(x) { ligar('rh', 'avisar', x); }
+  /** O perfil a que um comando da fila pertence, ou null (um mapa ou uma ausência). */
+  function doPerfil(q) { return (q && Object.prototype.hasOwnProperty.call(COMANDOS, q.accao) && COMANDOS[q.accao]) || null; }
+  var PARAR = ['CHEFIA_SEM_APP', 'SEM_RH', 'SEM_COMPRAS', 'SEM_COMERCIAL', 'DATA_INVALIDA', 'MUDOU', 'MESMA_PESSOA', 'SEM_PERMISSAO', 'RECUSADA', 'NAO_ENCONTRADO', 'SEM_DECISAO', 'ACIMA_DO_SALDO', 'ID_EM_USO', 'ID_ALHEIO', 'ID_INVALIDO',
     'TEXTO_PERIGOSO', 'TRANSICAO_INVALIDA', 'VALIDATION_ERROR', 'FORBIDDEN', 'SEM_PESSOAL', 'SEM_VALIDAR', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA'];
   /** As palavras das decisões de um mapa (MAPA_APROV_ESTADOS do computador; ROTULOS_ESTADO_DECISAO do servidor). */
   var ESTADO_MAPA = { APROVADO: 'Validado', APROVADO_OBS: 'Validado com observações', REJEITADO: 'Devolvido' };
@@ -93,6 +102,7 @@
       mapas: lista(resposta.mapas).filter(function (m) { return m && typeof m.mapaId === 'string' && typeof m.versaoId === 'string'; }),
       ferias: lista(resposta.ferias).filter(function (f) { return f && typeof f.id === 'string'; }) };
     if (Object.prototype.hasOwnProperty.call(resposta, 'criticos')) o.criticos = fundirCriticos(resposta.criticos);
+    Object.keys(PERFIS).forEach(function (k) { var p = PERFIS[k].fundir(resposta[k]); if (p) o[k] = p; });   // só vem a quem é do RH, ou das Compras
     return o;
   }
 
@@ -149,10 +159,16 @@
     return { texto: o.criticos + (o.criticos === 1 ? ' crítico' : ' críticos') + (o.vermelhos ? ' · ' + o.vermelhos + (o.vermelhos === 1 ? ' atrasada' : ' atrasadas') : ''),
       cor: o.vermelhos ? 'neg' : 'ama' };
   }
-  /** A cópia do «Por validar» SEM os Críticos (vão para paraGuardarCriticos, noutra chave). */
+  /** Passa cada campo de um perfil pela função `fn` dele; sem o ficheiro do perfil, o campo não fica. */
+  function porPerfil(d, fn) { ['rh', 'compras', 'comercial'].forEach(function (k) { if (!d[k]) return; var x = PERFIS[k] ? PERFIS[k][fn](d[k]) : null; if (x) d[k] = x; else delete d[k]; }); }
+  /** A cópia do «Por validar» SEM os Críticos (vão para paraGuardarCriticos, noutra chave) e, do RH, sem quem está ausente
+      (rh.js, paraGuardar: o tipo de uma ausência é dado de saúde e não fica escrito no telemóvel). */
   function paraGuardar(contaId, data, lidoEm, limite) {
-    var d = data, k;
-    if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'criticos')) { d = {}; for (k in data) if (k !== 'criticos' && Object.prototype.hasOwnProperty.call(data, k)) d[k] = data[k]; }
+    var d = data;
+    if (data && typeof data === 'object' && (Object.prototype.hasOwnProperty.call(data, 'criticos') || data.rh || data.compras || data.comercial)) {
+      d = Object.assign({}, data); delete d.criticos;
+      porPerfil(d, 'paraGuardar');
+    }
     var t = JSON.stringify({ contaId: String(contaId), data: d, lidoEm: lidoEm });
     return t.length <= (limite || LIMITE_COPIA) ? { texto: t } : null;
   }
@@ -175,7 +191,9 @@
   }
   function deGuardado(texto, contaId) {
     var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
-    return o && o.contaId === String(contaId) && o.data && Array.isArray(o.data.mapas) && Array.isArray(o.data.ferias) ? { data: o.data, lidoEm: o.lidoEm } : null;
+    if (!(o && o.contaId === String(contaId) && o.data && Array.isArray(o.data.mapas) && Array.isArray(o.data.ferias))) return null;
+    porPerfil(o.data, 'fundir');
+    return { data: o.data, lidoEm: o.lidoEm };
   }
   /** Tira da cópia o que já foi decidido (a chave da linha: 'm-<versão>' ou 'f-<ausência>'). */
   function tirar(d, k) {
@@ -216,10 +234,12 @@
     var quem = adj.modo === 'PARCIAL' ? 'dividido por ' + lista(adj.porFornecedor).length : (adj.fornecedorNome || 'sem adjudicação');
     return [eur(adj.valor) || '', quem, Number(m.nivelPendente) < 3 ? nivelTxt(m.nivelPendente) : '', b === 'sim' ? 'o mais barato' : (b === 'nao' ? 'não é o mais barato' : '')].filter(Boolean).join(' · ');
   }
+  /** O passo do RH é a confirmação final (a chefia já aprovou): o verbo é «Confirmar» (protótipo aprovado a 22 dez 2026). */
+  function passoRH(f) { return !!f && f.etapa === 'RH'; }
   function tituloFerias(f) { return (f.rotulo || 'Ausência') + ' · ' + intervalo(f.inicio, f.fim); }
   function subFerias(f) {
     var n = Number(f.dias) || 0;
-    return [f.nome || '', n + (n === 1 ? ' dia' : ' dias'), f.acimaDoSaldo ? 'acima do saldo' : ''].filter(Boolean).join(' · ');
+    return [f.nome || '', n + (n === 1 ? ' dia' : ' dias'), f.acimaDoSaldo ? 'acima do saldo' : '', passoRH(f) ? 'passo RH' : ''].filter(Boolean).join(' · ');
   }
   /** As linhas de «Por validar»: as férias primeiro (pela data de início), depois os mapas (o mais antigo primeiro), pela
       ordem do servidor. [{ k, tipo: 'ferias'|'mapa', id, titulo, sub, alerta, x }] */
@@ -235,7 +255,9 @@
       accao: 'aprovar'|'rejeitar', nota, acimaDoSaldoVisto }; + contaId, contaNome, novoId, agora, adiarMs. */
   function itemComando(o) {
     var x = o.item, agora = o.agora || new Date(), campos, k, titulo;
-    if (o.tipo === 'mapa') {
+    var pf = doPerfil({ accao: o.tipo });
+    if (pf) { k = (pf.PREFIXO || 'a-') + x.id; titulo = pf.titulo ? pf.titulo(x) : tituloFerias(x); campos = pf.campos(x, o); }
+    else if (o.tipo === 'mapa') {
       k = 'm-' + x.versaoId; titulo = tituloMapa(x);
       campos = { mapaId: x.mapaId, versaoId: x.versaoId, nivelVisto: x.nivelPendente, versaoN: x.versaoN, estado: o.estado, comentario: String(o.comentario || '').trim(), ate3: o.estado !== 'REJEITADO' && o.ate3 === true };
     } else {
@@ -245,12 +267,13 @@
         nota: o.accao === 'rejeitar' ? String(o.nota || '').trim() : '', acimaDoSaldoVisto: o.acimaDoSaldoVisto === true };
     }
     return { id: 'q-' + uuid(o.novoId), tipo: 'val', accao: o.tipo, estado: 'a-enviar', contaId: String(o.contaId || ''), contaNome: String(o.contaNome || ''),
-      registoId: k, titulo: titulo, nome: o.tipo === 'ferias' ? String(x.nome || '') : '', campos: campos, pedidoId: novoPedidoId(o.novoId),
+      registoId: k, titulo: titulo, nome: o.tipo === 'mapa' ? '' : String(x.nome || ''), campos: campos, pedidoId: novoPedidoId(o.novoId),
       criadoEm: agora.toISOString(), adiadoAte: o.adiarMs ? new Date(agora.getTime() + o.adiarMs).toISOString() : '', tentou: false,
       resposta: null, erro: '', code: '', details: null };
   }
   function corpoComando(q) {
     var c = q.campos || {};
+    var pf = doPerfil(q); if (pf) return pf.corpo(q);
     if (q.accao === 'mapa') {
       var b = { pedidoId: q.pedidoId, mapaId: c.mapaId, versaoId: c.versaoId, nivelVisto: c.nivelVisto, estado: c.estado, ate3: c.ate3 === true };
       if (c.comentario) b.comentario = c.comentario;
@@ -261,11 +284,12 @@
     if (c.acimaDoSaldoVisto) a.acimaDoSaldoVisto = true;
     return a;
   }
-  function rota(q) { return q.accao === 'mapa' ? ROTA_MAPA : ROTA_AUS; }
+  function rota(q) { var pf = doPerfil(q); return pf ? pf.ROTA : q.accao === 'mapa' ? ROTA_MAPA : ROTA_AUS; }
   function tituloItem(q) {
     var c = q.campos || {};
+    var pf = doPerfil(q); if (pf) return pf.TITULO;
     if (q.accao === 'mapa') return ESTADO_MAPA[c.estado] || 'Mapa';
-    return c.accao === 'rejeitar' ? 'Recusar' : 'Aprovar';
+    return c.accao === 'rejeitar' ? 'Recusar' : (passoRH(c.visto) ? 'Confirmar' : 'Aprovar');
   }
   function resumoItem(q) { return q.titulo + (q.nome ? ' · ' + q.nome : ''); }
   /** O que a pessoa vê com os comandos por cima: o decidido (por enviar) sai da lista; o parado marca a linha. */
@@ -306,10 +330,12 @@
   }
   function textoMudou(q, details) {
     var dt = details || {}, c = q.campos || {};
+    var pf = doPerfil(q); if (pf) return pf.mudou(dt.actual, c);
     return q.accao === 'mapa' ? mudouMapa(dt.actual, c) : mudouFerias(dt.actual, c.visto);
   }
   /** O que o servidor disse a um comando. → { accao: 'parar'|'repetir'|'login', texto, code, details, longo, recuada, retryAfter, rede, mudou } */
   function mensagem(e, q) {
+    var pf = doPerfil(q), x0 = pf ? pf.mensagem(e) : null; if (x0) return x0;   // o que é só do comando de um perfil
     var c = (e && e.code) || '', s = (e && e.status) || 0, m = (e && e.message) || '', dt = (e && e.details) || {};
     if (e && e.rede) return D.mensagemDiario(e);
     if (c === 'TOKEN_DE_AMBITO' || c === 'ROUTE_NOT_FOUND' || c === 'NOT_FOUND' || (s === 404 && !c)) return { accao: 'repetir', longo: true, recuada: true, code: c, texto: A_PREPARAR };
@@ -333,6 +359,7 @@
       var dt = x.data || {};
       item.resposta = { repetido: !!dt.repetido, fase: dt.fase || null, nivelPendente: dt.nivelPendente || null, decididos: lista(dt.decididos).length,
         porFazer: lista(dt.porFazerNoComputador).map(function (p) { return String((p && p.texto) || ''); }).filter(Boolean), status: dt.status || null, etapa: dt.etapa || null };
+      var pf = doPerfil(item); if (pf) item.resposta = pf.resposta(dt);
       item.estado = 'entregue'; item.erro = ''; item.code = ''; item.details = null;
       await deps.guardar(item);
       return { estado: 'entregue', resposta: item.resposta };
@@ -346,11 +373,12 @@
   /** A frase depois de entregue: o que ficou feito e, se o servidor o disser, o que falta fazer no computador. */
   function textoEntregue(q) {
     var r = q.resposta || {}, c = q.campos || {}, t;
+    var pf = doPerfil(q); if (pf) return pf.entregue(q);
     if (q.accao === 'mapa') {
       if (c.estado === 'REJEITADO') t = 'Devolvido';
       else if (r.fase === 'APROVADA') t = r.decididos > 1 ? 'Validado até ao fim' : 'Validado: aprovado nos três níveis';
       else t = 'Validado' + (r.nivelPendente ? ': segue para o ' + nivelTxt(r.nivelPendente) : '');
-    } else t = c.accao === 'rejeitar' ? 'Recusado' : (r.status === 'APPROVED' ? 'Aprovado' : 'Aprovado: falta o RH');
+    } else t = c.accao === 'rejeitar' ? 'Recusado' : (r.status === 'APPROVED' ? (passoRH(c.visto) ? 'Confirmado' : 'Aprovado') : 'Aprovado: falta o RH');
     return t + ' · ' + q.titulo + (r.porFazer && r.porFazer.length ? '. ' + r.porFazer.join(' ') : '');
   }
 
@@ -385,6 +413,7 @@
   }
 
   return {
+    ligar: ligar, ligarRh: ligarRh, passoRH: passoRH,
     ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LS_CRIT: LS_CRIT, LIMITE_COPIA: LIMITE_COPIA, LIMITE_CRIT: LIMITE_CRIT, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
     disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
     fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra,

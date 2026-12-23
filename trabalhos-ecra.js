@@ -480,7 +480,7 @@
       o = o || {};
       var r = o.rascunho ? R[o.rascunho] : (o.loc === undefined ? meusRascunhos()[0] : null);
       if (r && r.contaId !== K.contaId()) r = null;
-      if (!ob && !r) { K.toast('Ainda não estás em nenhuma obra. Fala com o GP ou com o Diretor de Obra.'); return; }
+      if (!ob && !r) { K.toast(K.semObraTxt()); return; }
       gravarRascunhoJa();
       if (r) { S.form = T.formDoRascunho(r); S.form.doRascunho = r.guardadoEm; ob = S.form.obraId; }
       else { S.form = T.formNovo({ obraId: ob, loc: o.loc !== undefined ? o.loc : ultimaLoc(ob) }); S.form.rid = idRascunho(); }

@@ -816,7 +816,7 @@
     // ── O formulário (v-pm-form) ──
     function abrirForm(ob, o) {
       o = o || {};
-      if (!ob) { K.toast('Ainda não estás em nenhuma obra. Fala com o GP ou com o Diretor de Obra.'); return; }
+      if (!ob) { K.toast(K.semObraTxt()); return; }
       S.form = o.form || P.formNovo({ obraId: ob }); S.form.uid = K.novoId(); S.form.conta = K.contaId();
       if (!lista(ob) || K.online()) lerLista(ob);   // para quem vai e os «Pedidos antes nesta obra»
       K.abrir('v-pm-form', !!o.substituir, !!o.daFolha);

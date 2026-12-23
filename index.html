@@ -64,6 +64,16 @@
 
     <!-- Registar: obra, fotos, o que aconteceu (nunca obrigatório: sem rótulo, decisão do Pedro a 11 nov 2026) e, por último, a descrição (18 nov 2026: a descrição fica em baixo, as fotos em cima nunca a empurram para trás do teclado) -->
     <section id="v-registo" hidden aria-label="Registar ocorrência">
+      <!-- A ocorrência da fábrica (22 dez 2026, operário): «Onde» só a quem tem também obras; a OP, e a obra vem dela -->
+      <section class="mv-sec" id="sec-onde" aria-labelledby="h-onde" hidden>
+        <div class="mv-sec-h"><h2 id="h-onde">Onde</h2></div>
+        <div class="mv-segm" role="group" aria-labelledby="h-onde"><button type="button" id="b-onde-fab" aria-pressed="false">Na fábrica</button><button type="button" id="b-onde-obra" aria-pressed="false">Em obra</button></div>
+      </section>
+      <section class="mv-sec" id="sec-op" aria-labelledby="h-op" hidden>
+        <div class="mv-sec-h"><h2 id="h-op">OP</h2></div>
+        <div id="op-linha"></div>
+        <p class="mv-erro" id="e-op" role="alert" hidden></p>
+      </section>
       <section class="mv-sec" id="sec-obra" aria-labelledby="h-obra">
         <div class="mv-sec-h"><h2 id="h-obra">Obra</h2></div>
         <div id="obra-linha"></div>
@@ -131,6 +141,19 @@
     <section id="v-obras" class="mv-pes" hidden aria-labelledby="ob-h1"></section>
     <!-- Fábrica (Diretor de Fabrico e Responsável de Produção, entrega 1, 17 dez 2026): as OPs abertas, só de leitura (df-ecra.js, df.js) -->
     <section id="v-fabrica" class="mv-pes" hidden aria-labelledby="dfb-h1"></section>
+    <!-- Ausências (perfil do RH, 22 dez 2026): quem não está, hoje e na semana, só de leitura (rh-ecra.js, rh.js) -->
+    <section id="v-ausencias" class="mv-pes" hidden aria-labelledby="rh-h1"></section>
+    <!-- Compras (22 dez 2026): «A chegar» (as encomendas atrasadas, de hoje e da semana; confirmar a data) e os pedidos de material das obras (compras-ecra.js, compras.js) -->
+    <section id="v-chegar" class="mv-pes" hidden aria-labelledby="cmp-h1"></section>
+    <section id="v-pedidos" class="mv-pes-sub" hidden aria-label="Pedidos de material"></section>
+    <!-- Comercial (22 dez 2026): «Propostas», as que estão sem resposta do cliente (comercial-ecra.js, comercial.js) -->
+    <section id="v-propostas" class="mv-pes" hidden aria-labelledby="com-h1"></section>
+    <!-- O armazém (22 dez 2026): «Receber», «Enviar», os dois registos com a foto da guia e o material a reservar (armazem-ecra.js) -->
+    <section id="v-receber" class="mv-pes" hidden aria-labelledby="arm-h1-r"></section>
+    <section id="v-enviar" class="mv-pes" hidden aria-labelledby="arm-h1-e"></section>
+    <section id="v-arm-oc" hidden aria-label="Receber na fábrica"></section>
+    <section id="v-arm-pt" hidden aria-label="Enviar da fábrica"></section>
+    <section id="v-arm-pedidos" class="mv-pes-sub" hidden aria-label="Material a reservar"></section>
     <!-- Tarefas (S6, 11 dez 2026; protótipo DOEX-Telemovel-Perfil-Tarefas-Prototipo.html): as fases e as tarefas minhas (tarefas-ecra.js, tarefas.js) -->
     <section id="v-tarefas" class="mv-hoje mv-trf" hidden aria-labelledby="tar-h1"></section>
     <section id="v-conta" class="mv-pes" hidden aria-labelledby="ct-h1"></section>
@@ -179,6 +202,8 @@
     <div class="mv-barra-in mv-btns" id="barra-pes-feito" hidden></div>
     <div class="mv-barra-in" id="barra-pes-desp" hidden></div>
     <div class="mv-barra-in" id="barra-pes-hora" hidden></div>
+    <div class="mv-barra-in" id="barra-arm-oc" hidden></div>
+    <div class="mv-barra-in" id="barra-arm-pt" hidden></div>
   </footer>
   <!-- A barra de destinos (Hoje · Tarefas · + · Obras · Pessoal; sem Pessoal, o último é a Conta: a conta só de telemóvel Hoje · + · Obras · Conta, a externa Hoje · Tarefas · + · Obras · Conta): desenhada pela casca -->
   <nav class="mv-nav cinco" id="nav" aria-label="Destinos" hidden></nav>
@@ -191,6 +216,8 @@
   <input type="file" id="b-cam" accept="image/*" capture="environment" class="oculto" tabindex="-1" aria-hidden="true">
   <input type="file" id="b-gal" accept="image/*" multiple class="oculto" tabindex="-1" aria-hidden="true">
   <input type="file" id="b-mais" accept="image/*" capture="environment" class="oculto" tabindex="-1" aria-hidden="true">
+  <input type="file" id="a-cam" accept="image/*" capture="environment" class="oculto" tabindex="-1" aria-hidden="true">
+  <input type="file" id="a-gal" accept="image/*" multiple class="oculto" tabindex="-1" aria-hidden="true">
   <input type="file" id="m-cam" accept="image/*" capture="environment" class="oculto" tabindex="-1" aria-hidden="true">
   <input type="file" id="m-gal" accept="image/*" multiple class="oculto" tabindex="-1" aria-hidden="true">
 </div>
@@ -265,11 +292,21 @@
 <script src="tarefas.js"></script>
 <script src="tarefas-ecra.js"></script>
 <script src="validar.js"></script>
+<script src="rh.js"></script>
+<script src="compras.js"></script>
+<script src="comercial.js"></script>
 <script src="validar-ecra.js"></script>
+<script src="rh-ecra.js"></script>
+<script src="compras-ecra.js"></script>
+<script src="comercial-ecra.js"></script>
 <script src="fabrico.js"></script>
 <script src="fabrico-ecra.js"></script>
 <script src="df.js"></script>
 <script src="df-ecra.js"></script>
+<script src="operario.js"></script>
+<script src="operario-ecra.js"></script>
+<script src="armazem.js"></script>
+<script src="armazem-ecra.js"></script>
 <script src="icones.js"></script>
 <script src="casca.js"></script>
 <script src="app.js"></script>
