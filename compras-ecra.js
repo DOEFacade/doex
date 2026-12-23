@@ -93,7 +93,7 @@
       h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true);
       w.appendChild(cartaoChegar(d));
-      if (val) w.appendChild(VA.seccao(VALIDAR_NO_HOJE, { nada: 'Nada por validar: está tudo em dia.' }));
+      w.appendChild(val ? VA.seccao(VALIDAR_NO_HOJE, { nada: 'Nada por validar: está tudo em dia.' }) : VA.avisosCartao());
       w.appendChild(cartaoPedidos(d));
       if (crit) w.appendChild(VA.seccaoCriticos());
     }

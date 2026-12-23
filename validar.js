@@ -60,7 +60,7 @@
   // O perfil das Compras (22 dez 2026, compras.js) liga-se da mesma maneira: cada perfil traz um campo da leitura (`rh`, `compras`,
   // `comercial`) e um comando da fila (`avisar`, `data`, `nota`), com as mesmas funções (fundir, paraGuardar, campos, corpo, resposta, mudou, mensagem, entregue).
   var PERFIS = {}, COMANDOS = {};
-  function ligar(campo, accao, x) { PERFIS[campo] = x; COMANDOS[accao] = x; }
+  function ligar(campo, accao, x) { if (campo) PERFIS[campo] = x; COMANDOS[accao] = x; }   // sem `campo`: só o comando (as reuniões do Comercial, reunioes.js)
   function ligarRh(x) { ligar('rh', 'avisar', x); }
   /** O perfil a que um comando da fila pertence, ou null (um mapa ou uma ausência). */
   function doPerfil(q) { return (q && Object.prototype.hasOwnProperty.call(COMANDOS, q.accao) && COMANDOS[q.accao]) || null; }
@@ -103,6 +103,7 @@
       mapas: lista(resposta.mapas).filter(function (m) { return m && typeof m.mapaId === 'string' && typeof m.versaoId === 'string'; }),
       ferias: lista(resposta.ferias).filter(function (f) { return f && typeof f.id === 'string'; }) };
     if (Object.prototype.hasOwnProperty.call(resposta, 'criticos')) o.criticos = fundirCriticos(resposta.criticos);
+    if (resposta.avisos && typeof resposta.avisos.chave === 'string' && /^[A-Za-z0-9_-]{87}$/.test(resposta.avisos.chave)) o.avisos = { chave: resposta.avisos.chave };   // os avisos no telemóvel (avisos.js)
     Object.keys(PERFIS).forEach(function (k) { var p = PERFIS[k].fundir(resposta[k]); if (p) o[k] = p; });   // só vem a quem é do RH, ou das Compras
     return o;
   }
@@ -302,7 +303,7 @@
   function rota(q) { var pf = doPerfil(q); return pf ? pf.ROTA : q.accao === 'mapa' ? ROTA_MAPA : ROTA_AUS; }
   function tituloItem(q) {
     var c = q.campos || {};
-    var pf = doPerfil(q); if (pf) return pf.TITULO;
+    var pf = doPerfil(q); if (pf) return pf.tituloFila ? pf.tituloFila(q) : pf.TITULO;
     if (q.accao === 'mapa') return ESTADO_MAPA[c.estado] || 'Mapa';
     return c.accao === 'rejeitar' ? 'Recusar' : (passoRH(c.visto) ? 'Confirmar' : 'Aprovar');
   }

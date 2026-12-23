@@ -1,43 +1,54 @@
-/* DOE · Telemóvel — o ecrã do perfil do Comercial (22 dez 2026, protótipo aprovado pelo Pedro: movel-perfis/prototipo-v2.html,
-   «Comercial»; o Hoje leve é de prototipo-acertos.html, 23 dez). O Hoje (a saudação, a frase do dia do computador e duas linhas, os
-   follow-ups e as propostas sem resposta, que abrem o separador na sua lista), o separador «Propostas» com as duas listas, a folha de uma proposta (ligar) e a folha «Nota de visita». A lógica é a de comercial.js (pura); a casca dá o kit
-   (`K`), com as peças do herói em `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a leitura, a fila e o Desfazer: aqui não há
-   leitura nem fila próprias. Nenhum estilo novo (vld-, mvb-, mv-). Regras:
-   - tudo o que vem do servidor entra por textContent; o número para marcar já vem só com algarismos (comercial.js confere-o);
+/* DOE · Telemóvel — o ecrã do perfil do Comercial (22 dez 2026; refeito a 23 dez pelo protótipo aprovado pelo Pedro: movel-perfis/
+   prototipo-comercial-v2.html): o Hoje (o que há para hoje, os orçamentos em números, as próximas reuniões), os registos do «+», «De que
+   orçamento?» e a folha de «Registar follow-up ou visita». O separador «Orçamentos», as fichas e os contactos são de orcamentos-ecra.js;
+   o Market Place, de mercado-ecra.js; as reuniões, de reunioes-ecra.js. A lógica é pura (comercial.js, orcamentos.js); a casca dá o kit
+   (`K`), com as peças do herói em `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a leitura, a fila e o Desfazer. Nenhum estilo
+   novo (vld-, mvb-, mv-). Regras:
+   - tudo o que vem do servidor entra por textContent;
    - quem é do Comercial decide-o o servidor (só a esses manda o campo `comercial`); sem ele, nada disto aparece;
-   - o que se leu noutro dia não se mostra: «para hoje» só vale no dia da leitura;
-   - a nota pede o próximo follow-up como no computador (comercial.js, `opcoes`): nada vem marcado, e o botão diz o que se vai gravar;
-   - uma nota a meio nunca se perde por causa de uma leitura: a folha dela só se fecha pela mão da pessoa. */
+   - «para hoje» (e as reuniões) só vale no dia da leitura; os orçamentos lidos noutro dia mostram-se, e diz-se de quando são;
+   - a vermelho só o que é da própria pessoa e está atrasado;
+   - o registo pede o próximo follow-up como no computador: nada vem marcado, e o botão diz o que se vai gravar;
+   - um registo a meio nunca se perde por causa de uma leitura: a folha dele só se fecha pela mão da pessoa. */
 (function () {
   'use strict';
-  var R = self.DoeMovelComercial, V = self.DoeMovelVal;
-  if (!R || !V) return;
-  var VALIDAR_NO_HOJE = 3;
+  var R = self.DoeMovelComercial, O = self.DoeMovelOrcamentos, RE = self.DoeMovelReunioes, DI = self.DoeMovelDiario;
+  if (!R || !O || !RE || !DI) return;
+  var VALIDAR_NO_HOJE = 3, PROXIMAS = 2, POR_REGISTAR = 3;
 
   function criar(K) {
     var VA = K.VA, el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
-    var S = novo();
-    var VISTAS = ['v-propostas'];
-    function novo() { return { aberta: '', visto: '', nota: null, textos: {}, sec: '' }; }   // sec: a lista que vem primeiro em «Propostas» ('sr': as sem resposta; senão, os follow-ups); textos: { texto, px } do que se escreveu e se desfez (volta à folha)
+    var S = novo(), C = {}, ORC = null, REU = null, MK = null;   // C: a ponte para os outros ecrãs do perfil
+    function novo() { return { nota: null, textos: {} }; }   // textos: { texto, px, tipo } do que se escreveu e se desfez (volta à folha)
 
     function dados() { return VA.comercial(); }
     /** A conta é do Comercial: o servidor mandou-lhe o campo `comercial` (uma cópia desta conta basta, sem rede). */
     function ativo() { return !!dados(); }
     function hoje() { return K.hojeDia().dia; }
-    /** Os dados do dia, ou null: uma leitura de ontem não diz o que é para hoje. */
+    /** Os dados do dia, ou null: uma leitura de ontem não diz o que é para hoje. As listas são de `dados()`. */
     function doDia() { var d = dados(); return d && d.hoje === hoje() ? d : null; }
     function est(x) { return R.estado(x, K.fila(), K.contaId()); }
-    function naFila(x) { return R.textoNaFila(K.fila(), K.contaId(), x); }
-    function proxNaFila(x) { return R.proximoNaFila(K.fila(), K.contaId(), x); }
-    function achar(id) { return R.achar(doDia(), id); }
+    function achar(id) { return R.achar(dados(), id); }
+    /** De quando são os dados, se forem de outro dia; '' se são de hoje. */
+    function lido() { var t = dados() && !doDia() ? DI.textoDados(VA.lidoEm()) : ''; return !t ? '' : 'Dados ' + t + '. ' + (VA.lendo() ? 'A atualizar…' : (K.online() ? 'Ainda não consegui atualizar.' : 'Atualizam quando houver rede.')); }
+    function dizLido(cc) { var t = lido(); if (t) VA.pecas.nota(cc, t).setAttribute('data-lido', ''); }
+    function souEu(nome) { return R.souEu(dados(), nome); }
+    function chave(x, r) { return x.id + (r ? '|' + r.id : ''); }
+    function rotuloNota() { return dados().reunioesOk ? R.TITULO : 'Registar visita'; }
+    /** Os registos desta conta, no «+» e no Hoje: [[ícone, título, descrição, data-reg, fn, o rótulo curto]]. */
+    function opcoes() {
+      var l = [], d = dados(); if (!podeAnotar()) return l;
+      l.push(['lapis', rotuloNota(), 'O que se passou e o próximo follow-up', 'nota', function () { abrirEscolha('registar'); }, 'Registar']);
+      if (REU && REU.pode()) l.push(['cal', 'Marcar reunião', 'Dia, hora, local e com quem', 'reuniao', function () { abrirEscolha('marcar'); }, 'Reunião']);
+      if (d.mercadoOk) l.push(['obra', 'Novo projeto', 'Uma obra que ainda não nos consultou', 'projeto', function () { MK.abrirNovo(); }, 'Novo projeto']);
+      return l;
+    }
     function podeAnotar() { var d = dados(); return !!d && d.comandos; }
 
     // ── Peças ──
-    function cartao(id, titulo, n) {
+    function cartao(id, titulo) {
       var s = el('section', 'mvb-cartao vld-sec'), h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, titulo); s.id = id; h2.id = id + '-t';
-      s.setAttribute('aria-labelledby', h2.id);
-      if (n) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(n))); }
-      h.appendChild(h2); s.appendChild(h);
+      s.setAttribute('aria-labelledby', h2.id); h.appendChild(h2); s.appendChild(h);
       return s;
     }
     function calmo(s, id, texto) {
@@ -45,31 +56,17 @@
       ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); p.appendChild(ci);
       p.appendChild(el('span', 'mvb-linha-t', texto)); s.appendChild(p);
     }
-    /** Uma linha: `tipo` 'f' (follow-up) ou 'p' (proposta sem resposta); `fn` por omissão abre a folha da proposta. */
-    function linha(x, tipo, fn, k) {
-      var e = est(x), d = dados(), l = tipo === 'f' ? R.linhaFollow(x, e, naFila(x), proxNaFila(x)) : R.linhaProposta(x, e, naFila(x), d.ambito === 'todos', proxNaFila(x));
-      var b = bt('mvb-linha vld-linha'), si = el('span', 'mvb-selo' + (l.cor ? ' ' + l.cor : '')), t = el('span', 'mvb-linha-t');
-      b.setAttribute('data-prop', x.id); b.setAttribute('data-est', e); b.setAttribute('data-k', (k || 'com-' + tipo) + '-' + x.id); b.setAttribute('aria-haspopup', 'dialog');
-      si.setAttribute('aria-hidden', 'true'); si.appendChild(ic(l.icone)); b.appendChild(si);
-      t.appendChild(el('b', null, l.titulo)); t.appendChild(el('small', l.alerta ? 'neg' : null, l.sub)); b.appendChild(t);
-      if (l.pilula) b.appendChild(el('span', 'mvb-estado ' + l.corPilula, l.pilula));
-      b.appendChild(ic('chev'));
-      b.setAttribute('aria-label', [l.titulo, l.sub, l.falada || (e === 'enviar' ? l.pilula : '')].filter(Boolean).join('. '));
-      b.addEventListener('click', fn || function () { abrirProposta(x.id); });
-      return b;
-    }
-    /** Um follow-up no separador: o botão do telefone liga num toque, o resto abre a folha (a peça das Tarefas, .trf-linha). */
-    function linhaFollow(x) {
-      var b = linha(x, 'f'); if (!x.tel || !R.deFalar(x)) return b;
-      var w = el('div', 'mvb-linha trf-linha'), a = ligacao('mv-passo', x); a.appendChild(ic('tel')); a.setAttribute('data-k', 'com-tel-' + x.id);
-      b.className = 'trf-toque'; b.removeChild(b.firstChild); w.appendChild(a); w.appendChild(b); return w;
+    /** Uma linha do Hoje, com selo; x: { id, icone, titulo, sub, neg, n, fn }. */
+    function linhaHoje(x) {
+      var b = bt('mvb-linha vld-linha'), si = el('span', 'mvb-selo' + (x.n != null ? ' neu' : '')), t = el('span', 'mvb-linha-t'); b.id = x.id; b.setAttribute('data-k', x.id);
+      si.setAttribute('aria-hidden', 'true'); si.appendChild(ic(x.icone)); b.appendChild(si); t.appendChild(el('b', null, x.titulo)); if (x.sub) t.appendChild(el('small', x.neg ? 'neg' : null, x.sub)); b.appendChild(t);
+      if (x.n != null) b.appendChild(el('span', 'mvb-linha-v', String(x.n))); b.appendChild(ic('chev')); b.addEventListener('click', x.fn); return b;
     }
     /** Não se sabe (a leitura é de outro dia, ou não chegou): a ler, ou o porquê. */
     function semSaber(s, oQue, noHoje) {
       if (VA.lendo()) { VA.pecas.esqueleto(s); return; }
-      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler ' + oQue + '. ' + (noHoje ? 'Toca na data para tentar outra vez.' : 'Para tentar outra vez, volta ao Hoje e toca na data.')) : (oQue.charAt(0).toUpperCase() + oQue.slice(1)) + ' de hoje: aparecem quando houver rede.'));
+      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler ' + oQue + '. ' + (noHoje ? 'Toca na data para tentar outra vez.' : 'Para tentar outra vez, volta ao Hoje e toca na data.')) : 'Quando houver rede, vês aqui ' + oQue + '.'));
     }
-    function ligacao(cls, x, rot) { var a = el('a', cls); a.href = 'tel:' + x.tel; a.setAttribute('aria-label', rot || 'Ligar a ' + (R.pessoa(x) || x.obra)); return a; }
 
     // ── O Hoje ──
     function desenharHoje(v) {
@@ -78,154 +75,120 @@
       var w0 = el('div', 'mvb-acoes hd-acoes'), acao = function (k, nome, rot, fn) {
         var b = bt('mvb-acao'), sp = el('span'); sp.setAttribute('aria-hidden', 'true'); sp.appendChild(ic(nome)); b.appendChild(sp); b.appendChild(document.createTextNode(rot)); b.setAttribute('data-k', 'ac-' + k); b.setAttribute('data-reg', k); b.addEventListener('click', fn); w0.appendChild(b);
       };
-      if (podeAnotar()) acao('nota', 'lapis', 'Anotar visita', abrirEscolha);
+      var ops = {}; opcoes().forEach(function (o) { ops[o[3]] = o; });
+      ['nota', 'reuniao'].forEach(function (k) { if (ops[k]) acao(k, ops[k][0], ops[k][5], ops[k][4]); });
+      acao('contactos', 'pessoa', 'Contactos', function () { K.irContactos(); });
+      if (ops.projeto) acao('projeto', ops.projeto[0], ops.projeto[5], ops.projeto[4]);
       if (val.length) acao('validar', 'ok', 'Validar', function () { VA.abrirPrimeiro(); });
       var crit = VA.temCriticos();   // quem é do Comercial e aprova o nível 3 dos mapas não perde os Críticos
       if (crit) acao('criticos', 'critico', 'Críticos', function () { VA.abrirCriticos(); });
-      if (w0.firstChild) h.appendChild(w0);
+      if (w0.children.length > 4) w0.className += ' muitas';
+      h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true); paradas(w);
-      w.appendChild(cartaoResumo(d));
-      if (val.length) w.appendChild(VA.seccao(VALIDAR_NO_HOJE, {}));
+      if (!d) { var s = cartao('com-resumo', 'O teu dia'); semSaber(s, 'o teu dia', true); w.appendChild(s); var v0 = dados(); if (v0 && lido()) w.appendChild(cartaoNumeros(v0, O.resumo(v0))); }
+      else { var r = O.resumo(d); w.appendChild(cartaoDia(d, r)); w.appendChild(cartaoNumeros(d, r)); var pr = REU && REU.proximas(PROXIMAS); if (pr) w.appendChild(pr); }
+      w.appendChild(val.length ? VA.seccao(VALIDAR_NO_HOJE, {}) : VA.avisosCartao());
       if (crit) w.appendChild(VA.seccaoCriticos());
     }
-    /** As duas linhas do Hoje: quantos são, e o toque abre «Propostas» nessa lista. */
-    function cartaoResumo(d) {
-      var s = el('section', 'mvb-cartao vld-sec'), r = R.resumoHoje(d); s.id = 'com-resumo'; s.setAttribute('aria-label', 'Follow-ups e propostas');
-      if (!r.fu && !r.sr) { semSaber(s, 'os follow-ups e as propostas', true); return s; }
-      [['fu', 'tel', 'os follow-ups'], ['sr', 'guia', 'as propostas']].forEach(function (o) {
-        var x = r[o[0]]; if (!x) { semSaber(s, o[2], true); return; }
-        var b = bt('mvb-linha vld-linha'), si = el('span', 'mvb-selo'), t = el('span', 'mvb-linha-t'); b.id = 'b-com-' + o[0]; b.setAttribute('data-k', b.id);
-        si.setAttribute('aria-hidden', 'true'); si.appendChild(ic(o[1])); b.appendChild(si);
-        t.appendChild(el('b', null, x.titulo)); if (x.sub) t.appendChild(el('small', x.neg ? 'neg' : null, x.sub)); b.appendChild(t); b.appendChild(ic('chev'));
-        b.addEventListener('click', function () { K.irPropostas(o[0]); }); s.appendChild(b);
-      });
+    /** «O teu dia» (ou o da equipa): os follow-ups, as reuniões e o Market Place. */
+    function cartaoDia(d, r) {
+      var s = cartao('com-resumo', r.todos ? 'O dia da equipa' : 'O teu dia'), n = 0, junta = function (x) { s.appendChild(linhaHoje(x)); n++; };
+      if (!d.lista) { semSaber(s, 'os follow-ups', true); n++; }
+      if (r.fu) junta({ id: 'b-com-fu', icone: 'tel', titulo: r.fu.titulo, sub: r.fu.sub, neg: r.fu.neg, fn: function () { K.irPropostas(r.todos ? 'todos' : 'meus', 'hoje'); } });
+      (REU ? REU.noDia(POR_REGISTAR) : []).forEach(function (x) { junta({ id: 'b-com-re-' + x.id, icone: 'cal', titulo: x.titulo, sub: x.sub, fn: x.fn }); });
+      if (r.mk) junta({ id: 'b-com-mk', icone: 'obra', titulo: r.mk.titulo, sub: r.mk.sub, neg: r.mk.neg, fn: function () { if (r.mk.id) MK.abrir(r.mk.id); else K.irPropostas('mkt', 'hoje'); } });
+      if (!n) calmo(s, 'com-dia-nada', 'Nada marcado para hoje.');
       return s;
     }
-    /** As notas que o servidor recusou, à vista mesmo que a proposta já não venha nas listas (arquivada): o texto não se perde calado. */
+    /** «Orçamentos»: quantos são, e o toque abre-os. Os números são os das listas (orcamentos.js). */
+    function cartaoNumeros(d, r) {
+      var s = cartao('com-numeros', 'Orçamentos'), junta = function (k, icone, titulo, sub, n, amb, fil) { s.appendChild(linhaHoje({ id: 'b-com-' + k, icone: icone, titulo: titulo, sub: sub, n: n, fn: function () { K.irPropostas(amb, fil); } })); };
+      dizLido(s);
+      if (!d.lista) semSaber(s, 'os orçamentos', true);
+      else {
+        if (r.temMeus) junta('meus', 'guia', 'Os meus em curso', '', r.meus, 'meus');
+        junta('todos', 'lista', 'Todos em curso', r.semDono ? r.semDono + ' ainda sem responsável' : '', r.curso, 'todos');
+        if (r.semResposta) junta('sr', 'relogio', 'Sem resposta do cliente', '', r.semResposta, r.todos ? 'todos' : 'meus', 'sr');
+      }
+      if (d.mercado) junta('mkt', 'obra', 'Market Place', 'Ainda não nos consultaram', r.mercado, 'mkt'); else semSaber(s, 'o Market Place', true);
+      return s;
+    }
+    /** O que o servidor recusou (registos e reuniões), à vista mesmo que a proposta já não venha nas listas (arquivada): o texto não se perde calado. */
     function paradas(w) {
-      K.fila().filter(function (q) { return q.tipo === 'val' && q.accao === 'nota' && q.contaId === K.contaId() && q.estado === 'parado'; }).forEach(function (q) {
-        var f = VA.pecas.faixa('neg', 'alerta', q.erro || 'o servidor não aceitou', 'A nota de ' + q.campos.obra + ' não entrou'), t = f.querySelector('.mv-faixa-t'), b = bt('mv-faixa-b', 'Ver a nota');
-        b.setAttribute('data-k', 'com-parada-' + q.id); b.addEventListener('click', function () { verDaFila(q); }); t.appendChild(document.createElement('br')); t.appendChild(b); w.appendChild(f);
+      K.fila().filter(function (q) { return q.tipo === 'val' && (q.accao === 'nota' || q.accao === 'reuniao' || q.accao === 'mercado') && q.contaId === K.contaId() && q.estado === 'parado'; }).forEach(function (q) {
+        var reu = q.accao === 'reuniao', mkt = q.accao === 'mercado', de = mkt ? self.DoeMovelMercado.nomeDe(q) : q.campos.obra;
+        var f = VA.pecas.faixa('neg', 'alerta', q.erro || 'o servidor não aceitou', (reu ? 'A reunião de ' : 'O registo de ') + de + ' não entrou'), t = f.querySelector('.mv-faixa-t'), b = bt('mv-faixa-b', reu ? 'Ver a reunião' : 'Ver o registo');
+        b.setAttribute('data-k', 'com-parada-' + q.id); b.addEventListener('click', function () { (mkt ? MK : reu ? REU : api).verDaFila(q); }); t.appendChild(document.createElement('br')); t.appendChild(b); w.appendChild(f);
       });
     }
 
-    // ── O separador «Propostas»: as duas listas, a que se tocou primeiro ──
-    function abrirEm(sec) { S.sec = sec || ''; }
-    function cartaoFollow(d) {
-      var fs = d && d.followups, s = cartao('com-follow', 'Follow-ups de hoje', fs ? d.nFollowups : 0);
-      if (!fs) { semSaber(s, 'os follow-ups'); return s; }
-      if (!fs.length) calmo(s, 'com-follow-nada', 'Nenhum follow-up para hoje: está tudo em dia.');
-      fs.forEach(function (x) { s.appendChild(linhaFollow(x)); });
-      if (d.nFollowups > fs.length) VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
-      return s;
-    }
-    function cartaoPropostas(d) {
-      var ps = d && d.semResposta, s = cartao('com-lista', 'Propostas sem resposta', ps ? d.nSemResposta : 0);
-      if (!ps) { semSaber(s, 'as propostas'); return s; }
-      if (!ps.length) calmo(s, 'com-lista-nada', 'Nenhuma proposta à espera de resposta: está tudo em dia.');
-      ps.forEach(function (x) { s.appendChild(linha(x, 'p')); });
-      if (d.nSemResposta > ps.length) VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
-      return s;
-    }
-    function desenhar(v) {
-      var sv = $(v); if (!sv || VISTAS.indexOf(v) < 0) return;
-      var ae = document.activeElement, k = ae && sv.contains(ae) ? ae.getAttribute('data-k') : null;
-      limpar(sv);
-      var d = doDia(), cab = el('div', 'mv-hcab'), hl = el('div', 'mv-hcab-l'), h1 = el('h1', 'mv-hola', 'Propostas'), ls = [cartaoFollow(d), cartaoPropostas(d)]; h1.id = 'com-h1'; h1.tabIndex = -1; h1.setAttribute('data-foco-inicial', '');
-      hl.appendChild(h1); cab.appendChild(hl); sv.appendChild(cab);
-      // só se diz o que há para tocar: o telefone, só com um à vista; sem linhas, nada
-      var fs = (d && d.followups) || [], tel = fs.some(function (x) { return x.tel && R.deFalar(x); }), faz = podeAnotar() ? 'anotar' : 'ver';
-      if (fs.length || (d && d.semResposta || []).length) sv.appendChild(el('p', 'mv-lead', tel ? 'Toca no telefone para ligar, ou na linha para ' + faz : 'Toca na linha para ' + faz));
-      var w = el('div', 'mvb-sobe hd-corpo'); w.style.marginTop = '0';   // o intervalo entre cartões do Hoje, sem o herói (como no protótipo)
-      (S.sec === 'sr' ? ls.reverse() : ls).forEach(function (s) { w.appendChild(s); }); sv.appendChild(w);
-      if (d && R.deQuem(d)) VA.pecas.nota(sv, R.deQuem(d), 'com-de-quem');
-      VA.pecas.nota(sv, 'Estados e valores: no computador.');
-      if (k) { var x = [].filter.call(sv.querySelectorAll('[data-k]'), function (y) { return y.getAttribute('data-k') === k; })[0]; if (x) K.A.focar(x); }
-    }
-
-    // ── A folha de uma proposta: quem é, o número e «Nota de visita» ──
-    function dono(d) { var f = $('folha-casca'); return f && f.open && f.getAttribute('data-dono') === d ? f : null; }
-    function folhaAberta() { return S.aberta ? dono('com-prop:' + S.aberta) : null; }
-    /** O que a folha mostra: só se redesenha quando isto muda. */
-    function aspeto(x) { return JSON.stringify([x, est(x), naFila(x), podeAnotar(), dados().porInstalar, hoje()]); }
-    function erroDaFila(x) { var q = K.fila().filter(function (y) { return y.tipo === 'val' && y.registoId === R.PREFIXO + x.id && y.estado === 'parado'; })[0]; return (q && q.erro) || 'O servidor não aceitou.'; }
-    function corpoProposta(cc, x) {
-      var e = est(x), pares = [];
-      if (e === 'erro') cc.appendChild(VA.pecas.faixa('neg', 'alerta', erroDaFila(x), 'A nota não entrou'));
-      if (x.contacto) pares.push(['Contacto', x.contacto]);
-      if (x.cliente) pares.push(['Cliente', x.cliente]);
-      pares.push(['Telefone', x.telTexto || x.tel || '—']); pares.push(['Proposta', R.daProposta(x)]);
-      if (x.acaoData) pares.push(['Follow-up', (x.acao ? x.acao + ' · ' : '') + K.textoDiaCurto(x.acaoData)]);
-      else if (R.accaoTexto(x.prox)) pares.push(['Próxima ação', (x.prox.acao || 'marcada') + (x.prox.data ? ' · ' + K.textoDiaCurto(x.prox.data) : '')]);
-      if (x.quem && !x.minha) pares.push(['Quem trata', x.quem]);
-      var t = naFila(x); if (t) pares.push([e === 'enviar' ? 'Nota a guardar' : 'A nota que não entrou', t, true]);
-      if (proxNaFila(x)) pares.push(['Também a guardar', proxNaFila(x)]);
-      VA.pecas.campos(cc, pares).id = 'com-campos';
-      var ns = [];
-      if (!x.tel) ns.push(x.telTexto ? 'Este telefone não está escrito como um número só: corrige-o na ficha do contacto, no computador.' : 'Sem telefone na ficha do contacto: põe-no no computador e fica aqui.');
-      if (x.falado) ns.push('Já tem um contacto registado hoje.');
-      if (!podeAnotar()) ns.push(dados().soLeitura ? 'A tua conta é só de leitura: não grava notas.' : (dados().porInstalar ? 'Anotar visitas pelo telemóvel ainda não está instalado no servidor: por agora, regista no computador.' : 'Não consegui saber agora se a nota pode ser gravada. Tenta daqui a pouco, ou regista no computador.'));
-      ns.forEach(function (n, i) { var p = el('p', 'mv-folha-txt', n); p.id = 'com-txt' + (i || ''); cc.appendChild(p); });
-    }
-    function peProposta(pe, x) {
-      var w = el('div', 'mvb-pilha'), e = est(x), a;
-      if (x.tel) { a = ligacao('mvb-btn pri', x); a.id = 'b-com-ligar'; a.appendChild(document.createTextNode('Ligar' + (R.pessoa(x) ? ' a ' + R.pessoa(x) : ''))); w.appendChild(a); }
-      if (podeAnotar() && e !== 'enviar') { var n = bt('mvb-btn' + (x.tel ? '' : ' pri'), e === 'erro' ? 'Rever a nota' : 'Nota de visita'); n.id = 'b-com-nota'; n.addEventListener('click', function () { abrirNota(x, { volta: true }); }); w.appendChild(n); }
-      if (!w.firstChild) { var f = bt('mvb-btn', 'Fechar'); f.id = 'b-com-fechar'; f.addEventListener('click', function () { K.fecharFolha(); }); w.appendChild(f); }
-      pe.appendChild(w);
-    }
-    /** Ao fechar, o foco volta à linha de onde se veio (ou ao título do ecrã). */
-    function volta(vista, id) { return function () { return [].filter.call(document.querySelectorAll('#' + vista + ' [data-prop]'), function (b) { return b.getAttribute('data-prop') === id; })[0] || $(vista === 'v-propostas' ? 'com-h1' : 'h-hola'); }; }
-    function abrirProposta(id) {
-      var x = achar(id); if (!x) { K.toast('Esta proposta já não aparece nestas listas. Vê-a no computador.'); return; }
-      S.aberta = id; S.visto = aspeto(x);
-      var f = K.folha({ b: true, titulo: R.pessoa(x) || x.obra, sub: [R.pessoa(x) ? x.obra : '', x.acaoData ? 'follow-up' : '', x.acaoData ? R.quando(x) : ''].filter(Boolean).join(' · '),
-        corpo: function (cc) { corpoProposta(cc, x); }, pe: function (pe) { peProposta(pe, x); }, depois: volta(K.vista(), id) });
-      if (f) f.setAttribute('data-dono', 'com-prop:' + id);
-    }
-
-    // ── «Nota de visita»: de quem é, e o que ficou combinado ──
-    /** De que proposta é a visita: os follow-ups primeiro, e as que estão sem resposta. */
-    function abrirEscolha() {
-      var d = doDia(), ls = R.todas(d).filter(function (x) { return est(x) !== 'enviar'; });
-      if (!podeAnotar()) { K.toast('Por agora, regista a visita no computador.'); return; }
-      if (ls.length === 1 && d.nFollowups + d.nSemResposta === 1) { abrirNota(ls[0], {}); return; }
-      var f = K.folha({ b: true, alta: ls.length > 6, titulo: 'Nota de visita', sub: ls.length ? 'De que proposta foi a visita?' : '',
+    // ── «Registar» e «Marcar reunião»: de que orçamento? ──
+    /** Os meus primeiro, depois os da equipa, com pesquisa. `para`: 'registar' ou 'marcar'. */
+    function abrirEscolha(para) {
+      var m = para === 'marcar', d = dados(), ls = ((d && d.lista) || []).filter(function (x) { return O.emCurso(x) && x.propId && (m || est(x) !== 'enviar'); }).sort(function (a, b) { return a.obra.localeCompare(b.obra, 'pt') || a.cliente.localeCompare(b.cliente, 'pt'); });
+      if (!podeAnotar() || (m && !(REU && REU.pode()))) { K.toast('Por agora, faz isto no computador.'); return; }
+      var f = K.folha({ b: true, alta: true, titulo: m ? 'Marcar reunião' : rotuloNota(), sub: ls.length ? 'De que orçamento?' : '',
         corpo: function (cc) {
-          ls.forEach(function (x) { cc.appendChild(linha(x, x.acaoData ? 'f' : 'p', function () { abrirNota(x, {}); }, 'com-e')); });
-          var p = el('p', 'mv-folha-txt', ls.length ? 'De outra proposta: regista a visita no computador.' : (d && d.followups ? 'Não há follow-ups para hoje nem propostas à espera de resposta. Regista a visita no computador.' : (K.online() ? 'Ainda não consegui ler as propostas de hoje. Tenta daqui a pouco.' : 'Sem rede não vejo as propostas de hoje. Regista a visita quando houver rede, ou no computador.'))); p.id = 'com-escolha-txt'; cc.appendChild(p);
+          var w = el('div'), pinta = function (q) {
+            limpar(w); var l = ls.filter(function (x) { return O.achaOrc(x, q); });
+            [['Os meus', l.filter(function (x) { return x.meu; })], ['Da equipa', l.filter(function (x) { return !x.meu; })]].forEach(function (g) {
+              if (!g[1].length) return; w.appendChild(ORC.rotulo(g[0])); g[1].slice(0, ORC.RESULTADOS).forEach(function (x) { w.appendChild(ORC.linha(x, { est: true, curta: true, k: 'com-e', fn: function () { if (m) REU.abrirForm('marcar', x); else abrirNota(x, {}); } })); });
+              if (g[1].length > ORC.RESULTADOS) VA.pecas.nota(w, 'Há mais ' + (g[1].length - ORC.RESULTADOS) + ': procura pelo nome.');
+            });
+            if (ls.length && !l.length) { var n = el('p', 'mv-vazio', ORC.SEM_NOME); n.id = 'com-e-nada'; w.appendChild(n); }
+          };
+          if (ls.length) { dizLido(cc); cc.appendChild(ORC.pesquisa('com-e-q', '', ORC.PROCURAR, pinta)); cc.appendChild(w); pinta(''); return; }
+          var p = el('p', 'mv-folha-txt', d && d.lista ? 'Não há orçamentos em curso. Se falta algum, vê-o no computador.' : (K.online() ? 'Ainda não consegui ler os orçamentos de hoje. Tenta daqui a pouco.' : 'Sem rede não vejo os orçamentos de hoje. Tenta quando houver rede, ou no computador.')); p.id = 'com-escolha-txt'; cc.appendChild(p);
         } });
       if (f) f.setAttribute('data-dono', 'com-escolha');
     }
-    /** o: { volta (veio da folha da proposta), texto }. Depois de uma recusa volta o texto e a escolha faz-se outra vez. */
+    // ── Registar: o que se passou e o próximo follow-up ──
+    /** o: { texto, tipo, reuniao (o que se decidiu nela) }. «Voltar» vai para a ficha do orçamento (ou da reunião). Depois de
+        uma recusa abre-se SEMPRE o que não entrou (guardar outro por cima apagava-o), e a escolha faz-se outra vez. */
     function abrirNota(x, o) {
-      var des = est(x) !== 'erro' && S.textos[x.id], guardado = o.texto != null ? o.texto : (des ? des.texto : (est(x) === 'erro' ? naFila(x) : '')), c = doDia(), d = { hoje: hoje(), datas: c ? c.datas : {} };
-      S.aberta = ''; S.nota = { x: x, d: d, px: R.escolhaValida(x, d, des && o.texto == null ? des.px : null), volta: !!o.volta, texto: guardado, inicial: guardado, vista: K.vista() }; mostrarNota();
+      var q = o.texto == null && R.parada(K.fila(), K.contaId(), x); if (q) { rever(q, x, o.reuniao); return; }
+      var des = S.textos[chave(x, o.reuniao)], guardado = o.texto != null ? o.texto : (des ? des.texto : ''), c = doDia(), d = { hoje: hoje(), datas: c ? c.datas : {} };
+      var ts = R.tipos(dados()), t = o.reuniao ? 'REUNIAO' : (o.tipo || (des && des.tipo) || ts[0][0]); if (!ts.some(function (y) { return y[0] === t; })) t = ts[0][0];
+      S.nota = { n: O.irmas(dados(), x).length, x: x, d: d, px: R.escolhaValida(x, d, des && o.texto == null ? des.px : null), tipo: t, tipos: o.reuniao ? [] : ts, reuniao: o.reuniao || null, texto: guardado, inicial: guardado,
+        sair: o.reuniao ? function () { REU.abrir(o.reuniao.id); } : function () { if (achar(x.id)) ORC.abrirFicha(x.id); else K.fecharFolha(); } }; mostrarNota();
+    }
+    /** O registo recusado volta à folha com o texto, o tipo e a reunião dele; se a reunião já foi cancelada ou registada, fica um registo
+        da proposta. `reuniao`: a reunião de onde se veio (se o que não entrou não é dela, diz-se). */
+    function rever(q, x, reuniao) {
+      var c = q.campos, r = /^reuniao-/.test((((q.details || {}).actual) || {}).situacao || '') ? null : c.reuniao, des = r || !c.reuniaoId ? S.textos[chave(x, r)] : null;
+      if (reuniao && r && r.id === reuniao.id) r = reuniao; else if (reuniao) K.toast('Este registo da proposta não entrou: guarda-o primeiro, e depois o desta reunião.', { ms: 6000 });
+      abrirNota(x, { texto: des ? des.texto : c.texto, tipo: des ? des.tipo : c.tipo, reuniao: r });
     }
     function mostrarNota() {
       var n = S.nota; if (!n) return;
-      var f = K.folha({ b: true, titulo: 'Nota de visita', sub: R.titulo(n.x),
+      var f = K.folha({ b: true, alta: true, titulo: n.reuniao ? 'Registar a reunião' : rotuloNota(), sub: n.x.obra + ' · ' + (n.x.cliente || 'sem cliente'),
         corpo: function (cc) {
-          var lb = el('label', 'mv-lh', 'O que ficou combinado'), ta = el('textarea', 'mv-campo curto'), er = el('p', 'mv-erro vld-erro', ''), p = el('p', 'mv-folha-txt', ''); lb.htmlFor = ta.id = 'c-com-nota';
+          var lb = el('label', 'mv-lh', R.tipoDe(n.tipo)[2]), ta = el('textarea', 'mv-campo curto'), er = el('p', 'mv-erro vld-erro', ''), p = el('p', 'mv-folha-txt', ''); lb.htmlFor = ta.id = 'c-com-nota';
           ta.maxLength = R.TEXTO_MAX; ta.value = n.texto; ta.setAttribute('autocapitalize', 'sentences'); ta.setAttribute('aria-describedby', 'com-nota-erro com-nota-txt');
           ta.addEventListener('input', function () { n.texto = ta.value; if (!er.hidden) erroNota(); });
           er.id = 'com-nota-erro'; er.setAttribute('role', 'alert'); er.hidden = true; p.id = 'com-nota-txt';
+          lb.id = 'com-nota-l';
+          if (n.tipos.length > 1) {
+            var ht = el('p', 'mv-lh', 'O que foi'), g = el('div', 'mv-chips envolve'); ht.id = 'com-tipo-t'; g.id = 'com-tipo'; g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', 'com-tipo-t');
+            n.tipos.forEach(function (y) { var b = bt('mv-chip', y[1]); b.setAttribute('data-tipo', y[0]); b.setAttribute('aria-pressed', String(n.tipo === y[0])); b.addEventListener('click', function () { n.tipo = y[0]; lb.textContent = y[2]; [].forEach.call(g.children, function (z) { z.setAttribute('aria-pressed', String(z === b)); }); }); g.appendChild(b); });
+            cc.appendChild(ht); cc.appendChild(g);
+          }
           cc.appendChild(lb); cc.appendChild(ta); cc.appendChild(er); if (n.x.pede) corpoProximo(cc, n); cc.appendChild(p);
         },
         pe: function (pe) {
-          var w = el('div', 'mvb-pilha'), b = bt('mvb-btn pri', R.botao(n.x, n.d, n.px)), v = bt('mvb-btn', n.volta ? 'Voltar' : 'Agora não'); b.id = 'b-com-guardar'; v.id = 'b-com-voltar';
+          var w = el('div', 'mvb-pilha'), b = bt('mvb-btn pri', R.botao(n.x, n.d, n.px)), v = bt('mvb-btn', 'Voltar'); b.id = 'b-com-guardar'; v.id = 'b-com-voltar';
           b.addEventListener('click', guardarNota);
           v.addEventListener('click', function () { if (porGuardar()) { perguntarSair(); return; } sairDaNota(); });
           w.appendChild(b); w.appendChild(v); pe.appendChild(w);
         },
-        foco: function () { return $('c-com-nota'); }, depois: volta(n.vista, n.x.id),
+        foco: function () { return $('c-com-nota'); }, depois: ORC.volta('data-prop', n.x.id),
         segura: function () { if (!porGuardar()) return false; perguntarSair(); return true; } });
       if (f) f.setAttribute('data-dono', 'com-nota');
       dizNota();
     }
     /** «Quando é o próximo follow-up?»: as escolhas do computador. Mudar de escolha não redesenha a folha (o texto e o foco ficam). */
     function corpoProximo(cc, n) {
-      var h = el('p', 'mv-lh', 'Quando é o próximo follow-up?'), g = el('div', 'mv-chips envolve'), a = R.accaoTexto(n.x.prox), lb = el('label', 'mv-lh', 'Data do próximo follow-up'), inp = el('input', 'mv-in'), er = el('p', 'mv-erro vld-erro', '');
+      var h = el('p', 'mv-lh', 'Quando é o próximo follow-up?'), g = el('div', 'mv-chips envolve'), lb = el('label', 'mv-lh', 'Data do próximo follow-up'), inp = el('input', 'mv-in'), er = el('p', 'mv-erro vld-erro', '');
       h.id = 'com-fu-t'; g.id = 'com-fu'; g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', 'com-fu-t'); g.setAttribute('aria-describedby', 'com-fu-erro');
       R.opcoes(n.x, n.d).forEach(function (o) {
         var b = bt('mv-chip', o[1]); b.setAttribute('data-fu', o[0]); b.setAttribute('aria-pressed', String(n.px.k === o[0]));
@@ -234,31 +197,30 @@
       inp.type = 'date'; inp.id = 'c-com-fu'; lb.htmlFor = inp.id; lb.id = 'com-fu-l'; inp.min = n.d.hoje; inp.value = n.px.data; inp.setAttribute('aria-describedby', 'com-fu-erro');
       var mudou = function () { n.px.data = inp.value; dizNota(); if (!er.hidden) erroProximo(); }; inp.addEventListener('change', mudou); inp.addEventListener('input', mudou);
       er.id = 'com-fu-erro'; er.setAttribute('role', 'alert'); er.hidden = true;
-      cc.appendChild(h); if (a) { var ag = el('p', 'mv-folha-txt', 'Agora: ' + a + (n.x.prox.quem ? ', de ' + n.x.prox.quem : '')); ag.id = 'com-fu-agora'; cc.appendChild(ag); }
-      cc.appendChild(g); cc.appendChild(lb); cc.appendChild(inp); cc.appendChild(er);
+      cc.appendChild(h); cc.appendChild(g); cc.appendChild(lb); cc.appendChild(inp); cc.appendChild(er);
     }
     /** O que a escolha muda na folha: o que está marcado, o campo da data, a frase e o botão. */
     function dizNota() {
       var n = S.nota, g = $('com-fu'); if (!n) return;
       if (g) { [].forEach.call(g.children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-fu') === n.px.k)); }); $('c-com-fu').hidden = $('com-fu-l').hidden = n.px.k !== 'data'; }
-      if ($('com-nota-txt')) $('com-nota-txt').textContent = R.oQueAcontece(n.x, n.d, n.px);
+      if ($('com-nota-txt')) $('com-nota-txt').textContent = R.oQueAcontece(n.x, n.d, n.px, n.n, (dados() || { eu: {} }).eu.nome);
       if ($('b-com-guardar')) $('b-com-guardar').textContent = R.botao(n.x, n.d, n.px);
     }
     function erroProximo() { var n = S.nota, m = R.proximoInvalido(n.x, { hoje: hoje(), datas: n.d.datas }, n.px), er = $('com-fu-erro'); if (er) { er.textContent = m; er.hidden = !m; } return m; }
     function porGuardar() { return !!S.nota && !!S.nota.texto.trim() && S.nota.texto !== S.nota.inicial; }
-    function sairDaNota() { var n = S.nota; S.nota = null; if (n && n.volta && achar(n.x.id)) abrirProposta(n.x.id); else K.fecharFolha(); }
+    function sairDaNota() { var n = S.nota; S.nota = null; if (n && n.sair) n.sair(); else K.fecharFolha(); }
     function erroNota() { var m = R.textoInvalido(S.nota.texto), er = $('com-nota-erro'); if (er) { er.textContent = m; er.hidden = !m; } return m; }
     function guardarNota() {
       var n = S.nota; if (!n) return;
       var mt = erroNota(), mp = erroProximo(), i = mt ? $('c-com-nota') : (mp ? $(n.px.k === 'data' ? 'c-com-fu' : 'com-fu') : null);
       if (mt || mp) { if (i) (i.id === 'com-fu' ? i.firstChild : i).focus(); return; }
-      if (est(n.x) === 'enviar') { K.toast('Já há uma nota desta proposta a ser guardada. Espera que siga e guarda esta.'); return; }
-      S.nota = null; S.textos[n.x.id] = { texto: n.texto, px: n.px }; K.fecharFolha();
+      if (est(n.x) === 'enviar') { K.toast('Já há um registo desta proposta a ser guardado. Espera que siga e guarda este.'); return; }
+      S.nota = null; S.textos[chave(n.x, n.reuniao)] = { texto: n.texto, px: n.px, tipo: n.tipo }; K.fecharFolha();
       var prox = R.proximoDe(n.x, n.d, n.px), rs = R.resumoProximo({ proximo: prox });
-      VA.comando({ tipo: 'nota', item: Object.assign({}, n.x, { nome: '«' + R.curto(n.texto, 80) + '»' + (rs ? ' · ' + rs : '') }), dia: hoje(), texto: n.texto, proximo: prox }, R.feito(n.x) + (rs ? ' · ' + rs : ''));
+      VA.comando({ tipo: 'nota', registo: n.tipo, reuniaoId: n.reuniao ? n.reuniao.id : '', reuniao: n.reuniao, item: Object.assign({}, n.x, { nome: '«' + R.curto(n.texto, 80) + '»' + (rs ? ' · ' + rs : '') }), dia: hoje(), texto: n.texto, proximo: prox }, 'A guardar…');
     }
     function perguntarSair() {
-      var f = K.folha({ b: true, titulo: 'Sair sem guardar?', corpo: function (cc) { cc.appendChild(el('p', 'mv-folha-txt', 'Se saíres, perde-se a nota que escreveste e o próximo follow-up fica por marcar.')); },
+      var f = K.folha({ b: true, titulo: 'Sair sem guardar?', corpo: function (cc) { cc.appendChild(el('p', 'mv-folha-txt', 'Se saíres, perde-se o que escreveste e o próximo follow-up fica por marcar.')); },
         pe: function (pe) {
           var w = el('div', 'mvb-pilha'), c = bt('mvb-btn pri', 'Continuar a escrever'), s = bt('mvb-btn', 'Sair sem guardar'); c.id = 'b-com-continuar'; s.id = 'b-com-sair';
           c.addEventListener('click', mostrarNota); s.addEventListener('click', function () { S.nota = null; K.fecharFolha(); }); w.appendChild(c); w.appendChild(s); pe.appendChild(w);
@@ -266,31 +228,24 @@
       if (f) f.setAttribute('data-dono', 'com-sair');
     }
 
-    /** A folha de uma proposta acompanha a leitura; a da nota não se toca (há texto a meio). */
-    function redesenharFolha() {
-      if (!folhaAberta()) return;
-      var x = achar(S.aberta);
-      if (!x) { K.fecharFolha(); K.toast(doDia() ? 'Esta proposta já não está nestas listas: vê-a no computador.' : 'O dia mudou: vê outra vez o que é para hoje.'); return; }
-      if (aspeto(x) === S.visto) return;
-      S.visto = aspeto(x);
-      var c = $('fx-c'), pe = $('fx-p'), ae = document.activeElement, foco = ae && (pe.contains(ae) || c.contains(ae)) ? ae.id : '';
-      limpar(c); corpoProposta(c, x); limpar(pe); peProposta(pe, x);
-      if (foco) K.A.focar($(foco) || $('fx-t'));
-    }
-    function redesenhar() { var v = K.vista(); if (VISTAS.indexOf(v) >= 0 && K.A.vista() === v) { if (ativo()) desenhar(v); } redesenharFolha(); }
+    function redesenhar() { if (ORC) ORC.redesenhar(); }
 
     // ── O que o servidor disse a uma nota (validar-ecra.js, aoResultado) ──
     function aoResultado(q, res, data) {
       var id = String(q.registoId).slice(R.PREFIXO.length);
-      if (res.estado === 'entregue') { delete S.textos[id]; if (data && data.comercial) R.marcarNota(data.comercial, id, q.resposta); K.toast(R.entregue(q), { ms: 6000 }); }
-      else if (res.estado === 'parar') { if (data && data.comercial) R.marcarActual(data.comercial, id, (q.details || {}).actual); K.toast(q.campos.obra + ': ' + (q.erro || 'a nota não entrou'), { ms: 6000 }); }
+      if (res.estado === 'entregue') { delete S.textos[id + (q.campos.reuniaoId ? '|' + q.campos.reuniaoId : '')]; if (data && data.comercial) R.marcarNota(data.comercial, id, q.resposta); ORC.esquecer('o:' + id); K.toast(R.entregue(q), { ms: 6000 }); }
+      else if (res.estado === 'parar') { if (data && data.comercial) R.marcarActual(data.comercial, id, (q.details || {}).actual); K.toast(q.campos.obra + ': ' + (q.erro || 'o registo não entrou'), { ms: 6000 }); }
     }
-    /** «Ver» uma nota parada em «Por enviar»: o texto volta à folha, mesmo que a proposta já não venha na leitura. */
-    function verDaFila(q) { K.irHoje(); var x = achar(String(q.registoId).slice(R.PREFIXO.length)) || R.daFila(q); if (x && dados()) abrirNota(x, { texto: q.campos.texto }); }
+    /** «Ver» um registo parado em «Por enviar»: o texto volta à folha, mesmo que a proposta já não venha na leitura; se a reunião dele já
+        foi cancelada ou registada, fica um registo da proposta. */
+    function verDaFila(q) { K.irHoje(); var x = achar(String(q.registoId).slice(R.PREFIXO.length)) || R.daFila(q); if (x && dados()) rever(q, x, null); }
 
-    var api = { VISTAS: VISTAS, ROTULO: { 'v-propostas': 'Propostas' }, TITULO: { 'v-propostas': 'Propostas' }, ativo: ativo, desenharHoje: desenharHoje, desenhar: desenhar, abrirEm: abrirEm, abrirProposta: abrirProposta, podeAnotar: podeAnotar, abrirEscolha: abrirEscolha,
-      redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); } };
+    var ROT = { 'v-propostas': 'Orçamentos', 'v-contactos': 'Contactos' };
+    var api = { VISTAS: ['v-propostas', 'v-contactos'], ROTULO: ROT, TITULO: ROT, ativo: ativo, desenharHoje: desenharHoje, desenhar: function (v) { if (ativo()) ORC.desenhar(v); }, abrirEm: function (amb, fil) { ORC.abrirEm(amb, fil); }, abrirContactos: function () { ORC.abrirContactos(); }, podeAnotar: podeAnotar, opcoes: opcoes, abrirEscolha: abrirEscolha,
+      redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); ORC.aoSair(); if (REU) REU.aoSair(); if (MK) MK.aoSair(); } };
     VA.ligar('nota', api);
+    Object.assign(C, { dados: dados, doDia: doDia, lido: lido, dizLido: dizLido, hoje: hoje, achar: achar, souEu: souEu, abrirNota: abrirNota, podeAnotar: podeAnotar, rotuloNota: rotuloNota, cartao: cartao, semSaber: semSaber, calmo: calmo });
+    ORC = C.ORC = self.DoeMovelOrcamentosEcra.criar(K, C); REU = C.REU = self.DoeMovelReunioesEcra.criar(K, C); MK = C.MK = self.DoeMovelMercadoEcra.criar(K, C);
     return api;
   }
   self.DoeMovelComercialEcra = { criar: criar };

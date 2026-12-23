@@ -7,17 +7,17 @@
    sempre: ao tocar (ou ao reabrir a página com todas as janelas fechadas) a versão nova assume e a velha apaga-se.
    Nunca guarda pedidos à API nem ao Storage (outra origem: nem sequer os intercepta) e nunca guarda uma resposta
    que não seja 200.
-   VERSAO = resumo dos 47 ficheiros de FICHEIROS, abaixo (sem a raiz «./»; movel/versao.js). Mudar um ficheiro da página SEM subir a versão faz o
+   VERSAO = resumo dos 54 ficheiros de FICHEIROS, abaixo (sem a raiz «./»; movel/versao.js). Mudar um ficheiro da página SEM subir a versão faz o
    teste falhar: sem isso os telemóveis ficavam com a página velha. Sobe-se com: node movel/versao.js --escrever */
 'use strict';
-var VERSAO = '1a94894ef8e5';
+var VERSAO = 'f81dc2bffb82';
 var PREFIXO = 'doe-movel-';
 // 14 nov 2026 (o repositório passa a `doex`): a app antiga (/doe-ocorrencias/) e a doex (/doex/) vivem na MESMA origem e,
 // com a mesma versão, partilhavam a cache. Agora o nome leva o âmbito; as caches antigas sem âmbito (`doe-movel-<versão>`)
 // não se apagam inteiras: tira-se delas só o que é deste âmbito (a outra app continua a abrir pela sua).
 var AMBITO = new URL('./', self.location.href).href;
 var CACHE = PREFIXO + VERSAO + '@' + new URL(AMBITO).pathname;
-var FICHEIROS = ['./', 'index.html', 'app.js', 'logica.js', 'diario.js', 'hoje.js', 'trabalhos.js', 'trabalhos-ecra.js', 'bloqueios.js', 'bloqueios-ecra.js', 'material.js', 'material-ecra.js', 'pessoal.js', 'ausencias.js', 'despesas.js', 'horas.js', 'pessoal-ecra.js', 'tarefas.js', 'tarefas-ecra.js', 'validar.js', 'rh.js', 'compras.js', 'comercial.js', 'validar-ecra.js', 'rh-ecra.js', 'compras-ecra.js', 'comercial-ecra.js', 'fabrico.js', 'fabrico-ecra.js', 'df.js', 'df-ecra.js', 'operario.js', 'operario-ecra.js', 'armazem.js', 'armazem-ecra.js', 'casca.js', 'config.js', 'classificacao.js', 'feriados.js', 'frases.js', 'icones.js', 'estilo.css', 'manifest.webmanifest', 'logo-doex.png', 'logo-doex-escuro.png', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
+var FICHEIROS = ['./', 'index.html', 'app.js', 'logica.js', 'diario.js', 'hoje.js', 'trabalhos.js', 'trabalhos-ecra.js', 'bloqueios.js', 'bloqueios-ecra.js', 'material.js', 'material-ecra.js', 'pessoal.js', 'ausencias.js', 'despesas.js', 'horas.js', 'pessoal-ecra.js', 'tarefas.js', 'tarefas-ecra.js', 'validar.js', 'rh.js', 'compras.js', 'orcamentos.js', 'mercado.js', 'reunioes.js', 'comercial.js', 'avisos.js', 'validar-ecra.js', 'rh-ecra.js', 'compras-ecra.js', 'comercial-ecra.js', 'reunioes-ecra.js', 'orcamentos-ecra.js', 'mercado-ecra.js', 'fabrico.js', 'fabrico-ecra.js', 'df.js', 'df-ecra.js', 'operario.js', 'operario-ecra.js', 'armazem.js', 'armazem-ecra.js', 'casca.js', 'config.js', 'classificacao.js', 'feriados.js', 'frases.js', 'icones.js', 'estilo.css', 'manifest.webmanifest', 'logo-doex.png', 'logo-doex-escuro.png', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 
 function urlDe(f) { return new URL(f, self.location.href).href; }
 function semPesquisa(u) { var x = new URL(u); x.search = ''; x.hash = ''; return x.href; }
@@ -71,6 +71,24 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('message', function (e) {
   if (e.data === 'ativar') self.skipWaiting();
   else if (e.data === 'versao' && e.source && typeof e.source.postMessage === 'function') e.source.postMessage({ versao: VERSAO });
+});
+
+// Os avisos (23 dez 2026; o servidor é movelAvisos.js, a página avisos.js): { t: título, b: texto, k: a linha do «Por validar», tag }.
+// Mostra-se SEMPRE um aviso: o iPhone corta os avisos a uma página que recebe e não mostra.
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = (e.data && e.data.json()) || {}; } catch (x) { d = {}; }
+  e.waitUntil(self.registration.showNotification(String(d.t || 'DOEX'), {
+    body: String(d.b || (d.t ? '' : 'Há algo para validares.')), tag: String(d.tag || 'doex'), renotify: true, icon: urlDe('icone-192.png'), lang: 'pt-PT', data: { k: String(d.k || '') } }));
+});
+self.addEventListener('notificationclick', function (e) {
+  var k = String((e.notification.data && e.notification.data.k) || '');
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (js) {
+    var j = js.filter(function (x) { return x.url.indexOf(AMBITO) === 0; })[0];
+    if (!j) return self.clients.openWindow(AMBITO + '?ir=val&k=' + encodeURIComponent(k));
+    j.postMessage({ abrirAviso: k });
+    return j.focus();
+  }));
 });
 
 self.addEventListener('fetch', function (e) {

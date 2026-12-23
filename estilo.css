@@ -1008,6 +1008,9 @@ button.mvb-heroi-chip::before { content: ""; position: absolute; inset: var(--e2
 .mvb-cartao { padding: var(--e1) 0; background: var(--papel); border: 1px solid var(--mv-borda-cartao); border-radius: var(--mv-r-cartao); box-shadow: var(--mv-sombra-cartao); color: var(--tinta); }
 .mvb-cartao-h { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); min-height: var(--mv-alvo); padding: var(--e2) var(--e4) 0; }
 .mvb-cartao-h h2 { display: flex; align-items: center; gap: var(--e2); margin: 0; font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); }
+/* Avisos no telemóvel (23 dez 2026, avisos.js) */
+.avs-cartao .mv-folha-txt, .avs-cartao .mv-btns { margin: 0; padding: 0 var(--e4) var(--e3); }
+.avs-conta { padding-bottom: var(--e2); }
 .mvb-cartao-lk { display: inline-flex; align-items: center; min-height: var(--mv-alvo); padding: 0 var(--e2); margin-right: calc(-1 * var(--e2)); border: 0; background: none; color: var(--navy); font-size: var(--mv-fs-txt); font-weight: 600; border-radius: var(--r-m); }
 /* contador ocre: o número de um título («Precisa de ti 3»); raro: um por cartão */
 .mvb-contador { display: inline-grid; place-items: center; min-width: var(--mv-contador); height: var(--mv-contador); padding: 0 var(--e2); border-radius: var(--mv-r-pilula); background: var(--marca-ocre-c); color: var(--marca-ocre-t); font-size: var(--mv-fs-leg); font-weight: 700; line-height: var(--mv-lh-justo); font-variant-numeric: tabular-nums; }

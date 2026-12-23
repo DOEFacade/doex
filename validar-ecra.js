@@ -86,10 +86,10 @@
         var d = V.fundir(r.data);
         // Comercial: uma falha passageira (listas `null`) não apaga a lista boa do mesmo dia.
         var ant = copia() && copia().data && copia().data.comercial, novo = d && d.comercial;
-        if (ant && novo && ant.hoje === novo.hoje) ['followups', 'semResposta', 'nFollowups', 'nSemResposta'].forEach(function (k) { if (novo[k] == null) novo[k] = ant[k]; });
+        if (ant && novo && ant.hoje === novo.hoje) ['lista', 'mercado', 'reunioes'].forEach(function (k) { if (novo[k] == null) novo[k] = ant[k]; });
         if (d) guardar(d, d.lidoEm || new Date().toISOString());
         S.erro = ''; S.recusa = ''; S.semLigacao = false; S.falhas = 0; S.lidoMs = Date.now(); S.leu = true;
-        redesenhar(); return;
+        redesenhar(); if (AV) AV.aoLer(); return;
       }
       var f = V.falha(r);
       if (f.tipo === 'rede') { S.semLigacao = K.online(); redesenhar(); return; }
@@ -493,13 +493,14 @@
 
     // ── As decisões: um item na fila da conta; com Desfazer, só segue depois de o aviso acabar ──
     function tirarDaFila(it) { K.tirarDaFila(it); K.apagarItem(it.id); }
-    function comando(o, texto) {
+    /** aoDesfazer: quem escreveu guarda o que se desfez (e só então: o que segue na fila já não é um rascunho). */
+    function comando(o, texto, aoDesfazer) {
       var s = K.sessao() || {};
       var it = V.itemComando(Object.assign({ contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR }, o));
       retidos[it.id] = true;
       K.porNaFila(it); K.guardarItem(it); redesenhar();
       K.toast(texto + (K.online() ? '' : ' · segue quando houver rede'), { ms: ADIAR, itemId: it.id,
-        desfazer: function () { delete retidos[it.id]; tirarDaFila(it); redesenhar(); },
+        desfazer: function () { delete retidos[it.id]; tirarDaFila(it); if (aoDesfazer) aoDesfazer(); redesenhar(); },
         aoFim: function () { if (soltar(it)) K.drenar(false); } });
     }
     /** O comando deixa de ter Desfazer e pode seguir; o que estava parado na mesma coisa sai (a pessoa decidiu outra vez). */
@@ -541,16 +542,19 @@
       else acoes.push(['atual', 'Tentar agora', function () { if (!K.A.sessaoValida()) { K.A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } K.largarToastDe(q.id); soltar(q); K.drenar(true); }]);
       return { ic: 'ok', titulo: V.tituloItem(q), resumo: V.resumoItem(q), estado: est, cls: parado ? 'neg' : null, acoes: acoes, apagar: parado || !saiu };
     }
-    function aoSair() { clearTimeout(S.timer); S = novo(); }
+    function aoSair(saiu) { if (AV) AV.aoSair(saiu); clearTimeout(S.timer); S = novo(); }
+    // Os avisos no telemóvel (23 dez 2026, avisos.js): o cartão entra por cima do «Por validar», em todos os Hoje que o têm.
+    var AV = self.DoeMovelAvisos ? self.DoeMovelAvisos.criar(K, { dados: dados, itens: itens, abrirItem: abrirItem, ler: function () { ler(true); } }) : null;
+    function comAvisos(sec) { var a = AV && ativo() ? AV.cartao() : null; if (!a || !sec) return a || sec; var f = document.createDocumentFragment(); f.appendChild(a); f.appendChild(sec); return f; }
 
     return {
       disponivel: disponivel, ativo: ativo, recusado: recusado, certo: certo,
       criticos: criticos, temCriticos: temCriticos, seccaoCriticos: seccaoCriticos, abrirCriticos: abrirCriticos, estadoObra: estadoObra,
-      ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: seccao, seccaoAprovador: seccaoAprovador, estadoTi: estadoTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
+      ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: function (max, o) { return comAvisos(seccao(max, o)); }, seccaoAprovador: function () { return comAvisos(seccaoAprovador()); }, avisosCartao: function () { return comAvisos(null) || document.createDocumentFragment(); }, avisosConta: function () { return AV ? AV.seccaoConta() : null; }, estadoTi: estadoTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       registar: function () { return campoPerfil('registar'); },   // o «+» por perfil (casca.js, permissoes)
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: V.tituloItem,
-      ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, itens: itens, comando: comando, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
+      ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, itens: itens, comando: comando, lidoEm: function () { var c = copia(); return c ? c.lidoEm : ''; }, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
       pecas: { esqueleto: esqueleto, faixa: faixa, campos: campos, nota: nota },
       aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },
     };
