@@ -1455,7 +1455,7 @@
     var f = c.form; if (!f || !f.mexeu || !contaId()) return;
     var mx = f.mexidos || {};
     var r = { id: idRascunho(f.obraId, f.dia), tipo: 'diario-rascunho', estado: 'rascunho', contaId: contaId(), obraId: f.obraId, dia: f.dia, registoId: f.registoId, baseVersao: Number(f.versaoBase) || 0, guardadoEm: new Date().toISOString(),
-      mexidos: { equipasDelta: mx.equipas ? D.deltaEquipas(f.equipasBase || [], f.equipas) : undefined, equipasVistas: f.equipasVistas || f.equipasBase || undefined, texto: mx.texto ? f.texto : undefined, localizacoes: mx.localizacoes && f.conhece && f.conhece.localizacoes !== false ? f.localizacoes : undefined,
+      mexidos: { equipasDelta: mx.equipas ? D.deltaEquipas(f.equipasBase || [], f.equipas) : undefined, equipasVistas: f.equipasVistas || f.equipasBase || undefined, texto: mx.texto ? f.texto : undefined, localizacoes: mx.localizacoes && f.conhece && f.conhece.localizacoes !== false ? f.localizacoes : undefined, locsDoTrabalho: f.locsDoTrabalho,
         fotosNovas: (f.fotos || []).filter(function (x) { return x.estado === 'nova' && x.blob; }).map(function (x) { return { blob: x.blob, sha256: x.sha256, tipo: x.tipo, tamanho: x.tamanho }; }), fotosTiradas: (f.tiradas || []).slice() } };
     c.rascunhos[r.id] = r; guardarItem(r);
   }
@@ -1469,12 +1469,13 @@
     if (mx.equipasDelta && mx.equipasDelta.length) { form.equipas = D.aplicarDeltaEquipas(form.equipas, mx.equipasDelta); form.mexidos.equipas = true; mudou = true; }   // 4a: só as equipas mexidas
     else if (mx.equipas) { form.equipas = JSON.parse(JSON.stringify(mx.equipas)); form.mexidos.equipas = true; mudou = true; }   // rascunho do formato anterior
     if (mx.texto != null) { form.texto = mx.texto; form.mexidos.texto = true; mudou = true; }
-    if (mx.localizacoes && form.conhece && form.conhece.localizacoes !== false) { form.localizacoes = mx.localizacoes.slice(); form.mexidos.localizacoes = true; form.tocouFotosOuLocs = true; mudou = true; }
+    if (mx.localizacoes && form.conhece && form.conhece.localizacoes !== false) { form.localizacoes = mx.localizacoes.slice(); form.locsDoTrabalho = (mx.locsDoTrabalho || []).slice(); form.mexidos.localizacoes = true; form.tocouFotosOuLocs = true; mudou = true; }
     if (form.conhece && form.conhece.fotos !== false) {
       (mx.fotosTiradas || []).forEach(function (n) { var i = -1; form.fotos.forEach(function (f, j) { if (f.n === n && f.estado === 'servidor') i = j; }); if (i >= 0) { D.tirarFoto(form, i); form.tiradas.push(n); form.tocouFotosOuLocs = true; mudou = true; } });
       (mx.fotosNovas || []).forEach(function (x) { if (x.blob && D.juntarFoto(form, x)) mudou = true; });
       if ((mx.fotosNovas || []).length || (mx.fotosTiradas || []).length) form.mexidos.fotos = true;
     } else if ((mx.fotosNovas || []).length) form.fotosEspera = mx.fotosNovas;   // sem saber as fotos do servidor não se juntam: ficam no rascunho
+    if (form.conhece && form.conhece.localizacoes !== false) D.juntarTrabalhos(form);
     form.mexeu = mudou;
     var base = Number(rasc.baseVersao) || 0;
     if (meu && Number(meu.versao) !== base) c.avisoRascunho = { hora: D.horaDe(meu.alteradoEm) || '', mudou: vistas ? D.resumoDiferencas(vistas, meu.equipas || [], mx.equipasDelta) : '' };
@@ -1497,7 +1498,7 @@
   /** Revisão (P4): um dia passado aberto sem rede: o que este telemóvel leu (a cópia), sem acções. */
   function folhaDiaSemRede(ob, dia, cop, motivo) {
     folha({ titulo: 'Diário de ' + D.textoDiaCurto(dia), sub: (obraDe(ob) || {}).codigo || '', corpo: function (cc) {
-      if (cop && Array.isArray(cop.equipas)) { cop.equipas.forEach(function (e) { cc.appendChild(rlinha(e.nome, String(e.homens))); }); if (cop.texto) cc.appendChild(el('p', 'mv-desc', cop.texto)); }
+      if (cop && Array.isArray(cop.equipas)) { cop.equipas.forEach(function (e) { cc.appendChild(rlinha(e.nome, eqTxt(ob, e))); }); if (cop.texto) cc.appendChild(el('p', 'mv-desc', cop.texto)); }
       cc.appendChild(el('p', 'mv-folha-txt', motivo || 'Sem rede: as acções voltam com rede.'));
     } });
   }
@@ -1630,6 +1631,10 @@
       menos.addEventListener('click', function () { D.mudarHomens(f.equipas, i, -1); mexeu('equipas'); zona('hom'); desenharBarraDia(); });
       mais.addEventListener('click', function () { D.mudarHomens(f.equipas, i, 1); mexeu('equipas'); zona('hom'); desenharBarraDia(); });
       junta(linha, nb, menos, val, mais); sec.appendChild(linha);
+      if (e.homens && pedeHoras(f)) {   // 23 dez 2026: só ao Diretor de Obra da ficha
+        var bh = bt('mv-link mv-eq-h'), tr = e.localizacao ? nomesLocs(f.obraId, [e.localizacao])[0] : 'Em que trabalho?'; bh.appendChild(ic('relogio')); bh.appendChild(el('span', null, tr + ' · ' + horasTxt(e.horas)));
+        bh.setAttribute('data-k', 'eq-h-' + i); bh.setAttribute('aria-label', e.nome + ': ' + tr + ', ' + horasTxt(e.horas) + ' por pessoa'); bh.addEventListener('click', function () { folhaHoras(i); }); sec.appendChild(bh);
+      }
     });
     var ne = bt('mv-link'); ne.appendChild(ic('mais')); ne.appendChild(document.createTextNode('Equipa')); ne.setAttribute('data-k', 'eq-nova');
     ne.addEventListener('click', function () { folhaEquipa(null); }); sec.appendChild(ne);
@@ -1748,6 +1753,8 @@
     ((lc && lc.produtos) || []).forEach(function (p) { (p.localizacoes || []).forEach(function (l) { mapa[l.id] = l.nome || l.codigo; }); });
     return ids.map(function (id) { return mapa[id] || id; });
   }
+  /** Os homens de uma equipa e, quando os tem, as horas e o trabalho: «2 (7,5 h, Piso 1)». */
+  function eqTxt(ob, e) { var m = (e.horas ? [horasTxt(e.horas)] : []).concat(e.localizacao ? nomesLocs(ob, [e.localizacao]) : []); return e.homens + (m.length ? ' (' + m.join(', ') + ')' : ''); }
   function fotosDia(f) {
     var box = el('div'), ativas = D.fotosAtivas(f), pode = D.podeJuntarFoto(f), prep = c.aPreparar || 0;
     var add = function (cls, nomeIc, txt, rot, input) { var b = bt('mv-add' + (cls ? ' ' + cls : '')); b.appendChild(ic(nomeIc)); b.appendChild(el('span', null, txt)); if (rot) b.setAttribute('aria-label', rot); b.disabled = prep > 0; b.addEventListener('click', function () { gravarRascunhoJa(); $(input).click(); }); return b; };
@@ -1801,7 +1808,7 @@
   function folhaEquipa(i) {
     var f = c.form, nova = i == null, e = nova ? null : f.equipas[i];
     var sug = D.sugestoesLivres(f.equipas, (cache().obras[f.obraId] && cache().obras[f.obraId].sugestoes.equipas) || [], nova ? undefined : i);
-    var usar = function (eq) { var r = D.porEquipa(f.equipas, eq, nova ? undefined : i); if (!r.ok) { var er = $('fx-erro'); if (er) { er.textContent = r.motivo; er.hidden = false; } return; } mexeu('equipas'); fecharFolha(); zona('hom'); desenharBarraDia(); };
+    var usar = function (eq) { var r = D.porEquipa(f.equipas, eq, nova ? undefined : i, pedeHoras(f)); if (!r.ok) { var er = $('fx-erro'); if (er) { er.textContent = r.motivo; er.hidden = false; } return; } mexeu('equipas'); fecharFolha(); zona('hom'); desenharBarraDia(); };
     folha({ titulo: nova ? 'Nova equipa' : 'Equipa', sub: 'DOE ou um subempreiteiro · sem nomes de pessoas', foco: function () { return $('fx-t'); }, corpo: function (cc) {
       if (sug.length) { cc.appendChild(el('p', 'mv-lh', 'Já escritas nesta obra')); sug.forEach(function (s) { var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(!!e && D.chaveEquipa(e) === D.chaveEquipa(s))); junta(b, el('span', 'mv-lo-n', s.nome), ic('ok')); b.addEventListener('click', function () { usar(s); }); cc.appendChild(b); }); }
       cc.appendChild(el('p', 'mv-lh', 'Outra equipa'));
@@ -1811,42 +1818,70 @@
       inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); ok.click(); } });
       junta(lin, inp, ok); cc.appendChild(lin);
       var er = el('p', 'mv-erro ama'); er.id = 'fx-erro'; er.hidden = true; er.setAttribute('role', 'alert'); cc.appendChild(er);
-      if (!nova) { var t = bt('mv-link mv-link-tirar'); t.appendChild(ic('lixo')); t.appendChild(document.createTextNode('Tirar esta equipa')); t.addEventListener('click', function () { f.equipas.splice(i, 1); mexeu('equipas'); fecharFolha(); zona('hom'); desenharBarraDia(); }); cc.appendChild(t); }
+      if (!nova) { var t = bt('mv-link mv-link-tirar'); t.appendChild(ic('lixo')); t.appendChild(document.createTextNode('Tirar esta equipa')); t.addEventListener('click', function () { D.porTrabalho(f, i, ''); f.equipas.splice(i, 1); mexeu('equipas'); fecharFolha(); zona('hom'); desenharBarraDia(); }); cc.appendChild(t); }
     } });
+  }
+  function pedeHoras(f) { var o = cache().obras[f.obraId]; return !!(o && o.pedeHoras); }
+  function horasTxt(h) { return String(Number(h) || D.LIMITES.horasDia).replace('.', ',') + ' h'; }
+  /** O trabalho e as horas de uma equipa. As horas são por pessoa; sem se mexer nelas, o computador conta 8. */
+  function folhaHoras(i) {
+    var f = c.form, e = f.equipas[i], lc = cache().locs[f.obraId], semLocs = f.conhece && f.conhece.localizacoes === false;
+    if (!e) return;
+    folha({ titulo: e.nome, sub: 'Em que trabalho e quantas horas', alta: true, corpo: function (cc) {
+      var linha = el('div', 'mv-eq mv-eq-folha'), v = el('span', 'mv-eq-v', horasTxt(e.horas)), passo = function (nome, rot, d) {
+        var b = bt('mv-passo'); b.appendChild(ic(nome)); b.setAttribute('aria-label', rot);
+        b.addEventListener('click', function () { e.horas = D.mudarHoras(e.horas, d); v.textContent = horasTxt(e.horas); mexeu('equipas'); limites(); }); return b; };
+      var bMenos = passo('menos', 'Menos meia hora', -0.5), bMais = passo('mais', 'Mais meia hora', 0.5);
+      var limites = function () { bMenos.disabled = e.horas != null && e.horas <= D.LIMITES.horasMin; bMais.disabled = e.horas >= D.LIMITES.horasMax; };
+      limites();
+      v.id = 'v-horas'; v.setAttribute('aria-live', 'polite');
+      junta(linha, el('span', 'mv-eq-n mv-eq-rot', 'Horas por pessoa'), bMenos, v, bMais); cc.appendChild(linha);
+      if (semLocs) { cc.appendChild(notaDesconhecido()); return; }
+      listaLocs(cc, lc, function (id) { return e.localizacao === id; }, function (id, b) {
+        if (!D.porTrabalho(f, i, e.localizacao === id ? '' : id)) { toast('Este diário já tem ' + D.LIMITES.localizacoes + ' localizações.'); return; }
+        f.tocouFotosOuLocs = true; mexeu('equipas'); mexeu('localizacoes');
+        Array.prototype.forEach.call(cc.querySelectorAll('.mv-lo-v'), function (x) { x.setAttribute('aria-pressed', String(x === b && e.localizacao === id)); });
+      });
+    }, pe: function (p) { var b = bt('mv-btn pri', 'Feito'); b.id = 'b-horas-feito'; b.addEventListener('click', function () { fecharFolha(); }); p.appendChild(b); },
+    depois: function () { if (c.vista === 'v-diario') { zona('hom'); zona('locs'); desenharBarraDia(); } return document.querySelector('[data-k="eq-h-' + i + '"]'); } });
+  }
+  /** A lista de Localizações da obra com a procura: a das trabalhadas (várias) e a do trabalho de uma equipa (uma). */
+  function listaLocs(cc, lc, marcada, aoTocar) {
+    if (!lc) { cc.appendChild(el('p', 'mv-vazio', online() ? 'A ler as localizações da obra… fecha e abre outra vez daqui a nada.' : 'Sem rede, e ainda não tenho as localizações desta obra neste telemóvel.')); return; }
+    var pq = el('div', 'mv-pesq'); pq.appendChild(ic('proc'));
+    var q = el('input', 'mv-in'); q.type = 'search'; q.id = 'q-locs'; q.placeholder = 'Procurar produto ou localização'; q.setAttribute('aria-label', 'Procurar produto ou localização'); q.setAttribute('inputmode', 'search'); q.setAttribute('enterkeyhint', 'search'); q.autocomplete = 'off';
+    pq.appendChild(q); cc.appendChild(pq);
+    var lista = el('div'); cc.appendChild(lista);
+    var desenhar = function () {
+      limpar(lista); var qq = String(q.value || ''), n = 0;
+      var norm = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }, partes = norm(qq).trim().split(/\s+/).filter(Boolean);
+      (lc.produtos || []).forEach(function (p) {
+        var ls = (p.localizacoes || []).filter(function (l) { var h = norm(p.nome + ' ' + l.codigo + ' ' + l.nome); return partes.every(function (x) { return h.indexOf(x) >= 0; }); });
+        if (!ls.length) return;
+        lista.appendChild(el('p', 'mv-lh', p.nome));
+        ls.forEach(function (l) {
+          n++;
+          var on = marcada(l.id), b = bt('mv-lo mv-lo-v'); b.setAttribute('aria-pressed', String(on));
+          var chk = el('span', 'mv-chk'); chk.setAttribute('aria-hidden', 'true'); chk.appendChild(ic('ok'));
+          var nm = el('span', 'mv-lo-n', l.nome); if (l.codigo) nm.appendChild(el('small', null, l.codigo));
+          junta(b, chk, nm);
+          b.addEventListener('click', function () { aoTocar(l.id, b); });
+          lista.appendChild(b);
+        });
+      });
+      if (!n) lista.appendChild(el('p', 'mv-vazio', qq.trim() ? 'Nada com «' + qq.trim() + '».' : 'Esta obra ainda não tem localizações.'));
+    };
+    q.addEventListener('input', desenhar); desenhar();
   }
   function folhaLocs() {
     var f = c.form, lc = cache().locs[f.obraId];
     var rotulo = function () { var n = f.localizacoes.length; return n ? 'Feito · ' + n + (n === 1 ? ' localização' : ' localizações') : 'Feito'; };
     folha({ titulo: 'Localizações trabalhadas', alta: true, corpo: function (cc) {
-      if (!lc) { cc.appendChild(el('p', 'mv-vazio', online() ? 'A ler as localizações da obra… fecha e abre outra vez daqui a nada.' : 'Sem rede, e ainda não tenho as localizações desta obra neste telemóvel.')); return; }
-      var pq = el('div', 'mv-pesq'); pq.appendChild(ic('proc'));
-      var q = el('input', 'mv-in'); q.type = 'search'; q.id = 'q-locs'; q.placeholder = 'Procurar produto ou localização'; q.setAttribute('aria-label', 'Procurar produto ou localização'); q.setAttribute('inputmode', 'search'); q.setAttribute('enterkeyhint', 'search'); q.autocomplete = 'off';
-      pq.appendChild(q); cc.appendChild(pq);
-      var lista = el('div'); cc.appendChild(lista);
-      var desenhar = function () {
-        limpar(lista); var qq = String(q.value || ''), n = 0;
-        var norm = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }, partes = norm(qq).trim().split(/\s+/).filter(Boolean);
-        (lc.produtos || []).forEach(function (p) {
-          var ls = (p.localizacoes || []).filter(function (l) { var h = norm(p.nome + ' ' + l.codigo + ' ' + l.nome); return partes.every(function (x) { return h.indexOf(x) >= 0; }); });
-          if (!ls.length) return;
-          lista.appendChild(el('p', 'mv-lh', p.nome));
-          ls.forEach(function (l) {
-            n++;
-            var on = f.localizacoes.indexOf(l.id) >= 0, b = bt('mv-lo mv-lo-v'); b.setAttribute('aria-pressed', String(on));
-            var chk = el('span', 'mv-chk'); chk.setAttribute('aria-hidden', 'true'); chk.appendChild(ic('ok'));
-            var nm = el('span', 'mv-lo-n', l.nome); if (l.codigo) nm.appendChild(el('small', null, l.codigo));
-            junta(b, chk, nm);
-            b.addEventListener('click', function () {
-              var ix = f.localizacoes.indexOf(l.id);
-              if (ix >= 0) f.localizacoes.splice(ix, 1); else if (f.localizacoes.length < D.LIMITES.localizacoes) f.localizacoes.push(l.id);
-              f.tocouFotosOuLocs = true; mexeu('localizacoes'); b.setAttribute('aria-pressed', String(ix < 0)); var bf = $('b-locs-feito'); if (bf) bf.textContent = rotulo();
-            });
-            lista.appendChild(b);
-          });
-        });
-        if (!n) lista.appendChild(el('p', 'mv-vazio', qq.trim() ? 'Nada com «' + qq.trim() + '».' : 'Esta obra ainda não tem localizações.'));
-      };
-      q.addEventListener('input', desenhar); desenhar();
+      listaLocs(cc, lc, function (id) { return f.localizacoes.indexOf(id) >= 0; }, function (id, b) {
+        var ix = f.localizacoes.indexOf(id);
+        if (ix >= 0) { f.localizacoes.splice(ix, 1); if (D.largarTrabalho(f, id)) { mexeu('equipas'); zona('hom'); } } else if (f.localizacoes.length < D.LIMITES.localizacoes) f.localizacoes.push(id);
+        f.tocouFotosOuLocs = true; mexeu('localizacoes'); b.setAttribute('aria-pressed', String(ix < 0)); var bf = $('b-locs-feito'); if (bf) bf.textContent = rotulo();
+      });
     }, pe: function (p) { var b = bt('mv-btn pri', rotulo()); b.id = 'b-locs-feito'; b.addEventListener('click', function () { fecharFolha(function () { return $('c-locs'); }); zona('locs'); desenharBarraDia(); }); p.appendChild(b); },
     depois: function () { if (c.vista === 'v-diario') zona('locs'); return $('c-locs'); } });
   }
@@ -1920,7 +1955,7 @@
     var semLugar = (it.fotos || []).filter(function (x) { return x.estado === 'sem-lugar'; }).length;
     if (semLugar && !(it.avisos || []).some(function (a) { return /não coube/.test(a); })) { var p2 = el('p', 'mv-erro ama'); p2.appendChild(ic('alerta')); p2.appendChild(el('span', null, semLugar === 1 ? 'Uma foto não coube no diário.' : semLugar + ' fotos não couberam no diário.')); v.appendChild(p2); }
     var lista = el('div', 'mv-lista');
-    lista.appendChild(rlinha('Equipas', it.equipas.length ? it.equipas.map(function (q) { return q.nome + ' ' + q.homens; }).join(' · ') : 'Sem homens'));
+    lista.appendChild(rlinha('Equipas', it.equipas.length ? it.equipas.map(function (q) { return q.nome + ' ' + eqTxt(it.obraId, q); }).join(' · ') : 'Sem homens'));
     if (it.texto && !om.texto) lista.appendChild(rlinha('O que se fez', it.texto));
     if (!om.localizacoes && it.localizacoes.length) lista.appendChild(rlinha('Localizações', nomesLocs(it.obraId, it.localizacoes).join(' · ')));
     if (om.localizacoes || om.fotos) lista.appendChild(rlinha('Localizações e fotos', 'ficam como estavam'));
@@ -2027,7 +2062,7 @@
       }
       if (x.meu || h) {
         cc.appendChild(el('p', 'mv-lh', 'O teu registo'));
-        if (h) { h.equipas.forEach(function (e) { cc.appendChild(rlinha(e.nome, String(e.homens))); }); if (h.texto) cc.appendChild(el('p', 'mv-desc', h.texto)); }
+        if (h) { h.equipas.forEach(function (e) { cc.appendChild(rlinha(e.nome, eqTxt(ob, e))); }); if (h.texto) cc.appendChild(el('p', 'mv-desc', h.texto)); }
         else cc.appendChild(rlinha('Homens', D.txtHomens(Number(x.meu.totalHomens) || 0)));
       }
     } });

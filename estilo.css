@@ -557,7 +557,8 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-hola:focus { outline: none; }
 .mv-hola { font-size: var(--mv-fs-hola); font-weight: 650; letter-spacing: var(--mv-ls-tit); line-height: var(--mv-lh-cab); }
 .mv-hdata { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--e1); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-op); font-variant-numeric: tabular-nums; }
-.mv-hdata button { min-height: var(--mv-alvo); margin: calc((var(--mv-alvo) - var(--mv-fs-leg) * var(--mv-lh-op)) / -2) 0; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; }
+.mv-hdata button { position: relative; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.mv-hdata button::after { content: ""; position: absolute; left: 0; right: 0; top: calc((var(--mv-alvo) - var(--mv-fs-leg) * var(--mv-lh-op)) / -2); bottom: calc((var(--mv-alvo) - var(--mv-fs-leg) * var(--mv-lh-op)) / -2); }   /* o alvo do toque, sem ocupar altura: a duas linhas o texto não se sobrepõe */
 .mv-hdata.ama { color: var(--ama); font-weight: 600; }
 .mv-embreve-f { margin-top: var(--e4); }
 
@@ -636,6 +637,13 @@ html.mv-casca #faixa, html.mv-casca #faixa-rede, html.mv-casca #alheios { displa
 .mv-eq { display: flex; align-items: center; gap: var(--e1); min-height: var(--mv-alvo-g); border-top: 1px solid var(--filete); }
 .mv-eq-n { flex: 1; min-width: 0; min-height: var(--mv-alvo); padding: 0; border: 0; background: none; text-align: left; font-size: var(--mv-fs-txt); font-weight: 500; color: var(--tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: var(--r-m); }
 .mv-eq.zero .mv-eq-n { color: var(--t3); }
+/* o trabalho e as horas de uma equipa (só o Diretor de Obra): a linha por baixo da equipa, e o rótulo na folha */
+.mv-eq-h { display: flex; max-width: 100%; margin-bottom: var(--e2); }
+.mv-eq-h > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-eq-h .mv-ic { flex: none; }
+.mv-eq-rot { display: flex; align-items: center; }
+#v-horas { width: auto; min-width: var(--mv-alvo-g); }
+.mv-eq-folha { border-top: 0; margin-bottom: var(--e3); }
 .mv-passo { width: var(--mv-alvo); height: var(--mv-alvo); flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--fileteF); background: var(--papel); color: var(--navy); border-radius: 50%; }
 .mv-passo:disabled { opacity: var(--mv-op-inativo); cursor: default; }
 .mv-eq-v { width: var(--mv-alvo); flex: none; text-align: center; font-size: var(--mv-fs-tit); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -1007,6 +1015,8 @@ button.mvb-heroi-chip::before { content: ""; position: absolute; inset: var(--e2
 .mvb-linha { position: relative; display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: var(--mv-linha); padding: var(--e2) var(--e4); border: 0; background: none; color: var(--tinta); font: inherit; text-align: left; }
 .mvb-linha + .mvb-linha::before { content: ""; position: absolute; top: 0; left: calc(var(--e4) + var(--mv-ic-xg) + var(--e3)); right: var(--e4); border-top: 1px solid var(--filete); }
 .mvb-linha.so-t + .mvb-linha.so-t::before { left: var(--e4); }
+/* Armazém: os botões (e a quantidade) são do material de cima, sem filete entre os dois */
+.mvb-linha + .mvb-linha.arm-resp::before { content: none; }
 button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .mvb-linha-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mv-fino); }
 .mvb-linha-t b { font-size: var(--mv-fs-txt); font-weight: 600; line-height: var(--mv-lh-op); overflow-wrap: break-word; }
@@ -1067,7 +1077,8 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .hd-logo { display: block; height: var(--mv-logo-heroi); width: auto; }
 .hd-volta { display: inline-flex; align-items: center; gap: var(--mv-fino); min-height: var(--mv-alvo); margin-left: calc(-1 * var(--e2)); padding: 0 var(--e3) 0 var(--e1); border: 0; background: none; color: var(--mv-sh-t1); font-size: var(--mv-fs-txt); font-weight: 600; border-radius: var(--r-m); }
 .hd-volta .mv-ic { width: var(--mv-ic-p); height: var(--mv-ic-p); }
-.hd-data-b { min-height: var(--mv-alvo); margin: calc((var(--mv-alvo) - var(--mv-fs-txt) * var(--mv-lh-op)) / -2) 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: var(--mv-lh-op); text-align: left; }
+.hd-data-b { position: relative; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: var(--mv-lh-op); text-align: left; }
+.hd-data-b::after { content: ""; position: absolute; left: 0; right: 0; top: calc((var(--mv-alvo) - var(--mv-fs-txt) * var(--mv-lh-op)) / -2); bottom: calc((var(--mv-alvo) - var(--mv-fs-txt) * var(--mv-lh-op)) / -2); }   /* o alvo do toque, sem ocupar altura: a duas linhas o texto não se sobrepõe */
 .hd-data-b + .hd-data-b { margin-left: var(--e1); }
 .hd-data em { font-style: normal; font-weight: 600; color: var(--marca-ocre-c); }   /* o estado dos dados, só quando é anormal */
 .hd-estado { margin-top: var(--e4); }
@@ -1172,6 +1183,8 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .vld-f-v { flex: none; font-size: var(--mv-fs-txt); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vld-f > small { display: block; margin-top: var(--mv-fino); font-size: var(--mv-fs-leg); color: var(--t2); line-height: var(--mv-lh-sec); }
 .vld-f.on > small { color: var(--tinta); }
+.vld-f > .vld-f-or { overflow-wrap: anywhere; }
+.vld-f > .vld-f-or.falta { color: var(--ama); font-weight: 600; }
 .vld-motivos { margin: 0; padding: 0 0 0 var(--e5); font-size: var(--mv-fs-txt); line-height: var(--mv-lh-txt); }
 .vld-motivos li + li { margin-top: var(--e1); }
 .vld-obs { margin-top: var(--e4); }

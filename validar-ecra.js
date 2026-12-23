@@ -301,9 +301,10 @@
         n.appendChild(document.createTextNode(f.nome || '')); top.appendChild(n);
         top.appendChild(el('b', 'vld-f-v', f.total != null ? V.eur(f.total) : 'sem preço')); r.appendChild(top);
         r.appendChild(el('small', null, [f.adjudicado ? 'proposto' : '', f.completo === false ? 'proposta incompleta' : '', transporte(f), V.prazoTxt(f), f.condPagamento ? 'pag. ' + f.condPagamento : ''].filter(Boolean).join(' · ')));
+        var or = V.origemTxt(f); if (or) { var os = el('small', 'vld-f-or' + (or.falta ? ' falta' : ''), or.texto); r.appendChild(os); }
         if (f.completo === false) r.setAttribute('data-incompleta', 'true');
         if (f.prazo && f.prazo.estado === 'falha') r.setAttribute('data-atrasa', 'true');
-        if (f.adjudicado || f.completo === false) r.setAttribute('aria-label', f.nome + (f.adjudicado ? ', proposto' : '') + (f.completo === false ? ', proposta incompleta' : '') + ': ' + (f.total != null ? V.eur(f.total) : 'sem preço'));
+        if (f.adjudicado || f.completo === false) r.setAttribute('aria-label', f.nome + (f.adjudicado ? ', proposto' : '') + (f.completo === false ? ', proposta incompleta' : '') + ': ' + (f.total != null ? V.eur(f.total) : 'sem preço') + (or ? '. ' + or.texto : ''));
         w.appendChild(r);
       });
       cc.appendChild(w);

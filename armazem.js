@@ -41,7 +41,7 @@
     return { hoje: r.hoje, lidoEm: txt(r.lidoEm), comandos: r.comandos === true, porInstalar: r.porInstalar === true,
       chegar: { hoje: limpar(c.hoje, oc), amanha: limpar(c.amanha, oc), semana: limpar(c.semana, oc), outras: limpar(c.outras, oc) }, nChegar: { hoje: num(nc.hoje), amanha: num(nc.amanha), semana: num(nc.semana), outras: num(nc.outras), atrasadas: num(nc.atrasadas) },
       enviar: { hoje: limpar(e.hoje, pt), amanha: limpar(e.amanha, pt) }, nEnviar: { hoje: num(ne.hoje), amanha: num(ne.amanha) }, saidos: limpar(r.saidos, pt), ptAntigos: num(r.ptAntigos),
-      pedidos: lista(r.pedidos).filter(function (p) { return obj(p) && txt(p.id); }).map(function (p) { return { id: p.id, ref: txt(p.ref), material: txt(p.material), qtd: Number(p.qtd) || 0, un: txt(p.un), obra: obra(p.obra), pedidoEm: dia(p.pedidoEm) }; }), nPedidos: num(r.nPedidos),
+      pedidos: lista(r.pedidos).filter(function (p) { return obj(p) && txt(p.id); }).map(function (p) { return { id: p.id, ref: txt(p.ref), material: txt(p.material), qtd: Number(p.qtd) || 0, un: txt(p.un), obra: obra(p.obra), pedidoEm: dia(p.pedidoEm), de: Number(p.de) || 0, resp: ['HA', 'PARTE', 'NAO'].indexOf(p.resp) >= 0 ? p.resp : '', respQtd: Number(p.respQtd) || 0 }; }), nPedidos: num(r.nPedidos), responde: r.responde === true,
       ops: limpar(r.ops, O.limparOp).filter(function (o) { return o.obra; }), semObra: num(r.semObra), truncado: r.truncado === true, registar: r.registar === true };
   }
   function paraGuardar(contaId, data) { var t = JSON.stringify({ contaId: String(contaId), data: data }); return t.length <= LIMITE_COPIA ? t : ''; }
@@ -75,7 +75,28 @@
     return [textoVolumes(x) || 'sem volumes no PT', x.dia && x.dia < hoje ? 'devia ter saído a ' + D.textoDiaMes(x.dia) : x.hora].filter(Boolean).join(' · ');
   }
   function textoQtd(q) { return String(Math.round(Number(q) * 1000) / 1000).replace('.', ','); }
-  function linhaPedido(p, hoje) { return { titulo: [p.ref, p.material].filter(Boolean).join(' · ') || 'Material', sub: [p.qtd ? textoQtd(p.qtd) + ' ' + (p.un || 'un') : '', nomeObra(p.obra), p.pedidoEm ? 'pedido ' + (p.pedidoEm === hoje ? 'hoje' : 'a ' + D.textoDiaMes(p.pedidoEm)) : ''].filter(Boolean).join(' · ') }; }
+  function linhaPedido(p, hoje) { return { titulo: [p.ref, p.material].filter(Boolean).join(' · ') || 'Material', sub: [p.qtd ? textoQtd(p.qtd) + ' ' + (p.un || 'un') : '', nomeObra(p.obra), p.pedidoEm ? 'pedido ' + (p.pedidoEm === hoje ? 'hoje' : 'a ' + D.textoDiaMes(p.pedidoEm)) : '', textoResposta(p)].filter(Boolean).join(' · ') }; }
+  // ── A resposta ao material a reservar ──
+  /** O que está escolhido para um pedido: o que a pessoa tocou, ou a resposta já dada. */
+  function escolha(p, sel) { var s = sel && sel[p.id]; if (s && s.de === p.de) return s; return p.resp ? { r: p.resp, qtd: p.resp === 'PARTE' ? textoQtd(p.respQtd) : '' } : null; }
+  /** «1.000» é mil (a vírgula é que separa as casas). */
+  function lerQtd(t) { var s = String(t || '').replace(/\s/g, ''); if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, ''); return Number(s.replace(',', '.')); }
+  function porResponder(d) { return d && d.responde ? d.pedidos.filter(function (p) { return !p.resp && p.de > 0; }).length : 0; }
+  /** As respostas por enviar. { lista, incompletas }: «Há só…» sem uma quantidade entre zero e o pedido não segue. */
+  function respostas(pedidos, sel) {
+    var l = [], mal = 0;
+    lista(pedidos).forEach(function (p) {
+      var s = sel && sel[p.id]; if (!s || !s.r || !(p.de > 0) || s.de !== p.de) return;
+      var q = s.r === 'HA' ? p.de : s.r === 'NAO' ? 0 : lerQtd(s.qtd);
+      if (s.r === 'PARTE' && !(q > 0 && q < p.de)) { mal++; return; }
+      if (p.resp === s.r && (s.r !== 'PARTE' || p.respQtd === q)) return;
+      l.push({ id: p.id, r: s.r, qtd: q, de: p.de });
+    });
+    return { lista: l.slice(0, 60), incompletas: mal };
+  }
+  function responder(deps, l) { return D.pedir(deps, 'POST', ROTA, { accao: 'responder', respostas: l }); }
+  function textoResposta(p) { return p.resp === 'HA' ? 'respondido: há tudo' : p.resp === 'NAO' ? 'respondido: não há' : p.resp === 'PARTE' ? 'respondido: há só ' + textoQtd(p.respQtd) : ''; }
+
   /** O topo: a próxima ação. x: { d (os dados de HOJE ou null), chegam, saem (por tratar), parados, atrasadas }. { antes, em, depois }. */
   function topo(x) {
     if (x.parados) return { em: pl(x.parados, 'registo', 'registos'), depois: (x.parados === 1 ? ' não entrou' : ' não entraram') + ': toca em «Por enviar»' };
@@ -83,6 +104,7 @@
     if (x.chegam) return { antes: x.chegam === 1 ? 'Chega ' : 'Chegam ', em: x.chegam + ' OC', depois: ' hoje: confere-' + (x.chegam === 1 ? 'a' : 'as') };
     if (x.saem) return { antes: x.saem === 1 ? 'Sai ' : 'Saem ', em: x.saem + ' PT', depois: ' hoje: confere os volumes' };
     if (x.atrasadas) return { antes: x.atrasadas === 1 ? 'Está ' : 'Estão ', em: x.atrasadas + ' OC', depois: (x.atrasadas === 1 ? ' atrasada' : ' atrasadas') + ' por receber' };
+    if (x.responder) return { antes: 'Há ', em: pl(x.responder, 'material', 'materiais'), depois: ' por responder' };
     return { antes: 'Nada para fazer agora' };
   }
   function semAcentos(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
@@ -165,6 +187,6 @@
   }
 
   return { ROTA: ROTA, LS: LS, GUIAS: GUIAS, ler: ler, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, pendente: pendente, aCaminho: aCaminho, achar: achar, tituloOc: tituloOc, tituloPt: tituloPt, nomeObra: nomeObra, quando: quando,
-    textoVolumes: textoVolumes, subOc: subOc, subPt: subPt, linhaPedido: linhaPedido, topo: topo, procurar: procurar, formNovo: formNovo, actualizar: actualizar, conferidos: conferidos, falta: falta, aSeguir: aSeguir, item: item, corpo: corpo, aplicar: aplicar, mensagem: mensagem,
+    textoVolumes: textoVolumes, subOc: subOc, subPt: subPt, linhaPedido: linhaPedido, escolha: escolha, respostas: respostas, responder: responder, textoQtd: textoQtd, porResponder: porResponder, topo: topo, procurar: procurar, formNovo: formNovo, actualizar: actualizar, conferidos: conferidos, falta: falta, aSeguir: aSeguir, item: item, corpo: corpo, aplicar: aplicar, mensagem: mensagem,
     processar: processar, tituloItem: tituloItem, resumoItem: resumoItem, aRegistar: aRegistar, feito: feito, pl: pl };
 }));

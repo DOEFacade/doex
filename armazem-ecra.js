@@ -12,12 +12,12 @@
   if (!R) return;
   var MS_RELER = 60 * 1000, ESPERAS = [5000, 30000, 120000], PEDIDOS_NO_HOJE = 2;
   var SEGS = { chegar: [['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Esta semana']], enviar: [['hoje', 'Hoje'], ['amanha', 'Amanhã']] };
-  var VISTAS = ['v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos'], BARRAS = { 'v-arm-oc': 'barra-arm-oc', 'v-arm-pt': 'barra-arm-pt' };
+  var VISTAS = ['v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos'], BARRAS = { 'v-arm-oc': 'barra-arm-oc', 'v-arm-pt': 'barra-arm-pt', 'v-arm-pedidos': 'barra-arm-ped' };
 
   function criar(K) {
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
     var ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000, S = novo(), retidos = {};
-    function novo() { return { lendo: false, erro: '', falhou: false, fora: false, lidoMs: 0, falhas: 0, timer: null, copia: null, seg: { chegar: 'hoje', enviar: 'hoje' }, q: '', forms: {}, aberto: { 'v-arm-oc': '', 'v-arm-pt': '' }, urls: new Map() }; }
+    function novo() { return { lendo: false, erro: '', falhou: false, fora: false, lidoMs: 0, falhas: 0, timer: null, copia: null, seg: { chegar: 'hoje', enviar: 'hoje' }, q: '', forms: {}, aberto: { 'v-arm-oc': '', 'v-arm-pt': '' }, sel: {}, enviando: false, urls: new Map() }; }
 
     // ── A cópia da conta e a leitura (o molde de operario-ecra.js) ──
     function lsApagar() { try { localStorage.removeItem(R.LS); } catch (e) { /* sem armazenamento */ } }
@@ -117,7 +117,7 @@
     // ── O Hoje ──
     function desenharHoje(v) {
       var d = doDia(), parados = fila().filter(function (q) { return q.estado === 'parado'; }).length, ch = d ? faltam(d.chegar.hoje, d.nChegar.hoje) : 0, sa = d ? faltam(d.enviar.hoje, d.nEnviar.hoje) : 0;
-      var h = K.hd.heroi(v, {}), t = R.topo({ d: d, chegam: ch, saem: sa, parados: parados, atrasadas: d ? atrasadas(d) : 0 });
+      var h = K.hd.heroi(v, {}), t = R.topo({ d: d, chegam: ch, saem: sa, parados: parados, atrasadas: d ? atrasadas(d) : 0, responder: R.porResponder(d) });
       if (t) { var h1 = h.querySelector('#h-hola'); limpar(h1); if (t.antes) h1.appendChild(document.createTextNode(t.antes)); if (t.em) h1.appendChild(el('em', null, t.em)); if (t.depois) h1.appendChild(document.createTextNode(t.depois)); }
       if (d) h.appendChild(K.hd.numero({ n: String(ch), t: 'a chegar hoje', est: sa ? sa + ' a enviar' : '' }));
       var w0 = el('div', 'mvb-acoes hd-acoes');
@@ -132,7 +132,7 @@
     function cartaoChegar(d) {
       var seg = S.seg.chegar, l = d.chegar[seg], at = atrasadas(d), s = cartao('arm-chegar', 'A chegar', faltam(l, d.nChegar[seg]));
       segmentos(s, 'chegar', 'Que dias', K.redesenharHoje);
-      if (!l.length) calmo(s, 'arm-chegar-nada', seg === 'hoje' ? 'Nada a chegar hoje.' + (at ? '' : ' Está tudo em dia.') : 'Nada a chegar neste período.');
+      if (!l.length) calmo(s, 'arm-chegar-nada', seg === 'hoje' ? 'Nada a chegar hoje.' + (at || R.porResponder(d) ? '' : ' Está tudo em dia.') : 'Nada a chegar neste período.');
       l.forEach(function (x) { linhaOc(s, x); });
       if (d.nChegar[seg] > l.length) K.VA.pecas.nota(s, 'Há mais: procura-as em «Receber».');
       if (at) linha(s, { icone: 'alerta', cor: 'ama', titulo: R.pl(at, 'OC atrasada', 'OC atrasadas') + ' por receber', sub: 'Chegou alguma? Procura-a', k: 'arm-atrasadas' }, irProcurar);
@@ -143,7 +143,7 @@
       var seg = S.seg.enviar, l = d.enviar[seg], s = cartao(id, titulo, titulo ? faltam(l, d.nEnviar[seg]) : 0); if (!titulo) s.setAttribute('aria-label', 'Transportes que saem da fábrica');
       segmentos(s, 'enviar', 'Que dia', depois);
       l.forEach(function (x) { linhaPt(s, x); });
-      if (!l.length) calmo(s, id + '-nada', seg === 'hoje' ? (d.saidos.length ? 'Já saiu tudo.' : 'Nada a enviar hoje.') + (atrasadas(d) || d.ptAntigos ? '' : ' Está tudo em dia.') : 'Nada a enviar amanhã.');
+      if (!l.length) calmo(s, id + '-nada', seg === 'hoje' ? (d.saidos.length ? 'Já saiu tudo.' : 'Nada a enviar hoje.') + (atrasadas(d) || d.ptAntigos || R.porResponder(d) ? '' : ' Está tudo em dia.') : 'Nada a enviar amanhã.');
       if (seg === 'hoje') d.saidos.forEach(function (x) { linhaPt(s, x); });
       if (d.nEnviar[seg] > l.length) K.VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
       return s;
@@ -151,14 +151,15 @@
     function cartaoPedidos(d) {
       var s = cartao('arm-ped', 'Material a reservar', d.nPedidos);
       d.pedidos.slice(0, PEDIDOS_NO_HOJE).forEach(function (p) { linhaPed(s, p); });
-      if (d.nPedidos > PEDIDOS_NO_HOJE) verMais(s, 'b-arm-ped', 'Ver os ' + d.nPedidos + ' materiais', function () { K.abrir('v-arm-pedidos'); });
+      var porResp = d.pedidos.filter(function (p) { return !p.resp; }).length;
+      if (d.responde || d.nPedidos > PEDIDOS_NO_HOJE) verMais(s, 'b-arm-ped', d.responde ? (porResp ? 'Responder' : 'Ver a resposta') : 'Ver os ' + d.nPedidos + ' materiais', function () { K.abrir('v-arm-pedidos'); });
       return s;
     }
 
     // ── Os separadores e a lista do material a reservar ──
     function desenhar(v) {
       var sv = $(v); if (!sv || VISTAS.indexOf(v) < 0) return;
-      var ae = document.activeElement, k = ae && sv.contains(ae) ? ae.getAttribute('data-k') : null, sel = k === 'arm-q' ? ae.selectionStart : null;
+      var ae = document.activeElement, k = ae && sv.contains(ae) ? ae.getAttribute('data-k') : null, sel = k === 'arm-q' || (k && k.indexOf('arm-rq-') === 0) ? ae.selectionStart : null;
       limpar(sv);
       if (v === 'v-receber') desenharReceber(sv); else if (v === 'v-enviar') desenharEnviar(sv); else if (v === 'v-arm-pedidos') desenharPedidos(sv); else desenharForm(v, sv);
       if (k) { var x = sv.querySelector('[data-k="' + k + '"]'); if (x) { K.A.focar(x); if (sel != null) try { x.setSelectionRange(sel, sel); } catch (e) { /* nada */ } } }
@@ -172,7 +173,7 @@
       var d = doDia(); cabeca(sv, 'arm-h1-r', 'Receber', 'toca na OC que chegou');
       var pilha = el('div', 'mvb-pilha'), s = cartao('arm-l-oc', 'Previstas para hoje', d ? faltam(d.chegar.hoje, d.nChegar.hoje) : 0); pilha.appendChild(s); sv.appendChild(pilha);
       if (!d) { semSaber(s); return; }
-      if (!d.chegar.hoje.length) calmo(s, 'arm-l-oc-nada', 'Nada previsto para hoje.' + (atrasadas(d) ? '' : ' Está tudo em dia.'));
+      if (!d.chegar.hoje.length) calmo(s, 'arm-l-oc-nada', 'Nada previsto para hoje.' + (atrasadas(d) || R.porResponder(d) ? '' : ' Está tudo em dia.'));
       d.chegar.hoje.forEach(function (x) { linhaOc(s, x); });
       var n = d.nChegar.amanha + d.nChegar.semana + d.nChegar.outras;
       if (n) {
@@ -199,12 +200,62 @@
       K.VA.pecas.nota(sv, 'Os PT são feitos pela Gestão de Projeto. Falta um? Pede-o ao gestor do projeto.');
     }
     function desenharPedidos(sv) {
-      var d = doDia(), p = el('p', 'mv-lead', 'A Gestão de Projeto pediu para reservar isto do stock. Quando estiver reservado, avisa-a: é ela que o confirma no computador.'); p.tabIndex = -1; p.setAttribute('data-foco-inicial', ''); sv.appendChild(p);
-      var s = cartao('arm-peds', 'Por reservar', d ? d.nPedidos : 0); sv.appendChild(s);
-      if (!d) { semSaber(s); return; }
-      if (!d.pedidos.length) calmo(s, 'arm-peds-nada', 'Nada por reservar. Está tudo em dia.');
-      d.pedidos.forEach(function (x) { linhaPed(s, x); });
-      if (d.nPedidos > d.pedidos.length) K.VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
+      var d = doDia(), resp = !!(d && d.responde), p = el('p', 'mv-lead', !d || resp ? 'A Gestão de Projeto pediu isto do stock para a obra. Diz o que há de cada um.' : 'A Gestão de Projeto pediu para reservar isto do stock. Quando estiver reservado, avisa-a: é ela que o confirma no computador.');
+      p.tabIndex = -1; p.setAttribute('data-foco-inicial', ''); sv.appendChild(p);
+      if (!d || !d.pedidos.length) {
+        var s0 = cartao('arm-peds', 'Por responder', 0); sv.appendChild(s0);
+        if (!d) semSaber(s0); else calmo(s0, 'arm-peds-nada', 'Nada por reservar. Está tudo em dia.');
+        desenharBarraPedidos(); return;
+      }
+      var grupos = [], por = {};
+      d.pedidos.forEach(function (x) { var n = R.nomeObra(x.obra) || 'Sem obra'; if (!por[n]) grupos.push(por[n] = { n: n, l: [] }); por[n].l.push(x); });
+      grupos.forEach(function (g, i) {
+        var s = cartao(i ? 'arm-peds-' + i : 'arm-peds', g.n, g.l.length); sv.appendChild(s);
+        g.l.forEach(function (x) { if (resp && x.de > 0) pedido(s, x); else linhaPed(s, x); });
+      });
+      if (d.nPedidos > d.pedidos.length) K.VA.pecas.nota(sv, 'Há mais no computador: aqui só os primeiros.');
+      desenharBarraPedidos();
+    }
+    function pedido(s, x) {
+      linhaPed(s, x);
+      var e = R.escolha(x, S.sel), l = el('div', 'mvb-linha so-t arm-resp'), t = el('span', 'mvb-linha-t'), g = el('div', 'mv-segm'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Há ' + (x.material || x.ref) + '?');
+      [['HA', 'Há tudo'], ['PARTE', 'Há só…'], ['NAO', 'Não há']].forEach(function (o) {
+        var b = bt('', o[1]); b.setAttribute('aria-pressed', String(!!e && e.r === o[0])); b.setAttribute('data-k', 'arm-r-' + x.id + '-' + o[0]);
+        b.addEventListener('click', function () { var a = R.escolha(x, S.sel); S.sel[x.id] = { r: o[0], de: x.de, qtd: a && a.r === 'PARTE' ? a.qtd : '' }; desenhar('v-arm-pedidos'); });
+        g.appendChild(b);
+      });
+      t.appendChild(g); l.appendChild(t); s.appendChild(l);
+      if (!e || e.r !== 'PARTE') return;
+      var lq = el('div', 'mvb-linha so-t arm-resp'), tq = el('span', 'mvb-linha-t'), inp = el('input', 'mv-in'); inp.type = 'text'; inp.setAttribute('inputmode', 'decimal'); inp.setAttribute('autocomplete', 'off');
+      inp.setAttribute('aria-label', 'Quantas há, de ' + R.textoQtd(x.de)); inp.placeholder = 'Quantas há (de ' + R.textoQtd(x.de) + ')'; inp.setAttribute('data-k', 'arm-rq-' + x.id); inp.value = e.qtd || '';
+      inp.addEventListener('input', function () { S.sel[x.id] = { r: 'PARTE', de: x.de, qtd: inp.value }; desenharBarraPedidos(); });
+      tq.appendChild(inp); lq.appendChild(tq); s.appendChild(lq);
+    }
+    function desenharBarraPedidos() {
+      var box = $('barra-arm-ped'); if (!box) return;
+      limpar(box);
+      var d = doDia(), ha = !!(d && d.responde && d.pedidos.length), barra = $('barra');
+      if (barra && !$('v-arm-pedidos').hidden) barra.hidden = !ha;
+      if (!ha) return;
+      var rs = R.respostas(d.pedidos, S.sel), n = el('p', 'mv-barra-nota'), trava = S.enviando ? 'A enviar…' : !K.online() ? 'Sem rede: envia quando houver' : rs.incompletas ? 'Em «Há só…», diz quantas há (menos do que o pedido)' : !rs.lista.length ? 'Diz o que há de cada material' : '';
+      n.appendChild(el('span', null, trava || 'As Compras e a GP veem a resposta')); if (trava) n.classList.add('falta'); box.appendChild(n);
+      var b = bt('mv-btn pri', 'Enviar resposta' + (rs.lista.length ? ' (' + rs.lista.length + ')' : '')); b.id = 'b-arm-responder'; b.setAttribute('aria-disabled', String(!!trava));
+      b.addEventListener('click', function () { if (!trava) enviarResposta(rs.lista); });
+      box.appendChild(b); K.A.medirBarra();
+    }
+    async function enviarResposta(l) {
+      if (S.enviando || !K.A.sessaoValida()) { if (!S.enviando) K.A.pedirLogin('Entra outra vez para enviar a resposta.'); return; }
+      var s0 = S, conta = K.contaId(), r, foram = {}; l.forEach(function (x) { foram[x.id] = JSON.stringify(S.sel[x.id]); }); S.enviando = true; desenharBarraPedidos();
+      try { r = await R.responder(K.deps(), l); } finally { s0.enviando = false; }
+      if (S !== s0 || K.contaId() !== conta) return;
+      if (r.ok) {
+        l.forEach(function (x) { if (JSON.stringify(S.sel[x.id]) === foram[x.id]) delete S.sel[x.id]; }); S.lidoMs = 0;
+        var m = Number(r.data && r.data.mudaram) || 0;
+        K.toast(m ? 'O pedido mudou em ' + R.pl(m, 'material', 'materiais') + ': confere e responde outra vez' : 'Resposta enviada', { ms: 6000 });
+        await ler(true);
+      } else if (r.status === 401) K.A.pedirLogin('Entra outra vez para enviar a resposta.');
+      else K.toast(r.rede ? 'Sem resposta do servidor: envia outra vez (não duplica)' : r.message || 'A resposta não seguiu. Tenta outra vez.', { ms: 8000 });
+      redesenhar();
     }
 
     // ── «Receber na fábrica» e «Enviar da fábrica» ──
@@ -218,7 +269,7 @@
     /** O formulário deste ecrã, com o que a última leitura diz; null se já não está por tratar. */
     function formDe(v) { var f = S.forms[S.aberto[v]], x = f && R.achar(doDia(), f.accao, f.id); return f ? (x ? R.actualizar(f, x) : f) : null; }
     /** Os ecrãs que se podem repor (o voltar do telemóvel): um registo só enquanto houver o que mostrar. */
-    function viva(v) { return !BARRAS[v] || !!S.forms[S.aberto[v]]; }
+    function viva(v) { return !BARRAS[v] || v === 'v-arm-pedidos' || !!S.forms[S.aberto[v]]; }
     function desenharForm(v, sv) {
       var f = formDe(v); if (!f) return;
       var x = f.x, h = K.hojeDia().dia, rec = f.accao === 'receber', t = el('h2', 'mv-h2', rec ? R.tituloOc(x) : R.tituloPt(x)); t.tabIndex = -1; t.setAttribute('data-foco-inicial', ''); sv.appendChild(t);

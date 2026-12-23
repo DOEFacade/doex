@@ -416,6 +416,15 @@
     else if (p && p.estado === 'falha') t += ' · atrasa ' + (-p.folga) + (p.folga === -1 ? ' dia' : ' dias');
     return t;
   }
+  /** De onde vem o preço, só quando não veio de um documento arquivado: os mesmos textos do computador (MOP_FONTE_TXT,
+      mapa-origem-preco.js). → { texto, falta } ou null (veio de um PDF, versão de antes da regra, ou servidor antigo). */
+  var FONTE_PRECO = { MAO: 'Preço escrito à mão', MISTA: 'Proposta em PDF, com preços alterados à mão', SEMDOC: 'Proposta lida, mas não arquivada' };
+  function origemTxt(f) {
+    var o = f && f.origemPreco;
+    if (!o || !Object.prototype.hasOwnProperty.call(FONTE_PRECO, o.fonte)) return null;
+    if (!o.texto) return { texto: FONTE_PRECO[o.fonte] + ', falta dizer de onde vem', falta: true };
+    return { texto: FONTE_PRECO[o.fonte] + ': ' + o.texto + (o.nome ? ' · ' + o.nome : ''), falta: false };
+  }
   /** A proposta face ao custo seco (o objetivo): «dentro · −3 %» ou «+5 % · +920 €»; sem seco ou sem proposta, null.
       Empate abaixo de meio cêntimo (MLT_IGUAL do computador). */
   function faceSeco(m) {
@@ -432,7 +441,7 @@
     ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LS_CRIT: LS_CRIT, LIMITE_COPIA: LIMITE_COPIA, LIMITE_CRIT: LIMITE_CRIT, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
     disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, fundirRegistar: fundirRegistar, podeRegistar: podeRegistar, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
     fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra,
-    eur: eur, prazoTxt: prazoTxt, faceSeco: faceSeco, intervalo: intervalo, maisBarato: maisBarato, ate3De: ate3De, tituloMapa: tituloMapa, subMapa: subMapa, tituloFerias: tituloFerias, subFerias: subFerias, itens: itens, nivelTxt: nivelTxt,
+    eur: eur, prazoTxt: prazoTxt, origemTxt: origemTxt, faceSeco: faceSeco, intervalo: intervalo, maisBarato: maisBarato, ate3De: ate3De, tituloMapa: tituloMapa, subMapa: subMapa, tituloFerias: tituloFerias, subFerias: subFerias, itens: itens, nivelTxt: nivelTxt,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, comPendentes: comPendentes, contagem: contagem, relevante: relevante,
     mudouMapa: mudouMapa, mudouFerias: mudouFerias, textoMudou: textoMudou, mensagem: mensagem, processar: processar, textoEntregue: textoEntregue, textoInvalido: textoInvalido,
   };

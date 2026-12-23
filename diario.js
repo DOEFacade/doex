@@ -22,7 +22,7 @@
       (2.ª revisão, 12 nov 2026). O login e GET /movel/diario/hoje devolvem `contrato` (ausente = 0). Abaixo disto a página
       não envia esses pedidos: ficam na fila. Um só sítio: o diagnóstico do servidor lê-o por este nome. */
   var CONTRATO_MINIMO = 3;
-  var LIMITES = { fotos: 6, nMax: 12, homens: 99, equipas: 20, texto: 2000, nomeEquipa: 40, localizacoes: 60, msLeitura: 15000, msEscrita: 25000, histDias: 30 };
+  var LIMITES = { fotos: 6, nMax: 12, homens: 99, equipas: 20, texto: 2000, nomeEquipa: 40, localizacoes: 60, horasMin: 0.5, horasMax: 24, horasDia: 8, msLeitura: 15000, msEscrita: 25000, histDias: 30 };
   // Frases de um toque quando a pessoa ainda não escreveu nada nesta obra (o servidor dá as dela, até 6).
   var FRASES_BASE = ['Continuação da montagem', 'Parado por chuva', 'Descarga de material', 'Selagem das juntas', 'Montagem de vidros'];
   var DIAS_C = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -147,7 +147,7 @@
   /** O Corrigir e o Anular de um registo: só o que o servidor disse (`pode`). Um servidor antigo não o manda: nada. */
   function podeNoRegisto(meu, accao) { return !!(meu && Array.isArray(meu.pode) && meu.pode.indexOf(accao) >= 0); }
   function guardarObra(cache, obraId, data, agora) {
-    var o = { dia: data.dia, fechaEm: data.fechaEm, meu: copia(data.meu || null), ultimo: copia(data.ultimo || null), sugestoes: copia(data.sugestoes || { equipas: [], frases: [] }), lidoEm: (agora || new Date()).toISOString() };
+    var o = { dia: data.dia, fechaEm: data.fechaEm, meu: copia(data.meu || null), ultimo: copia(data.ultimo || null), sugestoes: copia(data.sugestoes || { equipas: [], frases: [] }), pedeHoras: data.pedeHoras === true, lidoEm: (agora || new Date()).toISOString() };
     cache.obras[obraId] = o;
     if (o.meu) cache.registos[chaveDia(obraId, o.meu.dia || data.dia)] = Object.assign(copia(o.meu), { conhecido: { texto: true, localizacoes: true, fotos: true } });
     if (o.meu) { idRegistoDe(cache, obraId, o.meu.dia || data.dia, o.meu); cache.versoes[o.meu.id] = o.meu.versao; registarHistorico(cache, { obraId: obraId, dia: o.meu.dia || data.dia, equipas: o.meu.equipas, texto: o.meu.texto, fotos: (o.meu.fotos || []).length, versao: o.meu.versao, alteradoEm: o.meu.alteradoEm }, data.dia); }
@@ -162,12 +162,32 @@
   function totalHomens(eq) { return (eq || []).reduce(function (a, e) { return a + (Number(e.homens) || 0); }, 0); }
   function doeESub(eq) { var r = { doe: 0, sub: 0 }; (eq || []).forEach(function (e) { if (e.tipo === 'DOE') r.doe += Number(e.homens) || 0; else r.sub += Number(e.homens) || 0; }); return r; }
   function txtHomens(n) { return n === 0 ? 'sem homens' : n + (n === 1 ? ' homem' : ' homens'); }
+  /** 23 dez 2026: as horas por pessoa e o trabalho da equipa, só pedidos ao Diretor de Obra (`pedeHoras` da obra). A chave só vai
+      quando a pessoa (ou o servidor) a pôs: sem ela o servidor mantém o que tinha; a null, limpa. */
+  function extrasEquipa(e) { var r = {}; if (e && e.horas !== undefined) r.horas = e.horas; if (e && e.localizacao !== undefined) r.localizacao = e.localizacao || null; return r; }
+  function mesmosExtras(a, b) { return (Number(a.horas) || 0) === (Number(b.horas) || 0) && (a.localizacao || '') === (b.localizacao || ''); }
+  /** As horas por pessoa sobem e descem de meia em meia hora, de 0,5 a 24. */
+  function mudarHoras(h, delta) { return Math.max(LIMITES.horasMin, Math.min(LIMITES.horasMax, (Number(h) || LIMITES.horasDia) + delta)); }
+  /** Diz em que trabalho esteve a equipa: entra também nas Localizações do diário. Sem lugar (60), não muda. */
+  function porTrabalho(f, i, id) {
+    if (!f.equipas[i]) return false;
+    var antes = f.equipas[i].localizacao, postas = f.locsDoTrabalho = f.locsDoTrabalho || [];
+    // Trocar ou desmarcar: a Localização que só entrou por causa desta equipa sai outra vez (um toque enganado não fica no diário).
+    var sai = antes && antes !== id && postas.indexOf(antes) >= 0 && !f.equipas.some(function (e, j) { return j !== i && e.localizacao === antes; }) ? f.localizacoes.indexOf(antes) : -1;
+    if (id && f.localizacoes.indexOf(id) < 0) { if (f.localizacoes.length - (sai >= 0 ? 1 : 0) >= LIMITES.localizacoes) return false; f.localizacoes.push(id); postas.push(id); }
+    if (sai >= 0) { f.localizacoes.splice(sai, 1); postas.splice(postas.indexOf(antes), 1); }
+    f.equipas[i].localizacao = id || null; return true;
+  }
+  /** O trabalho de cada equipa está sempre nas Localizações do diário (o rascunho e o outro telemóvel podem trazê-los desencontrados). */
+  function juntarTrabalhos(f) { f.equipas.forEach(function (e) { if (e.localizacao && f.localizacoes.indexOf(e.localizacao) < 0 && f.localizacoes.length < LIMITES.localizacoes) f.localizacoes.push(e.localizacao); }); }
+  /** Uma Localização tirada do diário deixa de ser o trabalho das equipas que lá estavam. Diz se mexeu em alguma. */
+  function largarTrabalho(f, id) { var m = false; f.equipas.forEach(function (e) { if (e.localizacao === id) { e.localizacao = null; m = true; } }); return m; }
   /** O que vai ao servidor: só equipas com homens, nomes limpos. */
-  function equipasParaEnviar(eq) { return (eq || []).filter(function (e) { return Number(e.homens) > 0; }).map(function (e) { return { tipo: e.tipo === 'DOE' ? 'DOE' : 'SUB', nome: normNome(e.nome).slice(0, LIMITES.nomeEquipa), homens: Math.max(0, Math.min(LIMITES.homens, Math.round(Number(e.homens) || 0))) }; }); }
-  function assinaturaEquipas(eq) { return JSON.stringify(equipasParaEnviar(eq).map(function (e) { return [chaveEquipa(e), e.homens]; }).sort()); }
+  function equipasParaEnviar(eq) { return (eq || []).filter(function (e) { return Number(e.homens) > 0; }).map(function (e) { return Object.assign({ tipo: e.tipo === 'DOE' ? 'DOE' : 'SUB', nome: normNome(e.nome).slice(0, LIMITES.nomeEquipa), homens: Math.max(0, Math.min(LIMITES.homens, Math.round(Number(e.homens) || 0))) }, extrasEquipa(e)); }); }
+  function assinaturaEquipas(eq) { return JSON.stringify(equipasParaEnviar(eq).map(function (e) { return [chaveEquipa(e), e.homens].concat(e.horas || e.localizacao ? [Number(e.horas) || 0, e.localizacao || ''] : []); }).sort()); }
   function mudarHomens(eq, i, delta) { var e = eq[i]; if (!e) return eq; e.homens = Math.max(0, Math.min(LIMITES.homens, (Number(e.homens) || 0) + delta)); return eq; }
   /** Junta (ou renomeia, com `indice`) uma equipa. Recusa nomes vazios, repetidos ou longos, e uma segunda DOE. */
-  function porEquipa(eq, equipa, indice) {
+  function porEquipa(eq, equipa, indice, pedeHoras) {
     var nome = normNome(equipa && equipa.nome), tipo = equipa && equipa.tipo === 'DOE' ? 'DOE' : 'SUB';
     if (!nome) return { ok: false, motivo: 'Escreve o nome da equipa.' };
     if (nome.length > LIMITES.nomeEquipa) return { ok: false, motivo: 'O nome tem mais de ' + LIMITES.nomeEquipa + ' letras.' };
@@ -177,7 +197,7 @@
     if (rep) return { ok: false, motivo: tipo === 'DOE' ? 'A equipa DOE já está na lista.' : 'Essa equipa já está na lista.' };
     if (indice == null && eq.length >= LIMITES.equipas) return { ok: false, motivo: 'No máximo ' + LIMITES.equipas + ' equipas.' };
     if (indice != null && eq[indice]) { eq[indice].nome = nome; eq[indice].tipo = tipo; }
-    else eq.push({ tipo: tipo, nome: nome, homens: 1 });
+    else eq.push(Object.assign({ tipo: tipo, nome: nome, homens: 1 }, pedeHoras ? { horas: null, localizacao: null } : {}));   // a quem se pergunta, a equipa nova diz que não tem: senão o servidor dava-lhe as horas de outra com o mesmo nome
     return { ok: true };
   }
   /** As equipas sugeridas que ainda não estão na lista. */
@@ -187,7 +207,7 @@
     var b = {}, a = {}, d = [];
     (base || []).forEach(function (e) { b[chaveEquipa(e)] = e; });
     (atual || []).forEach(function (e) { a[chaveEquipa(e)] = e; });
-    Object.keys(a).forEach(function (k) { var e = a[k]; if (!b[k]) d.push({ accao: 'acrescentou', tipo: e.tipo, nome: normNome(e.nome), homens: Number(e.homens) || 0 }); else if ((Number(b[k].homens) || 0) !== (Number(e.homens) || 0)) d.push({ accao: 'mudou', tipo: e.tipo, nome: normNome(e.nome), homens: Number(e.homens) || 0 }); });
+    Object.keys(a).forEach(function (k) { var e = a[k]; if (!b[k]) d.push(Object.assign({ accao: 'acrescentou', tipo: e.tipo, nome: normNome(e.nome), homens: Number(e.homens) || 0 }, extrasEquipa(e))); else if ((Number(b[k].homens) || 0) !== (Number(e.homens) || 0) || !mesmosExtras(b[k], e)) d.push(Object.assign({ accao: 'mudou', tipo: e.tipo, nome: normNome(e.nome), homens: Number(e.homens) || 0 }, mesmosExtras(b[k], e) ? {} : extrasEquipa(e))); });
     Object.keys(b).forEach(function (k) { if (!a[k]) d.push({ accao: 'tirou', tipo: b[k].tipo, nome: normNome(b[k].nome) }); });
     return d;
   }
@@ -198,8 +218,8 @@
       var k = chaveEquipa(m), i = -1;
       l.forEach(function (e, j) { if (chaveEquipa(e) === k) i = j; });
       if (m.accao === 'tirou') { if (i >= 0) l.splice(i, 1); return; }
-      if (i >= 0) l[i].homens = m.homens;
-      else if (!(m.tipo === 'DOE' && l.some(function (e) { return e.tipo === 'DOE'; }))) l.push({ tipo: m.tipo, nome: m.nome, homens: m.homens });
+      if (i >= 0) Object.assign(l[i], { homens: m.homens }, extrasEquipa(m));
+      else if (!(m.tipo === 'DOE' && l.some(function (e) { return e.tipo === 'DOE'; }))) l.push(Object.assign({ tipo: m.tipo, nome: m.nome, homens: m.homens }, extrasEquipa(m)));
     });
     return l;
   }
@@ -210,7 +230,7 @@
     d.forEach(function (m) {
       if (m.accao === 'acrescentou') f.push('há mais uma equipa: ' + m.nome + ' ' + m.homens);
       else if (m.accao === 'tirou') f.push('saiu a equipa ' + m.nome);
-      else { var a = (antes || []).filter(function (e) { return chaveEquipa(e) === chaveEquipa(m); })[0]; f.push(m.nome + ' passou de ' + (a ? a.homens : 0) + ' para ' + m.homens); }
+      else { var a = (antes || []).filter(function (e) { return chaveEquipa(e) === chaveEquipa(m); })[0]; f.push(a && (Number(a.homens) || 0) === m.homens ? m.nome + ' mudou de trabalho ou de horas' : m.nome + ' passou de ' + (a ? a.homens : 0) + ' para ' + m.homens); }
     });
     return f.slice(0, 2).join('; ') + (f.length > 2 ? '; e mais ' + (f.length - 2) : '');
   }
@@ -246,9 +266,9 @@
         base: assinaturaEquipas(meu.equipas || []), baseDia: '', baseTexto: String(meu.texto || ''), nMax: (meu.fotos || []).reduce(function (a, f) { return Math.max(a, Number(f.n) || 0); }, Number(o.nMax) || 0),
         conhece: { texto: kn.texto !== false, localizacoes: kn.localizacoes !== false, fotos: kn.fotos !== false } };
     }
-    var eq2 = ult && Array.isArray(ult.equipas) && ult.equipas.length ? copia(ult.equipas) : [{ tipo: 'DOE', nome: 'DOE', homens: 0 }];
+    var eq2 = ult && Array.isArray(ult.equipas) && ult.equipas.length ? ult.equipas.map(function (e) { return { tipo: e.tipo, nome: e.nome, homens: e.homens }; }) : [{ tipo: 'DOE', nome: 'DOE', homens: 0 }];
     return { obraId: o.obraId, dia: o.dia, corrigir: false, registoId: o.registoId, versaoBase: 0, equipas: eq2, texto: '', localizacoes: [], fotos: [],
-      base: ult ? assinaturaEquipas(ult.equipas || []) : '', baseDia: ult && ult.dia ? ult.dia : '', baseTexto: '', nMax: Number(o.nMax) || 0,
+      base: ult ? assinaturaEquipas(eq2) : '', baseDia: ult && ult.dia ? ult.dia : '', baseTexto: '', nMax: Number(o.nMax) || 0,
       conhece: { texto: true, localizacoes: true, fotos: true } };
   }
   /** Um registo que já existe no servidor mas cujo conteúdo este telemóvel não tem (sem rede, sem cópia): só as equipas
@@ -665,7 +685,7 @@
     cacheVazia: cacheVazia, cacheDaConta: cacheDaConta, chaveDia: chaveDia, idRegistoDe: idRegistoDe, registarHistorico: registarHistorico, guardarHoje: guardarHoje, guardarAbertas: guardarAbertas, obraAberta: obraAberta, fechadoDia: fechadoDia, aceitaNovo: aceitaNovo, nenhumaAberta: nenhumaAberta, guardarObra: guardarObra,
     guardarDiaLido: guardarDiaLido, aoAnulado: aoAnulado, podeNoRegisto: podeNoRegisto, anular: anular,
     itemComandoDiario: itemComandoDiario, corpoComandoDiario: corpoComandoDiario, processarComandoDiario: processarComandoDiario, resumoComandoDiario: resumoComandoDiario, COMANDO_PROVA_ANTERIOR: COMANDO_PROVA_ANTERIOR,
-    normNome: normNome, chaveEquipa: chaveEquipa, totalHomens: totalHomens, doeESub: doeESub, txtHomens: txtHomens, equipasParaEnviar: equipasParaEnviar, assinaturaEquipas: assinaturaEquipas,
+    normNome: normNome, chaveEquipa: chaveEquipa, totalHomens: totalHomens, doeESub: doeESub, txtHomens: txtHomens, equipasParaEnviar: equipasParaEnviar, mudarHoras: mudarHoras, porTrabalho: porTrabalho, juntarTrabalhos: juntarTrabalhos, largarTrabalho: largarTrabalho, assinaturaEquipas: assinaturaEquipas,
     mudarHomens: mudarHomens, porEquipa: porEquipa, sugestoesLivres: sugestoesLivres, alternarFrase: alternarFrase, frasesPara: frasesPara,
     CONTRATO_MINIMO: CONTRATO_MINIMO, deltaEquipas: deltaEquipas, aplicarDeltaEquipas: aplicarDeltaEquipas, resumoDiferencas: resumoDiferencas, precisaContrato: precisaContrato, diasComMeu: diasComMeu,
     formDiario: formDiario, formDesconhecido: formDesconhecido, omissoes: omissoes, registoDaResposta: registoDaResposta, serieObra: serieObra, diaUtil: diaUtil, textoDados: textoDados, lerDias: lerDias, fotosAtivas: fotosAtivas, podeJuntarFoto: podeJuntarFoto, proximoN: proximoN, juntarFoto: juntarFoto, tirarFoto: tirarFoto, comoAntes: comoAntes, mudouAlgo: mudouAlgo, rotuloGuardar: rotuloGuardar, faltaDiario: faltaDiario,
