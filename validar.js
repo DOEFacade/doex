@@ -99,11 +99,26 @@
   function fundir(resposta) {
     if (!resposta || typeof resposta !== 'object') return null;
     var o = { lidoEm: String(resposta.lidoEm || ''), comandos: resposta.comandos === true, truncado: resposta.truncado === true, aprovaNivel3: resposta.aprovaNivel3 === true,
+      registar: fundirRegistar(resposta.registar),
       mapas: lista(resposta.mapas).filter(function (m) { return m && typeof m.mapaId === 'string' && typeof m.versaoId === 'string'; }),
       ferias: lista(resposta.ferias).filter(function (f) { return f && typeof f.id === 'string'; }) };
     if (Object.prototype.hasOwnProperty.call(resposta, 'criticos')) o.criticos = fundirCriticos(resposta.criticos);
     Object.keys(PERFIS).forEach(function (k) { var p = PERFIS[k].fundir(resposta[k]); if (p) o[k] = p; });   // só vem a quem é do RH, ou das Compras
     return o;
+  }
+
+  // ── O que a conta tem no «+» (23 dez 2026): { sempre: [...], obras: { id: [...] } }, decidido no servidor (movelFatia2.js,
+  // registosDaPessoa). null = não se sabe (a Edge de antes): a página fica como estava, com tudo. ──
+  function fundirRegistar(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.sempre)) return null;
+    var o = { sempre: r.sempre.map(String), obras: {} };
+    if (r.obras && typeof r.obras === 'object') Object.keys(r.obras).forEach(function (k) { if (Array.isArray(r.obras[k])) o.obras[k] = r.obras[k].map(String); });
+    return o;
+  }
+  /** Pode registar `k` nesta obra (sem obra: em alguma)? */
+  function podeRegistar(p, k, ob) {
+    if (!p || p.sempre.indexOf(k) >= 0) return true;
+    return (ob ? [ob] : Object.keys(p.obras)).some(function (id) { return Object.prototype.hasOwnProperty.call(p.obras, id) && p.obras[id].indexOf(k) >= 0; });
   }
 
   // ── Os Críticos (entrega 2, 15 dez 2026): o «Retrato do computador» ──
@@ -415,7 +430,7 @@
   return {
     ligar: ligar, ligarRh: ligarRh, passoRH: passoRH,
     ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LS_CRIT: LS_CRIT, LIMITE_COPIA: LIMITE_COPIA, LIMITE_CRIT: LIMITE_CRIT, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
-    disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
+    disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, fundirRegistar: fundirRegistar, podeRegistar: podeRegistar, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
     fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra,
     eur: eur, prazoTxt: prazoTxt, faceSeco: faceSeco, intervalo: intervalo, maisBarato: maisBarato, ate3De: ate3De, tituloMapa: tituloMapa, subMapa: subMapa, tituloFerias: tituloFerias, subFerias: subFerias, itens: itens, nivelTxt: nivelTxt,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, comPendentes: comPendentes, contagem: contagem, relevante: relevante,

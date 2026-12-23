@@ -182,6 +182,7 @@
     function abrirRegistar() { S.dirEq = null; escolherDia(); }
     function escolherDia() {
       var d = dados();
+      if (!d || semComandos()) K.fecharFolha();   // vem da folha do «+»: com ela aberta o aviso ficava por baixo
       if (!d) { K.toast(S.lendo ? 'Ainda a ler o dia da equipa…' : 'Ainda não sei o dia da equipa: aparece quando houver rede.'); return; }
       if (semComandos()) { K.toast('Registar pelo telemóvel ainda não está instalado no servidor: por agora, no computador.'); return; }
       var pr = F.porRegistar(d, K.fila(), K.contaId());

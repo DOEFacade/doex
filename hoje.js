@@ -80,7 +80,8 @@
 
   /** O modelo de uma obra. ctx: { hoje, feriados, meu: {doe, sub} | null (o meu de hoje aceite, neste telemóvel),
       pend: homens do meu de hoje que está na fila (0 = nenhum), fechado: o diário da obra está fechado (18 nov 2026: nunca
-      «por fazer»; a obra continua no Hoje pelos trabalhos e pelos bloqueios) }. */
+      «por fazer»; a obra continua no Hoje pelos trabalhos e pelos bloqueios), naoFaz: a pessoa não tem o diário nesta
+      obra (23 dez 2026): também nunca «por fazer» }. */
   function modeloObra(o, ctx) {
     var s = serie(o && o.diario && o.diario.serie7, ctx.hoje, ctx.feriados), h = s[6];
     if (!h.tem && ctx.meu) Object.assign(h, { tem: true, doe: num(ctx.meu.doe), sub: num(ctx.meu.sub), total: num(ctx.meu.doe) + num(ctx.meu.sub), registos: 1, conhecido: true, meu: { totalHomens: num(ctx.meu.doe) + num(ctx.meu.sub) } });   // o meu entrou depois da leitura: é dele
@@ -88,7 +89,7 @@
     if (pend) h.pend = pend;
     var util = D.diaUtil(ctx.hoje, ctx.feriados), fech = !!ctx.fechado || !!(o && o.diario && o.diario.aberto === false);   // 18 nov 2026: diario.aberto (GET /movel/hoje); ausente = aberto
     return { id: String(o.id), codigo: String(o.codigo || ''), nome: String(o.nome || ''), serie: s, util: util, tem: h.tem, homensHoje: h.tem ? h.total : null,
-      pend: pend, fechado: fech, porFazer: !fech && util && !h.tem && !pend, trabalhos: o.trabalhos || null, cliente: o.cliente || null, material: o.material || null, saidas: Array.isArray(o.saidas) ? o.saidas : null,
+      pend: pend, fechado: fech, porFazer: !fech && !ctx.naoFaz && util && !h.tem && !pend, trabalhos: o.trabalhos || null, cliente: o.cliente || null, material: o.material || null, saidas: Array.isArray(o.saidas) ? o.saidas : null,
       problema: o.problema === 'semResposta' || o.problema === 'atrasados' ? o.problema : null };
   }
   /** Uma palavra com cor: só o mais grave. rank 0 pede atenção primeiro (é a ordem da página Obras). */

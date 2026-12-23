@@ -95,36 +95,12 @@
     return { titulo: x.obra, icone: 'guia', cor: est === 'erro' ? 'neg' : 'ama', alerta: est === 'erro', sub: est === 'enviar' ? daNota(est, texto, prox) : daNota(est, texto) + ([valor(x.valor), pessoa(x), x.falado && est !== 'erro' ? 'nota de hoje' : '', todosOs && !x.minha && x.quem ? 'de ' + x.quem : ''].filter(Boolean).join(' · ') || 'sem contacto na proposta'),
       pilula: est === 'enviar' ? 'A guardar…' : (x.dias ? x.dias + ' d' : (x.enviada ? 'hoje' : '')), corPilula: est !== 'enviar' && x.alerta ? 'neg' : 'ama', falada: est === 'enviar' ? '' : (x.dias ? 'sem resposta há ' + dias(x.dias) + (x.alerta ? ', fora do prazo' : '') : '') };
   }
-  /** O follow-up de que o topo fala: o primeiro da pessoa (o servidor manda o mais atrasado à frente); os que já têm nota de hoje depois. */
-  function alvo(c, est) { var l = c && c.followups ? c.followups.filter(function (x) { return x.minha && est(x) !== 'enviar'; }) : []; return l.filter(function (x) { return !x.falado; })[0] || l[0] || null; }
-  /** A frase sobre o follow-up `a`. */
-  function fraseDe(a) {
-    if (!deFalar(a)) return { antes: 'A seguir: ', em: a.acao, depois: ' · ' + a.obra + ', ' + quando(a) };
-    if (!pessoa(a)) return { antes: 'Faz o follow-up de ', em: a.obra, depois: ', ' + quando(a) };
-    return { antes: a.tel ? (a.atraso ? 'Liga já a ' : 'Liga a ') : 'Fala com ', em: pessoa(a), depois: ', ' + quando(a) };
-  }
-  /** A frase do topo, a próxima ação: { antes, em, depois }; null = não se sabe (fica a saudação).
-      o: { c (o campo do dia, ou null), est (o estado da nota de cada linha), pendentes (n.º de «Por validar»), certo } */
-  function topo(o) {
-    var c = o.c, p = o.pendentes || 0, sabe = !!(c && c.followups), a = alvo(c, o.est);
-    if (a) {
-      var t = fraseDe(a); if (a.falado) t.depois += ' · já tem nota de hoje';
-      return t;
-    }
-    if (sabe) {
-      var resto = c.followups.filter(function (x) { return o.est(x) !== 'enviar'; }).length + (c.nFollowups - c.followups.length);
-      if (resto) return { antes: '', em: pl(resto, 'follow-up', 'follow-ups'), depois: ' do Comercial para hoje' };
-    }
-    if (p) return { antes: 'Tens ', em: p + (p === 1 ? ' coisa' : ' coisas'), depois: ' para decidir' };
-    if (!sabe) return null;
-    var fora = lista(c.semResposta).filter(function (x) { return x.alerta; }).length;
-    if (fora) return { antes: '', em: pl(fora, 'proposta', 'propostas'), depois: ' sem resposta fora do prazo: liga ao cliente' };
-    return o.certo && !c.nFollowups ? { antes: 'Sem follow-ups por fazer: está tudo em dia', em: '', depois: '' } : null;
-  }
-  function numero(c) {
-    if (!c || !c.followups) return { n: '–', t: 'follow-ups para hoje' };
-    var at = c.followups.filter(function (x) { return x.atraso; }).length;
-    return { n: String(c.nFollowups), t: c.nFollowups === 1 ? 'follow-up para hoje' : 'follow-ups para hoje', est: at ? pl(at, 'atrasado', 'atrasados') : '', ocre: true };
+  /** As duas linhas do Hoje (23 dez 2026): { fu: { titulo, sub, neg }, sr: { titulo } }; null = essa lista não se conseguiu ler. */
+  function resumoHoje(c) {
+    var at = lista(c && c.followups).filter(function (x) { return x.atraso; }).length, n;
+    return { fu: c && c.followups ? { titulo: (n = c.nFollowups) ? pl(n, 'follow-up para hoje', 'follow-ups para hoje') : 'Nenhum follow-up para hoje', neg: !!at,
+      sub: [at ? pl(at, 'atrasado', 'atrasados') : '', c.ambito === 'todos' ? 'de todo o Comercial' : ''].filter(Boolean).join(' · ') } : null,
+    sr: c && c.semResposta ? { titulo: (n = c.nSemResposta) ? pl(n, 'proposta sem resposta', 'propostas sem resposta') : 'Nenhuma proposta sem resposta' } : null };
   }
   /** De quem são as listas, quando não são só as da pessoa. */
   function deQuem(c) { return c.ambito !== 'todos' ? '' : (c.diretor ? 'São os de todo o Comercial.' : 'Não há orçamentos em curso em teu nome: aqui estão os de todo o Comercial.'); }
@@ -200,7 +176,7 @@
   }
 
   var api = { ROTA: ROTA, TITULO: TITULO, PREFIXO: PREFIXO, TEXTO_MAX: TEXTO_MAX, MENSAGENS: MENSAGENS, fundir: fundir, paraGuardar: paraGuardar, todas: todas, achar: achar, marcarNota: marcarNota, marcarActual: marcarActual, proximoNaFila: proximoNaFila, resumoProximo: resumoProximo, accaoTexto: accaoTexto, opcoes: opcoes, escolhaValida: escolhaValida, proximoInvalido: proximoInvalido, proximoDe: proximoDe, botao: botao,
-    valor: valor, quando: quando, pessoa: pessoa, deFalar: deFalar, titulo: titulo, estado: estado, textoNaFila: textoNaFila, curto: curto, linhaFollow: linhaFollow, linhaProposta: linhaProposta, alvo: alvo, topo: topo, numero: numero, deQuem: deQuem,
+    valor: valor, quando: quando, pessoa: pessoa, deFalar: deFalar, titulo: titulo, estado: estado, textoNaFila: textoNaFila, curto: curto, linhaFollow: linhaFollow, linhaProposta: linhaProposta, resumoHoje: resumoHoje, deQuem: deQuem,
     daProposta: daProposta, oQueAcontece: oQueAcontece, textoInvalido: textoInvalido, feito: feito, campos: campos, corpo: corpo, daFila: daFila, resposta: resposta, mudou: mudou, mensagem: mensagem, entregue: entregue };
   V.ligar('comercial', 'nota', api);
   return api;

@@ -551,7 +551,7 @@
     function subGuia(f) { return f.livre ? '' : P.subGuia(f.receber, !f.paginas.length); }   // sem pedido, a obra vai no corpo (com «Mudar»)
     /** A obra da Entrega sem pedido: o botão do formulário do pedido (mv-obra), com «Mudar» quando há mais de uma e não vem fixada. */
     function obraGuia(cc, f) {
-      var o = K.obraDe(f.obraId), muda = !f.obraFixa && K.obras().length > 1;
+      var o = K.obraDe(f.obraId), muda = !f.obraFixa && K.obrasReg('ent').length > 1;
       var bo = bt('mv-obra'); bo.id = 'c-ent-obra'; bo.setAttribute('data-k', 'obra');
       var oi = el('span', 'mv-obra-ic'); oi.appendChild(ic('obra')); bo.appendChild(oi);
       var tt = el('span', 'mv-obra-t'), oc = el('span', 'mv-obra-cod'); if (o && o.codigo) oc.appendChild(el('code', null, o.codigo)); tt.appendChild(oc); tt.appendChild(el('span', 'mv-obra-n', o ? o.nome : f.obraId));
@@ -564,8 +564,8 @@
         e o servidor decide. */
     function folhaObraGuia() {
       var g = S.guia; if (!g) return;
-      var d = K.folha({ titulo: 'Escolher a obra', alta: K.obras().length > 6, segura: function () { mostrarGuia(); return true; }, corpo: function (cc) {
-        K.obras().forEach(function (o) {
+      var d = K.folha({ titulo: 'Escolher a obra', alta: K.obrasReg('ent').length > 6, segura: function () { mostrarGuia(); return true; }, corpo: function (cc) {
+        K.obrasReg('ent').forEach(function (o) {
           var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === g.f.obraId)); b.setAttribute('data-obra', o.id); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
           b.addEventListener('click', async function () {
             if (o.id !== g.f.obraId) {
@@ -830,8 +830,8 @@
       var so = el('section', 'mv-sec pri'), bo = bt('mv-obra' + (o ? '' : ' vazia')); bo.id = 'c-obra-pm'; bo.setAttribute('data-k', 'obra');
       var oi = el('span', 'mv-obra-ic'); oi.appendChild(ic('obra')); bo.appendChild(oi);
       var tt = el('span', 'mv-obra-t'); if (o) { var oc = el('span', 'mv-obra-cod'); if (o.codigo) oc.appendChild(el('code', null, o.codigo)); tt.appendChild(oc); tt.appendChild(el('span', 'mv-obra-n', o.nome)); } else tt.appendChild(el('span', 'mv-obra-n', 'Escolher a obra'));
-      bo.appendChild(tt); var oa = el('span', 'mv-obra-acc', K.obras().length > 1 ? 'Mudar' : ''); bo.appendChild(oa);
-      if (K.obras().length > 1) bo.addEventListener('click', folhaObraForm); else bo.disabled = true;
+      bo.appendChild(tt); var oa = el('span', 'mv-obra-acc', K.obrasReg('pm').length > 1 ? 'Mudar' : ''); bo.appendChild(oa);
+      if (K.obrasReg('pm').length > 1) bo.addEventListener('click', folhaObraForm); else bo.disabled = true;
       so.appendChild(bo); v.appendChild(so);
       // o que precisas
       var cheias = f.linhas.filter(function (l) { return String(l.texto || '').trim(); }).length;
@@ -884,8 +884,8 @@
     }
     function folhaObraForm() {
       var f = S.form;
-      K.folha({ titulo: 'Escolher a obra', alta: K.obras().length > 6, corpo: function (cc) {
-        K.obras().forEach(function (o) {
+      K.folha({ titulo: 'Escolher a obra', alta: K.obrasReg('pm').length > 6, corpo: function (cc) {
+        K.obrasReg('pm').forEach(function (o) {
           var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === f.obraId)); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
           b.addEventListener('click', function () { K.fecharFolha(); if (o.id === f.obraId) return; f.obraId = o.id; if (!lista(o.id)) lerLista(o.id); desenharForm(); });
           cc.appendChild(b);

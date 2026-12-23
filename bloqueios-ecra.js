@@ -606,14 +606,14 @@
       if (o) { var oc = el('span', 'mv-obra-cod'); if (o.codigo) oc.appendChild(el('code', null, o.codigo)); oc.appendChild(el('span', null, 'a última que usaste')); tt.appendChild(oc); tt.appendChild(el('span', 'mv-obra-n', o.nome)); }
       else tt.appendChild(el('span', 'mv-obra-n', 'Escolher a obra'));
       b.appendChild(tt);
-      var ac = el('span', 'mv-obra-acc', K.obras().length > 1 ? 'Trocar' : ''); ac.appendChild(ic('chev')); b.appendChild(ac);
-      if (K.obras().length > 1) b.addEventListener('click', folhaObraForm); else { b.disabled = true; ac.hidden = true; }
+      var ac = el('span', 'mv-obra-acc', K.obrasReg('bc').length > 1 ? 'Trocar' : ''); ac.appendChild(ic('chev')); b.appendChild(ac);
+      if (K.obrasReg('bc').length > 1) b.addEventListener('click', folhaObraForm); else { b.disabled = true; ac.hidden = true; }
       s.appendChild(b); box.appendChild(s);
     }
     function folhaObraForm() {
       var f = S.form;
-      K.folha({ titulo: 'Escolher a obra', alta: K.obras().length > 6, corpo: function (cc) {
-        K.obras().forEach(function (o) {
+      K.folha({ titulo: 'Escolher a obra', alta: K.obrasReg('bc').length > 6, corpo: function (cc) {
+        K.obrasReg('bc').forEach(function (o) {
           var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === f.obraId)); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
           b.addEventListener('click', function () {
             K.fecharFolha(); if (o.id === f.obraId) return;

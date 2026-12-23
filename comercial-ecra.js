@@ -1,6 +1,6 @@
 /* DOE · Telemóvel — o ecrã do perfil do Comercial (22 dez 2026, protótipo aprovado pelo Pedro: movel-perfis/prototipo-v2.html,
-   «Comercial»). O Hoje (o topo diz a próxima ação; os cartões «Follow-ups de hoje» e «Propostas sem resposta»), o separador
-   «Propostas», a folha de uma proposta (ligar) e a folha «Nota de visita». A lógica é a de comercial.js (pura); a casca dá o kit
+   «Comercial»; o Hoje leve é de prototipo-acertos.html, 23 dez). O Hoje (a saudação, a frase do dia do computador e duas linhas, os
+   follow-ups e as propostas sem resposta, que abrem o separador na sua lista), o separador «Propostas» com as duas listas, a folha de uma proposta (ligar) e a folha «Nota de visita». A lógica é a de comercial.js (pura); a casca dá o kit
    (`K`), com as peças do herói em `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a leitura, a fila e o Desfazer: aqui não há
    leitura nem fila próprias. Nenhum estilo novo (vld-, mvb-, mv-). Regras:
    - tudo o que vem do servidor entra por textContent; o número para marcar já vem só com algarismos (comercial.js confere-o);
@@ -12,13 +12,13 @@
   'use strict';
   var R = self.DoeMovelComercial, V = self.DoeMovelVal;
   if (!R || !V) return;
-  var FOLLOWUPS_NO_HOJE = 6, PROPOSTAS_NO_HOJE = 2, VALIDAR_NO_HOJE = 3;
+  var VALIDAR_NO_HOJE = 3;
 
   function criar(K) {
     var VA = K.VA, el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
     var S = novo();
     var VISTAS = ['v-propostas'];
-    function novo() { return { aberta: '', visto: '', nota: null, textos: {} }; }   // textos: { texto, px } do que se escreveu e se desfez (volta à folha)
+    function novo() { return { aberta: '', visto: '', nota: null, textos: {}, sec: '' }; }   // sec: a lista que vem primeiro em «Propostas» ('sr': as sem resposta; senão, os follow-ups); textos: { texto, px } do que se escreveu e se desfez (volta à folha)
 
     function dados() { return VA.comercial(); }
     /** A conta é do Comercial: o servidor mandou-lhe o campo `comercial` (uma cópia desta conta basta, sem rede). */
@@ -45,10 +45,6 @@
       ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); p.appendChild(ci);
       p.appendChild(el('span', 'mvb-linha-t', texto)); s.appendChild(p);
     }
-    function verMais(s, id, texto) {
-      var b = bt('mvb-linha vld-crit-todos'); b.id = id; b.setAttribute('data-k', id); b.appendChild(el('span', 'mvb-linha-t', texto)); b.appendChild(ic('chev'));
-      b.addEventListener('click', function () { K.irPropostas(); }); s.appendChild(b);
-    }
     /** Uma linha: `tipo` 'f' (follow-up) ou 'p' (proposta sem resposta); `fn` por omissão abre a folha da proposta. */
     function linha(x, tipo, fn, k) {
       var e = est(x), d = dados(), l = tipo === 'f' ? R.linhaFollow(x, e, naFila(x), proxNaFila(x)) : R.linhaProposta(x, e, naFila(x), d.ambito === 'todos', proxNaFila(x));
@@ -62,6 +58,12 @@
       b.addEventListener('click', fn || function () { abrirProposta(x.id); });
       return b;
     }
+    /** Um follow-up no separador: o botão do telefone liga num toque, o resto abre a folha (a peça das Tarefas, .trf-linha). */
+    function linhaFollow(x) {
+      var b = linha(x, 'f'); if (!x.tel || !R.deFalar(x)) return b;
+      var w = el('div', 'mvb-linha trf-linha'), a = ligacao('mv-passo', x); a.appendChild(ic('tel')); a.setAttribute('data-k', 'com-tel-' + x.id);
+      b.className = 'trf-toque'; b.removeChild(b.firstChild); w.appendChild(a); w.appendChild(b); return w;
+    }
     /** Não se sabe (a leitura é de outro dia, ou não chegou): a ler, ou o porquê. */
     function semSaber(s, oQue, noHoje) {
       if (VA.lendo()) { VA.pecas.esqueleto(s); return; }
@@ -71,25 +73,33 @@
 
     // ── O Hoje ──
     function desenharHoje(v) {
-      var d = doDia(), val = VA.itens(), t = R.topo({ c: d, est: est, pendentes: val.length, certo: VA.certo() }), a = R.alvo(d, est);
-      var h = K.hd.heroi(v, {});
-      if (t) { var h1 = h.querySelector('#h-hola'); limpar(h1); if (t.antes) h1.appendChild(document.createTextNode(t.antes)); if (t.em) h1.appendChild(el('em', null, t.em)); if (t.depois) h1.appendChild(document.createTextNode(t.depois)); }
-      h.appendChild(K.hd.numero(R.numero(d)));
-      var w0 = el('div', 'mvb-acoes hd-acoes'), veste = function (b, k, nome, rot) {
-        var sp = el('span'); sp.setAttribute('aria-hidden', 'true'); sp.appendChild(ic(nome)); b.appendChild(sp); b.appendChild(document.createTextNode(rot)); b.setAttribute('data-k', 'ac-' + k); b.setAttribute('data-reg', k); w0.appendChild(b); return b;
-      }, acao = function (k, nome, rot, fn) { veste(bt('mvb-acao'), k, nome, rot).addEventListener('click', fn); };
-      if (a && a.tel && R.deFalar(a)) veste(ligacao('mvb-acao', a), 'ligar', 'tel', 'Ligar');   // um toque: a quem o topo diz
+      var d = doDia(), val = VA.itens(), h = K.hd.heroi(v, {}), frase = self.DOE_MOVEL_FRASE_DO_DIA ? self.DOE_MOVEL_FRASE_DO_DIA(hoje()) : '';
+      if (frase) { var pf = el('p', 'mvb-heroi-sub', frase); pf.id = 'com-frase'; h.appendChild(pf); }
+      var w0 = el('div', 'mvb-acoes hd-acoes'), acao = function (k, nome, rot, fn) {
+        var b = bt('mvb-acao'), sp = el('span'); sp.setAttribute('aria-hidden', 'true'); sp.appendChild(ic(nome)); b.appendChild(sp); b.appendChild(document.createTextNode(rot)); b.setAttribute('data-k', 'ac-' + k); b.setAttribute('data-reg', k); b.addEventListener('click', fn); w0.appendChild(b);
+      };
       if (podeAnotar()) acao('nota', 'lapis', 'Anotar visita', abrirEscolha);
-      acao('propostas', 'guia', 'Ver propostas', function () { K.irPropostas(); });
       if (val.length) acao('validar', 'ok', 'Validar', function () { VA.abrirPrimeiro(); });
       var crit = VA.temCriticos();   // quem é do Comercial e aprova o nível 3 dos mapas não perde os Críticos
       if (crit) acao('criticos', 'critico', 'Críticos', function () { VA.abrirCriticos(); });
-      h.appendChild(w0);
+      if (w0.firstChild) h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true); paradas(w);
-      w.appendChild(cartaoFollow(d, FOLLOWUPS_NO_HOJE, true));
-      w.appendChild(cartaoPropostas(d));
+      w.appendChild(cartaoResumo(d));
       if (val.length) w.appendChild(VA.seccao(VALIDAR_NO_HOJE, {}));
       if (crit) w.appendChild(VA.seccaoCriticos());
+    }
+    /** As duas linhas do Hoje: quantos são, e o toque abre «Propostas» nessa lista. */
+    function cartaoResumo(d) {
+      var s = el('section', 'mvb-cartao vld-sec'), r = R.resumoHoje(d); s.id = 'com-resumo'; s.setAttribute('aria-label', 'Follow-ups e propostas');
+      if (!r.fu && !r.sr) { semSaber(s, 'os follow-ups e as propostas', true); return s; }
+      [['fu', 'tel', 'os follow-ups'], ['sr', 'guia', 'as propostas']].forEach(function (o) {
+        var x = r[o[0]]; if (!x) { semSaber(s, o[2], true); return; }
+        var b = bt('mvb-linha vld-linha'), si = el('span', 'mvb-selo'), t = el('span', 'mvb-linha-t'); b.id = 'b-com-' + o[0]; b.setAttribute('data-k', b.id);
+        si.setAttribute('aria-hidden', 'true'); si.appendChild(ic(o[1])); b.appendChild(si);
+        t.appendChild(el('b', null, x.titulo)); if (x.sub) t.appendChild(el('small', x.neg ? 'neg' : null, x.sub)); b.appendChild(t); b.appendChild(ic('chev'));
+        b.addEventListener('click', function () { K.irPropostas(o[0]); }); s.appendChild(b);
+      });
+      return s;
     }
     /** As notas que o servidor recusou, à vista mesmo que a proposta já não venha nas listas (arquivada): o texto não se perde calado. */
     function paradas(w) {
@@ -98,42 +108,37 @@
         b.setAttribute('data-k', 'com-parada-' + q.id); b.addEventListener('click', function () { verDaFila(q); }); t.appendChild(document.createElement('br')); t.appendChild(b); w.appendChild(f);
       });
     }
-    function cartaoFollow(d, max, noHoje) {
+
+    // ── O separador «Propostas»: as duas listas, a que se tocou primeiro ──
+    function abrirEm(sec) { S.sec = sec || ''; }
+    function cartaoFollow(d) {
       var fs = d && d.followups, s = cartao('com-follow', 'Follow-ups de hoje', fs ? d.nFollowups : 0);
-      if (!fs) { semSaber(s, 'os follow-ups', noHoje); return s; }
+      if (!fs) { semSaber(s, 'os follow-ups'); return s; }
       if (!fs.length) calmo(s, 'com-follow-nada', 'Nenhum follow-up para hoje: está tudo em dia.');
-      fs.slice(0, max).forEach(function (x) { s.appendChild(linha(x, 'f')); });
-      if (noHoje && d.nFollowups > max) verMais(s, 'b-com-follow', 'Ver os ' + d.nFollowups + ' follow-ups');
-      else if (d.nFollowups > fs.length) VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
-      var q = R.deQuem(d); if (q) VA.pecas.nota(s, q, 'com-de-quem');
+      fs.forEach(function (x) { s.appendChild(linhaFollow(x)); });
+      if (d.nFollowups > fs.length) VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
       return s;
     }
     function cartaoPropostas(d) {
-      var ps = d && d.semResposta, s = cartao('com-prop', 'Propostas sem resposta', ps ? d.nSemResposta : 0);
-      if (!ps) { semSaber(s, 'as propostas', true); return s; }
-      if (!ps.length) { calmo(s, 'com-prop-nada', 'Nenhuma proposta à espera de resposta: está tudo em dia.'); return s; }
-      ps.slice(0, PROPOSTAS_NO_HOJE).forEach(function (x) { s.appendChild(linha(x, 'p')); });
-      if (d.nSemResposta > PROPOSTAS_NO_HOJE) verMais(s, 'b-com-prop', 'Ver as ' + d.nSemResposta + ' propostas');
+      var ps = d && d.semResposta, s = cartao('com-lista', 'Propostas sem resposta', ps ? d.nSemResposta : 0);
+      if (!ps) { semSaber(s, 'as propostas'); return s; }
+      if (!ps.length) calmo(s, 'com-lista-nada', 'Nenhuma proposta à espera de resposta: está tudo em dia.');
+      ps.forEach(function (x) { s.appendChild(linha(x, 'p')); });
+      if (d.nSemResposta > ps.length) VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
       return s;
     }
-
-    // ── O separador «Propostas» ──
     function desenhar(v) {
       var sv = $(v); if (!sv || VISTAS.indexOf(v) < 0) return;
       var ae = document.activeElement, k = ae && sv.contains(ae) ? ae.getAttribute('data-k') : null;
       limpar(sv);
-      var d = doDia(), ps = d && d.semResposta, cab = el('div', 'mv-hcab'), hl = el('div', 'mv-hcab-l'), h1 = el('h1', 'mv-hola', 'Propostas'); h1.id = 'com-h1'; h1.tabIndex = -1; h1.setAttribute('data-foco-inicial', '');
+      var d = doDia(), cab = el('div', 'mv-hcab'), hl = el('div', 'mv-hcab-l'), h1 = el('h1', 'mv-hola', 'Propostas'), ls = [cartaoFollow(d), cartaoPropostas(d)]; h1.id = 'com-h1'; h1.tabIndex = -1; h1.setAttribute('data-foco-inicial', '');
       hl.appendChild(h1); cab.appendChild(hl); sv.appendChild(cab);
-      sv.appendChild(el('p', 'mv-lead', ps && ps.length ? d.nSemResposta + ' à espera de resposta · toca numa para ligar' : 'as que foram enviadas e esperam pelo cliente'));
-      var s = cartao('com-lista', 'Sem resposta', ps ? d.nSemResposta : 0); sv.appendChild(s);
-      if (!ps) semSaber(s, 'as propostas');
-      else {
-        if (!ps.length) calmo(s, 'com-lista-nada', 'Nenhuma proposta à espera de resposta: está tudo em dia.');
-        ps.forEach(function (x) { s.appendChild(linha(x, 'p')); });
-        if (d.nSemResposta > ps.length) VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
-      }
-      if (d && d.nFollowups > FOLLOWUPS_NO_HOJE) sv.appendChild(cartaoFollow(d, d.followups.length, false));
-      else if (d && R.deQuem(d)) VA.pecas.nota(sv, R.deQuem(d));
+      // só se diz o que há para tocar: o telefone, só com um à vista; sem linhas, nada
+      var fs = (d && d.followups) || [], tel = fs.some(function (x) { return x.tel && R.deFalar(x); }), faz = podeAnotar() ? 'anotar' : 'ver';
+      if (fs.length || (d && d.semResposta || []).length) sv.appendChild(el('p', 'mv-lead', tel ? 'Toca no telefone para ligar, ou na linha para ' + faz : 'Toca na linha para ' + faz));
+      var w = el('div', 'mvb-sobe hd-corpo'); w.style.marginTop = '0';   // o intervalo entre cartões do Hoje, sem o herói (como no protótipo)
+      (S.sec === 'sr' ? ls.reverse() : ls).forEach(function (s) { w.appendChild(s); }); sv.appendChild(w);
+      if (d && R.deQuem(d)) VA.pecas.nota(sv, R.deQuem(d), 'com-de-quem');
       VA.pecas.nota(sv, 'Estados e valores: no computador.');
       if (k) { var x = [].filter.call(sv.querySelectorAll('[data-k]'), function (y) { return y.getAttribute('data-k') === k; })[0]; if (x) K.A.focar(x); }
     }
@@ -180,7 +185,7 @@
     }
 
     // ── «Nota de visita»: de quem é, e o que ficou combinado ──
-    /** De que proposta é a visita: o follow-up do topo primeiro, os outros, e as que estão sem resposta. */
+    /** De que proposta é a visita: os follow-ups primeiro, e as que estão sem resposta. */
     function abrirEscolha() {
       var d = doDia(), ls = R.todas(d).filter(function (x) { return est(x) !== 'enviar'; });
       if (!podeAnotar()) { K.toast('Por agora, regista a visita no computador.'); return; }
@@ -283,7 +288,7 @@
     /** «Ver» uma nota parada em «Por enviar»: o texto volta à folha, mesmo que a proposta já não venha na leitura. */
     function verDaFila(q) { K.irHoje(); var x = achar(String(q.registoId).slice(R.PREFIXO.length)) || R.daFila(q); if (x && dados()) abrirNota(x, { texto: q.campos.texto }); }
 
-    var api = { VISTAS: VISTAS, ROTULO: { 'v-propostas': 'Propostas' }, TITULO: { 'v-propostas': 'Propostas' }, ativo: ativo, desenharHoje: desenharHoje, desenhar: desenhar, abrirProposta: abrirProposta, podeAnotar: podeAnotar, abrirEscolha: abrirEscolha,
+    var api = { VISTAS: VISTAS, ROTULO: { 'v-propostas': 'Propostas' }, TITULO: { 'v-propostas': 'Propostas' }, ativo: ativo, desenharHoje: desenharHoje, desenhar: desenhar, abrirEm: abrirEm, abrirProposta: abrirProposta, podeAnotar: podeAnotar, abrirEscolha: abrirEscolha,
       redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); } };
     VA.ligar('nota', api);
     return api;

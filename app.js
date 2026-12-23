@@ -346,7 +346,7 @@
   function fabrica() { return C && C.fabrica ? C.fabrica() : null; }
   function desenharOnde() {
     var r = est.rasc, f = fabrica(), obras = obrasDaSessao().length;
-    if (f && (!r.onde || !obras)) r.onde = obras ? 'obra' : 'fabrica';   // quem tem obras parte sempre delas: «Na fábrica» só por omissão no Hoje do operário, que não as tem
+    if (f && (!r.onde || !obras)) r.onde = obras && (r.obraEscolhida || !(C.fabricaPrimeiro && C.fabricaPrimeiro())) ? 'obra' : 'fabrica';   // quem tem obras parte delas; «Na fábrica» por omissão ao operário, que não as tem, e ao chefe de equipa
     if (!f && M.naFabrica(r) && !r.op) r.onde = '';   // já não é da fábrica: a obra, como sempre
     var fab = M.naFabrica(r);
     $('sec-onde').hidden = !(f && obras); $('sec-op').hidden = !fab;

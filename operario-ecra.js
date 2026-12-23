@@ -31,9 +31,9 @@
     function apagarCopia() { S.copia = null; lsApagar(); }
 
     // ── Quem é (o servidor decide) ──
-    function ativo() { var s = K.sessao(); return !!(s && s.soTelemovel) && !S.fora; }
+    function ativo() { var s = K.sessao(); return !!s && (!!s.soTelemovel || !!(K.chefe && K.chefe())) && !S.fora; }   // o chefe de equipa lê as OPs mesmo com conta de computador
     /** O servidor deu-lhe a equipa e as OPs (uma cópia desta conta basta, sem rede). */
-    function operario() { return ativo() && !!dados(); }
+    function operario() { var d = ativo() ? dados() : null; return !!d && !d.chefe; }
     /** Ainda não se sabe se esta conta é da fábrica: a primeira leitura vai a caminho. */
     function aSaber() { return ativo() && !dados() && S.lendo; }
     /** Sem cópia e sem leitura não se sabe quem é: o que a página diz em vez de «não estás em nenhuma obra» ('' = sabe-se). */
@@ -140,7 +140,7 @@
 
     // ── A ocorrência (app.js): as OPs para escolher ──
     /** { ops, semObra } de quem é da fábrica, ou null. */
-    function fabrica() { return operario() ? dados() : (K.fabricaDe ? K.fabricaDe() : null); }   // fabricaDe: a conta do armazém traz as mesmas OP
+    function fabrica() { return (ativo() && dados()) || (K.fabricaDe ? K.fabricaDe() : null); }   // também o chefe; fabricaDe: a conta do armazém traz as mesmas OP
     /** A folha «Escolher a OP». atual: o id escolhido; fn(op): recebe o que o rascunho guarda; depois: onde fica o foco. */
     function escolherOp(atual, fn, depois) {
       var d = fabrica(), ops = d ? d.ops : [];

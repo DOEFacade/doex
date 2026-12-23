@@ -547,6 +547,7 @@
       criticos: criticos, temCriticos: temCriticos, seccaoCriticos: seccaoCriticos, abrirCriticos: abrirCriticos, estadoObra: estadoObra,
       ler: ler, numero: numero, relevante: function () { return V.relevante(dados()); }, aprovaNivel3: function () { var d = dados(); return !!d && d.aprovaNivel3 === true; }, seccao: seccao, seccaoAprovador: seccaoAprovador, estadoTi: estadoTi, abrirItem: abrirItem, abrirPrimeiro: abrirPrimeiro, redesenhar: redesenharFolha,
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
+      registar: function () { return campoPerfil('registar'); },   // o «+» por perfil (casca.js, permissoes)
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: V.tituloItem,
       ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, itens: itens, comando: comando, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
       pecas: { esqueleto: esqueleto, faixa: faixa, campos: campos, nota: nota },
