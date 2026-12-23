@@ -2149,12 +2149,19 @@
     var n = el('span', 'mv-lo-n', o.nome || '');
     if (dz != null) n.appendChild(el('small', dz ? null : 'mv-obra-fechada', dz ? 'Diário aberto' : 'Diário fechado'));
     // entrega 2 (15 dez 2026): nas Obras do Diretor de Produção, a linha de estado pelo retrato dos Críticos (validar-ecra.js)
-    var ec = modoDP() && VA ? VA.estadoObra(o.id) : null;
-    if (ec) n.appendChild(el('small', 'vld-ob-est' + (ec.cor ? ' ' + ec.cor : ''), ec.texto));
+    var ec = modoDP() && VA ? VA.estadoObra(o.id) : null, toca = !!(ec && (ec.cor === 'neg' || ec.cor === 'ama'));
+    if (ec && !toca) n.appendChild(el('small', 'vld-ob-est' + (ec.cor ? ' ' + ec.cor : ''), ec.texto));
     junta(b, el('code', null, o.codigo || ''), n, ic('chev'));
-    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (ec ? ', ' + ec.texto : '') + (minha ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
+    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (ec && !toca ? ', ' + ec.texto : '') + (minha ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
     b.addEventListener('click', function () { if (minha) abrirObraNoHoje(o.id); else abrirObraLer(o.id); });
-    return b;
+    if (!toca) return b;
+    // 23 dez 2026 (pedido do Pedro): o aviso dos críticos abre os críticos da obra; o resto da linha continua a abrir o Hoje dela
+    var cr = bt('mv-lo mv-lo-ir vld-ob-crit'), tx = el('span', 'mv-lo-n'); cr.setAttribute('data-obra-crit', o.id); cr.setAttribute('data-k', 'crit-obra-' + o.id);
+    tx.appendChild(el('small', 'vld-ob-est ' + ec.cor, 'Ver ' + ec.texto));
+    junta(cr, el('code'), tx, ic('chev'));
+    cr.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + ': ver ' + ec.texto);
+    cr.addEventListener('click', function () { VA.abrirCriticos(o.id); });
+    var par = document.createDocumentFragment(); junta(par, b, cr); return par;
   }
   function encherOutras(box, outras) {
     limpar(box);

@@ -229,16 +229,20 @@
       var c = criticos();
       if (!c) { K.toast(c === null ? 'Ainda sem retrato do computador.' : 'Os críticos ainda não chegaram a este telemóvel.'); return; }
       S.crit = { obra: obraId || '', abertas: {} }; if (issueId) S.crit.abertas[issueId] = true;
-      var gs = V.criticosPorObra(c, obraId), g0 = gs[0];
-      var d = K.folha({ b: true, alta: true, titulo: 'Assuntos críticos', sub: obraId && g0 ? [g0.obra.codigo, g0.obra.nome].filter(Boolean).join(' · ') : (c.total + (c.total === 1 ? ' localização' : ' localizações')),
-        corpo: function (cc) { corpoCriticos(cc); } });
+      var gs = V.criticosPorObra(c, obraId), o0 = gs[0] ? gs[0].obra : c.obras.filter(function (y) { return y.id === obraId; })[0];
+      var d = K.folha({ b: true, alta: true, titulo: 'Assuntos críticos', sub: obraId && o0 ? [o0.codigo, o0.nome].filter(Boolean).join(' · ') : (c.total + (c.total === 1 ? ' localização' : ' localizações')),
+        corpo: function (cc) { corpoCriticos(cc); },
+        // as Obras podem ter sido redesenhadas com a folha aberta: o foco volta à linha de onde se abriu
+        depois: obraId ? function () { return document.querySelector('#v-obras [data-k="crit-obra-' + obraId + '"]') || document.querySelector('#v-obras [data-k="obra-' + obraId + '"]') || document.querySelector('#v-hoje [data-k="crit-' + issueId + '"]') || $('ob-h1'); } : null });
       if (d) d.setAttribute('data-dono', 'crit:' + (obraId || ''));
     }
     function corpoCriticos(cc) {
       var c = criticos(), st = S.crit || { obra: '', abertas: {} };
       if (!c) return;
       var gs = V.criticosPorObra(c, st.obra);
-      if (!gs.length) { var n = el('p', 'mv-folha-txt', 'Nada crítico' + (st.obra ? ' nesta obra.' : '.')); n.id = 'crit-f-nada'; cc.appendChild(n); }
+      // o telemóvel só recebe os primeiros da lista: a obra pode ter críticos sem nenhum deles aqui
+      var oc = !gs.length && c.truncado && st.obra ? c.obras.filter(function (y) { return y.id === st.obra; })[0] : null;
+      if (!gs.length) { var n = el('p', 'mv-folha-txt', oc && oc.criticos ? (oc.criticos === 1 ? 'O crítico desta obra só se vê no computador.' : 'Os ' + oc.criticos + ' críticos desta obra só se veem no computador.') : 'Nada crítico' + (st.obra ? ' nesta obra.' : '.')); n.id = 'crit-f-nada'; cc.appendChild(n); }
       gs.forEach(function (g) {
         if (!st.obra) sec(cc, [g.obra.codigo, g.obra.nome].filter(Boolean).join(' · '));
         var w = el('div', 'mv-grupo vld-crit-g'); w.setAttribute('data-obra', g.obra.id);
@@ -252,7 +256,7 @@
         });
         cc.appendChild(w);
       });
-      if (c.truncado) nota(cc, 'Há mais no computador: aqui só os primeiros.');
+      if (c.truncado && !(oc && oc.criticos)) nota(cc, 'Há mais no computador: aqui só os primeiros.');
       var hr = notaHora(c, 'crit-f'); if (hr) cc.appendChild(hr);
     }
     function redesenharCriticos() {

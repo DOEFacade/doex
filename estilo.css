@@ -420,6 +420,7 @@ html.mv-com-folha { overflow: hidden; }   /* a página por baixo não rola com a
 .mv-obras-lead { margin-bottom: var(--e3); }
 .mv-obras-l > .mv-lo:first-child { border-top-color: transparent; }
 .mv-obras-l .mv-lo { min-height: var(--mv-linha-g); }
+.mv-obras-l .vld-ob-crit { min-height: var(--mv-alvo); padding-top: 0; border-top-color: transparent; }
 .mv-obras-l .mv-lo-n small.mv-obra-fechada { color: var(--t3); }
 /* revisão de 48b0111b: «Outras obras» recolhidas por baixo das minhas, e uma obra só para ler */
 .mv-obras-tg { display: flex; align-items: center; gap: var(--e3); width: 100%; min-height: var(--mv-alvo-g); padding: var(--e2) var(--e3) var(--e2) var(--e4); border: 1px solid var(--filete); border-radius: var(--r-xl); background: none; color: var(--tinta); text-align: left; font: inherit; }
