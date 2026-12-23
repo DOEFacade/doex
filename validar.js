@@ -165,6 +165,8 @@
       return { obra: { id: id, codigo: o ? o.codigo : x0.obraCodigo, nome: o ? o.nome : '' }, itens: por[id] };
     });
   }
+  /** Quantos dos críticos estão atrasados (o vermelho), contando os que não couberam na lista. */
+  function nAtrasados(c) { return c.obras.reduce(function (n, o) { return n + o.vermelhos; }, 0) || c.lista.filter(function (x) { return x.cor === 'neg'; }).length; }
   /** A linha de estado de uma obra nas Obras do Diretor de Produção, pelo retrato. → { texto, cor } ou null (a obra não está nele). */
   function estadoObra(c, obraId) {
     var o = c ? c.obras.filter(function (y) { return y.id === obraId; })[0] : null;
@@ -259,10 +261,13 @@
   }
   /** As linhas de «Por validar»: as férias primeiro (pela data de início), depois os mapas (o mais antigo primeiro), pela
       ordem do servidor. [{ k, tipo: 'ferias'|'mapa', id, titulo, sub, alerta, x }] */
+  /** A linha curta do Hoje (23 dez 2026): o que é, o código (ou as datas) e o valor (ou os dias); o resto vê-se ao abrir. */
+  function curtoFerias(f) { var n = Number(f.dias) || 0; return { t: [f.rotulo || 'Ausência', f.nome].filter(Boolean).join(' · '), s: intervalo(f.inicio, f.fim), v: n + (n === 1 ? ' dia' : ' dias') }; }
+  function curtoMapa(m) { var c = m.pcCodigo || m.numero || ''; return { t: m.fornecimento || c || 'Mapa', s: m.fornecimento ? c : (m.obra && m.obra.codigo) || '', v: eur((m.adjudicacao || {}).valor) || '' }; }
   function itens(d) {
     if (!d) return [];
-    var f = lista(d.ferias).map(function (x) { return { k: 'f-' + x.id, tipo: 'ferias', id: x.id, titulo: tituloFerias(x), sub: subFerias(x), alerta: !!x.acimaDoSaldo, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
-    var m = lista(d.mapas).map(function (x) { return { k: 'm-' + x.versaoId, tipo: 'mapa', id: x.versaoId, titulo: tituloMapa(x), sub: subMapa(x), alerta: false, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
+    var f = lista(d.ferias).map(function (x) { return { k: 'f-' + x.id, tipo: 'ferias', id: x.id, titulo: tituloFerias(x), sub: subFerias(x), curto: curtoFerias(x), alerta: !!x.acimaDoSaldo, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
+    var m = lista(d.mapas).map(function (x) { return { k: 'm-' + x.versaoId, tipo: 'mapa', id: x.versaoId, titulo: tituloMapa(x), sub: subMapa(x), curto: curtoMapa(x), alerta: false, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
     return f.concat(m);
   }
 
@@ -441,7 +446,7 @@
     ligar: ligar, ligarRh: ligarRh, passoRH: passoRH,
     ROTA: ROTA, ROTA_MAPA: ROTA_MAPA, ROTA_AUS: ROTA_AUS, FUNC: FUNC, LS: LS, LS_CRIT: LS_CRIT, LIMITE_COPIA: LIMITE_COPIA, LIMITE_CRIT: LIMITE_CRIT, LIMITES: LIMITES, RECUSA: RECUSA, MENSAGENS: MENSAGENS, EM_BREVE: EM_BREVE, ESTADO_MAPA: ESTADO_MAPA,
     disponivel: disponivel, lerValidar: lerValidar, falha: falha, fundir: fundir, fundirRegistar: fundirRegistar, podeRegistar: podeRegistar, paraGuardar: paraGuardar, deGuardado: deGuardado, paraGuardarCriticos: paraGuardarCriticos, deGuardadoCriticos: deGuardadoCriticos, tirar: tirar,
-    fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra,
+    fundirCriticos: fundirCriticos, idadeRetrato: idadeRetrato, tituloCritico: tituloCritico, subCritico: subCritico, nMotivos: nMotivos, criticosPorObra: criticosPorObra, estadoObra: estadoObra, nAtrasados: nAtrasados,
     eur: eur, prazoTxt: prazoTxt, origemTxt: origemTxt, faceSeco: faceSeco, intervalo: intervalo, maisBarato: maisBarato, ate3De: ate3De, tituloMapa: tituloMapa, subMapa: subMapa, tituloFerias: tituloFerias, subFerias: subFerias, itens: itens, nivelTxt: nivelTxt,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, comPendentes: comPendentes, contagem: contagem, relevante: relevante,
     mudouMapa: mudouMapa, mudouFerias: mudouFerias, textoMudou: textoMudou, mensagem: mensagem, processar: processar, textoEntregue: textoEntregue, textoInvalido: textoInvalido,

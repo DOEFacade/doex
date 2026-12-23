@@ -1,5 +1,5 @@
 /* DOE · Telemóvel — o ecrã do perfil do RH (22 dez 2026, protótipo aprovado pelo Pedro: movel-perfis/prototipo-v2.html, «RH»).
-   O Hoje (o topo diz a próxima ação; os cartões «Por confirmar», «Ausentes hoje» e «Férias paradas»), o separador «Ausências»
+   O Hoje (o topo diz a próxima ação; «Por confirmar» e uma linha com as férias paradas, que abre a lista: mais discreto a 23 dez 2026), o separador «Ausências»
    (hoje e a semana) e a folha «Avisar a chefia». A lógica é a de rh.js (pura); a casca dá o kit (`K`), com as peças do herói em
    `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a leitura, a fila e o Desfazer: aqui não há leitura nem fila próprias.
    Nenhum estilo novo: as classes são as de «Por validar» (vld-) e as da casca (mvb-, mv-). Regras:
@@ -11,7 +11,6 @@
   'use strict';
   var R = self.DoeMovelRh, V = self.DoeMovelVal;
   if (!R || !V) return;
-  var NO_HOJE = 3;   // os ausentes que o Hoje mostra (protótipo)
 
   function criar(K) {
     var VA = K.VA, el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
@@ -51,9 +50,9 @@
       return l;
     }
     /** Os ausentes não se sabem (a cópia do telemóvel não os guarda): a ler, ou o porquê. */
-    function semAusentes(s, noSeparador) {
+    function semAusentes(s) {
       if (VA.lendo()) { VA.pecas.esqueleto(s); return; }
-      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler quem está ausente. ' + (noSeparador ? 'Para tentar outra vez, volta ao Hoje e toca na data.' : 'Toca na data para tentar outra vez.')) : 'Quem está ausente aparece quando houver rede.'));
+      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler quem está ausente. ' + 'Para tentar outra vez, volta ao Hoje e toca na data.') : 'Quem está ausente aparece quando houver rede.'));
     }
 
     // ── O Hoje ──
@@ -61,7 +60,7 @@
       var d = dados(), itens = VA.itens(), t = R.topo({ itens: itens, estados: d.paradas.map(est), certo: VA.certo() });
       var h = K.hd.heroi(v, {});
       if (t) { var h1 = h.querySelector('#h-hola'); limpar(h1); if (t.antes) h1.appendChild(document.createTextNode(t.antes)); if (t.em) h1.appendChild(el('em', null, t.em)); if (t.depois) h1.appendChild(document.createTextNode(t.depois)); }
-      h.appendChild(K.hd.numero(R.numero(doDia(d) ? d : null)));
+      if (doDia(d) || VA.lendo()) h.appendChild(K.hd.numero(R.numero(doDia(d) ? d : null)));
       var w0 = el('div', 'mvb-acoes hd-acoes'), acao = function (k, nome, rot, fn, ponto) {
         var b = bt('mvb-acao'), sp = el('span'); sp.setAttribute('aria-hidden', 'true'); sp.appendChild(ic(nome)); if (ponto) sp.appendChild(el('i'));
         b.appendChild(sp); b.appendChild(document.createTextNode(rot)); b.setAttribute('data-k', 'ac-' + k); b.setAttribute('data-reg', k);
@@ -75,25 +74,16 @@
       if (K.hd.ocorrencia()) acao('ocorrencia', 'alerta', 'Ocorrência', function () { K.abrir('v-registo'); });
       h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true);
-      w.appendChild(VA.seccao(0, { titulo: 'Por confirmar', nada: 'Nada por confirmar: está tudo em dia.' }));
-      w.appendChild(cartaoAusentes(d));
-      w.appendChild(cartaoParadas(d));
+      w.appendChild(itens.length ? VA.seccao(0, { titulo: 'Por confirmar' }) : VA.avisosCartao());
+      var np = d.nParadas, r = K.hj().resumo({ id: 'rh-avisos', dados: doDia(d), certo: doDia(d) && VA.certo() && !VA.erro(), lendo: VA.lendo(), acima: itens.length > 0,
+        linhas: np ? [{ ic: 'cal', t: np === 1 ? '1 pedido de férias parado na chefia' : np + ' férias paradas na chefia', k: 'rh-paradas', folha: true, fn: abrirParadas }] : [] });
+      if (r) w.appendChild(r);
       if (crit) w.appendChild(VA.seccaoCriticos());
     }
-    function cartaoAusentes(d) {
-      var au = ausentesDe(d), s = cartao('rh-aus', 'Ausentes hoje', au ? d.nHoje || 0 : 0);
-      if (!au) { semAusentes(s); return s; }
-      if (!au.hoje.length) { calmo(s, 'rh-aus-nada', 'Ninguém ausente hoje.'); return s; }
-      au.hoje.slice(0, NO_HOJE).forEach(function (a) { s.appendChild(linhaAusente(a)); });
-      if (d.nHoje > NO_HOJE) {
-        var b = bt('mvb-linha vld-crit-todos'); b.id = 'b-rh-aus'; b.setAttribute('data-k', 'rh-aus'); b.appendChild(el('span', 'mvb-linha-t', 'Ver os ' + d.nHoje + ' ausentes')); b.appendChild(ic('chev'));
-        b.addEventListener('click', function () { S.seg = 'hoje'; K.irAusencias(); }); s.appendChild(b);
-      }
-      return s;
-    }
-    function cartaoParadas(d) {
-      var s = cartao('rh-par', 'Férias paradas', d.nParadas);
-      if (!d.paradas.length) { calmo(s, 'rh-par-nada', 'Nenhuma parada: as chefias estão em dia.'); return s; }
+    /** A lista que a linha das férias paradas abre: cada uma abre «Avisar a chefia». */
+    function abrirParadas() { K.hj().lista({ id: 'rh-paradas', titulo: function () { return 'Férias paradas'; }, sub: 'Quem decide é a chefia', foco: 'rh-paradas', corpo: corpoParadas }); }
+    function corpoParadas(s) {
+      var d = dados(); if (!d || !d.paradas.length) return false;
       d.paradas.forEach(function (p) {
         var e = est(p), x = R.linha(p, e), b = x.abre ? bt('mvb-linha vld-linha') : el('div', 'mvb-linha'), t = el('span', 'mvb-linha-t');
         b.setAttribute('data-parada', p.id); b.setAttribute('data-est', e); b.appendChild(selo(x.cor, 'cal'));
@@ -107,8 +97,7 @@
         s.appendChild(b);
       });
       if (d.nParadas > d.paradas.length) VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
-      VA.pecas.nota(s, d.comandos ? 'Quem decide é a chefia. «Avisar a chefia» manda-lhe o aviso.' : 'Quem decide é a chefia.');
-      return s;
+      if (d.comandos) VA.pecas.nota(s, '«Avisar a chefia» manda-lhe o aviso.');
     }
 
     // ── O separador «Ausências» ──
@@ -128,7 +117,7 @@
       });
       t.appendChild(g); l.appendChild(t); s.appendChild(l);
       var au = ausentesDe(d);
-      if (!au) semAusentes(s, true);
+      if (!au) semAusentes(s);
       else {
         var ls = au[S.seg];
         if (!ls.length) calmo(s, 'rh-lista-nada', S.seg === 'hoje' ? 'Ninguém ausente hoje.' : 'Ninguém ausente nessa semana.');
@@ -172,7 +161,7 @@
       S.aberta = id;
       var d = K.folha({ b: true, titulo: e === 'falar' ? 'Falar com a chefia' : R.TITULO, sub: p.rotulo + ' · ' + V.intervalo(p.inicio, p.fim) + ' · ' + p.nome,
         corpo: function (cc) { corpoAviso(cc, p, e); }, pe: function (pe) { peAviso(pe, p, e); },
-        depois: function () { return document.querySelector('#v-hoje [data-k="rh-p-' + id + '"]') || $('h-hola'); } });
+        depois: function () { return document.querySelector('#v-hoje [data-k="rh-paradas"]') || $('h-hola'); } });
       if (d) d.setAttribute('data-dono', 'rh-avisar:' + id);
     }
     /** A folha aberta acompanha a leitura: se o pedido já não está parado (ou já foi avisado), fecha e diz porquê. */

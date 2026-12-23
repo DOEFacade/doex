@@ -74,6 +74,8 @@
     /** A conta é chefe de equipa do Fabrico: o servidor leu-lhe o Hoje (uma cópia desta conta basta, sem rede). */
     function chefe() { return ativo() && !!dadosChefe(); }
     function semComandos() { var d = dados(); return !!d && d.comandos === false; }
+    /** A página SABE o que está registado agora: leu nesta abertura, com rede e sessão, e a última leitura não falhou. */
+    function certo() { return S.leu && !S.semLigacao && !S.erro && K.online() && K.A.sessaoValida(); }
 
     // ── Leitura ──
     async function ler(forcar) {
@@ -143,7 +145,8 @@
       var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); p.appendChild(ci);
       p.appendChild(el('span', 'mvb-linha-t', texto)); sec.appendChild(p);
     }
-    /** Os três cartões do Hoje do chefe (o protótipo): Por registar, Registado, As OPs da equipa. */
+    /** O Hoje do chefe: «Por registar» e, desde 23 dez 2026 (mais discreto), uma linha para o que já está registado e outra para
+        as OPs da equipa; cada uma abre a sua lista. */
     function seccoes() {
       var d = dadosChefe(), w = document.createDocumentFragment();
       var pr = F.porRegistar(d, K.fila(), K.contaId()), rg = F.registados(d, K.fila(), K.contaId()), ops = F.opsDaEquipa(d);
@@ -157,26 +160,36 @@
       // sem lista e sem ninguém na equipa não há «tudo registado» a dizer (não há o que registar por aqui)
       var semEquipa = semLista && !lista(d.dias).some(function (x) { return lista(x.setores).some(function (s) { return s.reserva === true && lista(s.outras).length; }); });
       // sem a lista, «Por registar» só sugere hoje e os dias com horas no setor: não se promete «tudo registado» nos 7 dias
-      if (!pr.length && d && !semNada && !semEquipa) calmo(s1, 'fbc-pr-nada', semLista ? 'Nada por registar hoje. Para outro dia, «+ Registar».' : 'Tudo registado nos últimos 7 dias úteis.');
-      pr.forEach(function (x) { var b = linha(x.k, 'ama', 'cal', x.titulo, x.sub, 'por registar', 'ama', function () { S.dirEq = null; abrirDia(x.dia, x.centroId); }); comLembrete(b, x); s1.appendChild(b); });
+      if (!pr.length && d && !semNada && !semEquipa) calmo(s1, 'fbc-pr-nada', !certo() ? 'Nada por registar, com o que este telemóvel sabe.' : semLista ? 'Nada por registar hoje. Para outro dia, «+ Registar».' : 'Tudo registado nos últimos 7 dias úteis.');
+      pr.forEach(function (x) { var b = linha(x.k, 'ama', 'cal', x.titulo, x.sub, '', '', function () { S.dirEq = null; abrirDia(x.dia, x.centroId); }); comLembrete(b, x); s1.appendChild(b); });
       w.appendChild(s1);
-      var s2 = cartao('fbc-rg', 'Registado');
-      if (!rg.length) s2.appendChild(el('p', 'fbc-nota', 'Nada registado nestes dias.'));
-      rg.slice(0, 10).forEach(function (x) {
-        var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : (x.ninguem ? 'ninguém' : F.h(x.horas) + ' h')), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
-        var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { S.dirEq = null; abrirVer(x.k); });
-        w2(b, x); s2.appendChild(b);
-      });
-      w.appendChild(s2);
-      var s3 = cartao('fbc-ops', 'As OPs da equipa');
-      if (!ops.length) s3.appendChild(el('p', 'fbc-nota', 'Sem OPs planeadas no setor nestes dias.'));
-      ops.forEach(function (o) { s3.appendChild(linha('op-' + o.id, 'neu', 'lista', o.titulo, o.sub, o.estado, o.cor, null)); });
-      w.appendChild(s3);
+      var pe = rg.filter(function (x) { return x.porEnviar && !x.parado; }).length, pa = rg.filter(function (x) { return x.parado; }).length, ls = [];
+      if (rg.length) ls.push({ ic: pa ? 'alerta' : 'ok', cor: pa ? 'neg' : '', t: rg.length === 1 ? '1 registo' : rg.length + ' registos', s: [pa ? pa + (pa === 1 ? ' não entrou' : ' não entraram') : '', pe ? pe + ' por enviar' : ''].filter(Boolean).join(' · '), sc: pa ? 'neg' : '', k: 'fbc-rg', folha: true, fn: abrirRegistados });
+      if (ops.length) ls.push({ ic: 'lista', t: ops.length === 1 ? '1 OP da equipa' : ops.length + ' OP da equipa', k: 'fbc-ops', folha: true, fn: abrirOps });
+      var s2 = K.hj().resumo({ id: 'fbc-avisos', linhas: ls, dados: !!d, certo: true, acima: true }); if (s2) w.appendChild(s2);
       return w;
+    }
+    /** Os registos todos (os mesmos que a linha conta): os que não entraram no topo, depois os por enviar, depois os do servidor. */
+    function abrirRegistados() {
+      K.hj().lista({ id: 'fbc-rg', titulo: function () { return 'Registos'; }, foco: 'fbc-rg', corpo: function (cc) {
+        var d = dadosChefe(), rg = d ? F.registados(d, K.fila(), K.contaId()) : []; if (!rg.length) return false;
+        var ordem = function (x) { return x.parado ? 0 : x.porEnviar ? 1 : 2; };
+        rg.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return ordem(a.x) - ordem(b.x) || a.i - b.i; }).forEach(function (y) {
+          var x = y.x;
+          var est = x.parado ? 'não entrou' : (x.porEnviar ? 'por enviar' : (x.ninguem ? 'ninguém' : F.h(x.horas) + ' h')), cor = x.parado ? 'neg' : (x.porEnviar ? 'ama' : 'pos');
+          var b = linha(x.k, cor, x.parado ? 'alerta' : 'ok', x.titulo, x.sub + (x.via === 'movel' && !x.porEnviar && !x.parado ? ' · no telemóvel' : ''), est, cor, function () { S.dirEq = null; abrirVer(x.k); });
+          b.setAttribute('data-registo', x.registoId); cc.appendChild(b);
+        });
+      } });
+    }
+    function abrirOps() {
+      K.hj().lista({ id: 'fbc-ops', titulo: function () { return 'As OPs da equipa'; }, foco: 'fbc-ops', corpo: function (cc) {
+        var ops = F.opsDaEquipa(dadosChefe()); if (!ops.length) return false;
+        ops.forEach(function (o) { cc.appendChild(linha('op-' + o.id, 'neu', 'lista', o.titulo, o.sub, o.estado, o.cor, null)); });
+      } });
     }
     /** O «Lembrar» do computador, na linha do dia: sai quando as horas entram. */
     function comLembrete(b, x) { if (x && x.lembrete) b.querySelector('.mvb-linha-t').appendChild(el('small', 'vld-alerta', 'Lembrete para registar')); }
-    function w2(b, x) { b.setAttribute('data-registo', x.registoId); }
 
     // ── Escolher o dia («+ Registar») ──
     function abrirRegistar() { S.dirEq = null; escolherDia(); }

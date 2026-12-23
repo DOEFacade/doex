@@ -1,5 +1,5 @@
 /* DOE · Telemóvel — os ecrãs do armazém (22 dez 2026, protótipo aprovado pelo Pedro: movel-perfis/prototipo-v2.html, «Armazém»). O Hoje (o
-   topo diz a próxima ação; «A chegar», «A enviar», «Material a reservar»), os separadores «Receber» e «Enviar», e os dois registos com a
+   topo diz a próxima ação; uma linha com as OC atrasadas e outra com o material a reservar: mais discreto a 23 dez 2026), os separadores «Receber» e «Enviar», e os dois registos com a
    foto da guia: «Receber na fábrica» e «Enviar da fábrica» («Saiu»). A lógica é a de armazem.js (pura); a casca dá o kit (`K`), a fila e o
    envio. Nenhum estilo novo (vld-, mvb-, mv-). Regras:
    - tudo o que vem do servidor entra por textContent;
@@ -10,14 +10,14 @@
   'use strict';
   var R = self.DoeMovelArmazem;
   if (!R) return;
-  var MS_RELER = 60 * 1000, ESPERAS = [5000, 30000, 120000], PEDIDOS_NO_HOJE = 2;
+  var MS_RELER = 60 * 1000, ESPERAS = [5000, 30000, 120000];
   var SEGS = { chegar: [['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Esta semana']], enviar: [['hoje', 'Hoje'], ['amanha', 'Amanhã']] };
   var VISTAS = ['v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos'], BARRAS = { 'v-arm-oc': 'barra-arm-oc', 'v-arm-pt': 'barra-arm-pt', 'v-arm-pedidos': 'barra-arm-ped' };
 
   function criar(K) {
     var el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
     var ADIAR = self.DOE_MOVEL_TF_ADIAR || 5000, S = novo(), retidos = {};
-    function novo() { return { lendo: false, erro: '', falhou: false, fora: false, lidoMs: 0, falhas: 0, timer: null, copia: null, seg: { chegar: 'hoje', enviar: 'hoje' }, q: '', forms: {}, aberto: { 'v-arm-oc': '', 'v-arm-pt': '' }, sel: {}, enviando: false, urls: new Map() }; }
+    function novo() { return { lendo: false, leu: false, erro: '', falhou: false, fora: false, lidoMs: 0, falhas: 0, timer: null, copia: null, seg: { chegar: 'hoje', enviar: 'hoje' }, q: '', forms: {}, aberto: { 'v-arm-oc': '', 'v-arm-pt': '' }, sel: {}, enviando: false, urls: new Map() }; }
 
     // ── A cópia da conta e a leitura (o molde de operario-ecra.js) ──
     function lsApagar() { try { localStorage.removeItem(R.LS); } catch (e) { /* sem armazenamento */ } }
@@ -37,6 +37,10 @@
     function aSaber() { return ativo() && !dados() && S.lendo; }
     /** Sem leitura: o que a página diz em vez de «não estás em nenhuma obra» ('' = sabe-se, ou ainda se está a ler). */
     function semLeitura() { return !ativo() || dados() || S.lendo || !S.falhou || !K.online() ? '' : (S.erro || 'Não consegui ler o que chega e o que sai.') + ' Para tentar já, toca na data.'; }
+    /** A página SABE o que há agora: leu nesta abertura, com rede e sessão, e a última leitura não falhou (só então «em dia»). */
+    function certo() { return S.leu && !S.falhou && K.online() && K.A.sessaoValida() && !!doDia(); }
+    /** A primeira leitura desta abertura está por chegar. */
+    function aLer() { return S.lendo || (ativo() && !S.leu && !S.falhou && K.online() && K.A.sessaoValida()); }
     function doDia() { var d = dados(); return d && d.hoje === K.hojeDia().dia ? d : null; }
     async function ler(forcar) {
       if (S.lendo || !K.sessao() || !ativo() || !K.online() || !K.A.sessaoValida()) return;
@@ -47,7 +51,7 @@
       if (S !== s0 || K.contaId() !== conta) return;   // saiu, ou entrou outra conta: esta leitura não é dela
       var d = r.ok ? R.fundir(r.data) : null;
       if (d) {
-        S.copia = { contaId: conta, data: d }; S.erro = ''; S.falhou = false; S.falhas = 0; S.lidoMs = Date.now();
+        S.copia = { contaId: conta, data: d }; S.erro = ''; S.falhou = false; S.leu = true; S.falhas = 0; S.lidoMs = Date.now();
         var t = R.paraGuardar(conta, d); try { if (t) localStorage.setItem(R.LS, t); else lsApagar(); } catch (e) { /* sem espaço: fica em memória */ }
       } else {
         var f = R.falha(r); S.falhou = true;
@@ -88,9 +92,6 @@
       if (fn) { b.appendChild(ic('chev')); b.addEventListener('click', fn); }
       s.appendChild(b); return b;
     }
-    function verMais(s, id, texto, fn) {
-      var b = bt('mvb-linha vld-crit-todos'); b.id = id; b.setAttribute('data-k', id); b.appendChild(el('span', 'mvb-linha-t', texto)); b.appendChild(ic('chev')); b.addEventListener('click', fn); s.appendChild(b);
-    }
     function segmentos(s, qual, rotulo, depois) {
       var l = el('div', 'mvb-linha so-t'), t = el('span', 'mvb-linha-t'), g = el('div', 'mv-segm'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', rotulo);
       SEGS[qual].forEach(function (o) { var b = bt('', o[1]); b.setAttribute('aria-pressed', String(S.seg[qual] === o[0])); b.setAttribute('data-k', 'arm-' + qual + '-' + o[0]); b.addEventListener('click', function () { S.seg[qual] = o[0]; depois(); }); g.appendChild(b); });
@@ -110,14 +111,14 @@
     function porTratar(l) { return l.filter(function (x) { return !aCaminho(x.id); }).length; }
     /** As OC atrasadas ainda por tratar, menos as que já vão a caminho. */
     function atrasadas(d) { return Math.max(0, d.nChegar.atrasadas - d.chegar.outras.filter(function (x) { return x.prevista && x.prevista < d.hoje && aCaminho(x.id); }).length); }
-    function irProcurar() { K.irVista('v-receber'); var q = $('arm-q'); if (q) { K.A.focar(q); if (q.scrollIntoView) q.scrollIntoView({ block: 'center' }); } }
+    function irAtrasadas() { K.irVista('v-receber'); var t = $('arm-atrasadas-t'); if (t) { t.tabIndex = -1; K.A.focar(t); if (t.scrollIntoView) t.scrollIntoView({ block: 'center' }); } }
     /** Quantos faltam, contando os que não couberam na leitura. */
     function faltam(l, total) { return Math.max(0, total - l.length) + porTratar(l); }
 
     // ── O Hoje ──
     function desenharHoje(v) {
       var d = doDia(), parados = fila().filter(function (q) { return q.estado === 'parado'; }).length, ch = d ? faltam(d.chegar.hoje, d.nChegar.hoje) : 0, sa = d ? faltam(d.enviar.hoje, d.nEnviar.hoje) : 0;
-      var h = K.hd.heroi(v, {}), t = R.topo({ d: d, chegam: ch, saem: sa, parados: parados, atrasadas: d ? atrasadas(d) : 0, responder: R.porResponder(d) });
+      var h = K.hd.heroi(v, {}), t = R.topo({ d: d, chegam: ch, saem: sa, parados: parados, atrasadas: d ? atrasadas(d) : 0, responder: R.porResponder(d), antigos: d ? d.ptAntigos : 0, certo: certo() });
       if (t) { var h1 = h.querySelector('#h-hola'); limpar(h1); if (t.antes) h1.appendChild(document.createTextNode(t.antes)); if (t.em) h1.appendChild(el('em', null, t.em)); if (t.depois) h1.appendChild(document.createTextNode(t.depois)); }
       if (d) h.appendChild(K.hd.numero({ n: String(ch), t: 'a chegar hoje', est: sa ? sa + ' a enviar' : '' }));
       var w0 = el('div', 'mvb-acoes hd-acoes');
@@ -126,33 +127,20 @@
       });
       h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true);
-      if (!d) { var s0 = cartao('arm-sem', 'A chegar e a enviar'); semSaber(s0); w.appendChild(s0); return; }
-      w.appendChild(cartaoChegar(d)); w.appendChild(cartaoEnviar(d, 'arm-enviar', 'A enviar', K.redesenharHoje)); if (d.nPedidos) w.appendChild(cartaoPedidos(d));
-    }
-    function cartaoChegar(d) {
-      var seg = S.seg.chegar, l = d.chegar[seg], at = atrasadas(d), s = cartao('arm-chegar', 'A chegar', faltam(l, d.nChegar[seg]));
-      segmentos(s, 'chegar', 'Que dias', K.redesenharHoje);
-      if (!l.length) calmo(s, 'arm-chegar-nada', seg === 'hoje' ? 'Nada a chegar hoje.' + (at || R.porResponder(d) ? '' : ' Está tudo em dia.') : 'Nada a chegar neste período.');
-      l.forEach(function (x) { linhaOc(s, x); });
-      if (d.nChegar[seg] > l.length) K.VA.pecas.nota(s, 'Há mais: procura-as em «Receber».');
-      if (at) linha(s, { icone: 'alerta', cor: 'ama', titulo: R.pl(at, 'OC atrasada', 'OC atrasadas') + ' por receber', sub: 'Chegou alguma? Procura-a', k: 'arm-atrasadas' }, irProcurar);
-      if (d.nChegar.outras) verMais(s, 'b-arm-outra', 'Chegou outra? Procura-a', irProcurar);
-      return s;
+      var at = d ? atrasadas(d) : 0, np = d ? d.nPedidos : 0, ls = [];
+      if (at) ls.push({ ic: 'alerta', t: R.pl(at, 'OC atrasada', 'OC atrasadas') + ' por receber', k: 'arm-atrasadas', fn: irAtrasadas });
+      if (np) ls.push({ ic: 'lista', t: R.pl(np, 'material', 'materiais') + ' a reservar', k: 'arm-ped', fn: function () { K.abrir('v-arm-pedidos'); } });
+      if (d && d.ptAntigos) ls.push({ ic: 'camiao', t: d.ptAntigos + ' PT por sair há mais de uma semana', k: 'arm-antigos-h', fn: function () { K.irVista('v-enviar'); } });
+      var r = K.hj().resumo({ id: 'arm-avisos', linhas: ls, dados: !!d, certo: certo(), lendo: aLer(), pede: !!(t && t.em) });
+      if (r) w.appendChild(r);
     }
     function cartaoEnviar(d, id, titulo, depois) {
       var seg = S.seg.enviar, l = d.enviar[seg], s = cartao(id, titulo, titulo ? faltam(l, d.nEnviar[seg]) : 0); if (!titulo) s.setAttribute('aria-label', 'Transportes que saem da fábrica');
       segmentos(s, 'enviar', 'Que dia', depois);
       l.forEach(function (x) { linhaPt(s, x); });
-      if (!l.length) calmo(s, id + '-nada', seg === 'hoje' ? (d.saidos.length ? 'Já saiu tudo.' : 'Nada a enviar hoje.') + (atrasadas(d) || d.ptAntigos || R.porResponder(d) ? '' : ' Está tudo em dia.') : 'Nada a enviar amanhã.');
+      if (!l.length) calmo(s, id + '-nada', seg === 'hoje' ? (d.saidos.length ? 'Já saiu tudo.' : 'Nada a enviar hoje.') + (atrasadas(d) || d.ptAntigos || R.porResponder(d) || !certo() ? '' : ' Está tudo em dia.') : 'Nada a enviar amanhã.');
       if (seg === 'hoje') d.saidos.forEach(function (x) { linhaPt(s, x); });
       if (d.nEnviar[seg] > l.length) K.VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
-      return s;
-    }
-    function cartaoPedidos(d) {
-      var s = cartao('arm-ped', 'Material a reservar', d.nPedidos);
-      d.pedidos.slice(0, PEDIDOS_NO_HOJE).forEach(function (p) { linhaPed(s, p); });
-      var porResp = d.pedidos.filter(function (p) { return !p.resp; }).length;
-      if (d.responde || d.nPedidos > PEDIDOS_NO_HOJE) verMais(s, 'b-arm-ped', d.responde ? (porResp ? 'Responder' : 'Ver a resposta') : 'Ver os ' + d.nPedidos + ' materiais', function () { K.abrir('v-arm-pedidos'); });
       return s;
     }
 
@@ -171,23 +159,30 @@
     function porInstalar(sv, d) { if (d && !d.comandos) K.VA.pecas.nota(sv, d.porInstalar ? 'Registar pelo telemóvel ainda não está instalado no servidor: por agora só dá para ver.' : 'Não consegui saber agora se dá para registar. Tenta daqui a pouco.', 'arm-porinst'); }
     function desenharReceber(sv) {
       var d = doDia(); cabeca(sv, 'arm-h1-r', 'Receber', 'toca na OC que chegou');
-      var pilha = el('div', 'mvb-pilha'), s = cartao('arm-l-oc', 'Previstas para hoje', d ? faltam(d.chegar.hoje, d.nChegar.hoje) : 0); pilha.appendChild(s); sv.appendChild(pilha);
+      var pilha = el('div', 'mvb-pilha'), s = cartao('arm-l-oc', ''); pilha.appendChild(s); sv.appendChild(pilha);
       if (!d) { semSaber(s); return; }
-      if (!d.chegar.hoje.length) calmo(s, 'arm-l-oc-nada', 'Nada previsto para hoje.' + (atrasadas(d) || R.porResponder(d) ? '' : ' Está tudo em dia.'));
-      d.chegar.hoje.forEach(function (x) { linhaOc(s, x); });
-      var n = d.nChegar.amanha + d.nChegar.semana + d.nChegar.outras;
-      if (n) {
-        var o = cartao('arm-outra', 'Chegou outra?'), w = el('div', 'mv-pesq'), q = el('input', 'mv-in'), box = el('div'); box.id = 'arm-achadas';
+      var seg = S.seg.chegar, ls = d.chegar[seg], at = atrasadas(d);
+      s.setAttribute('aria-label', 'OC previstas'); segmentos(s, 'chegar', 'Que dias', function () { desenhar('v-receber'); });
+      if (!ls.length) calmo(s, 'arm-l-oc-nada', { hoje: 'Nada previsto para hoje.', amanha: 'Nada previsto para amanhã.', semana: 'Nada previsto para esta semana.' }[seg]);
+      ls.forEach(function (x) { linhaOc(s, x); });
+      if (d.nChegar[seg] > ls.length) K.VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
+      if (d.nChegar.hoje + d.nChegar.amanha + d.nChegar.semana + d.nChegar.outras) {
+        var o = cartao('arm-outra', 'Chegou alguma? Procura-a'), w = el('div', 'mv-pesq'), q = el('input', 'mv-in'), box = el('div'); box.id = 'arm-achadas';
         q.type = 'search'; q.id = 'arm-q'; q.value = S.q; q.placeholder = 'Número ou fornecedor'; q.setAttribute('aria-label', 'Procurar uma OC pelo número, fornecedor ou material'); q.setAttribute('data-k', 'arm-q'); q.autocomplete = 'off';
         var lq = el('div', 'mvb-linha so-t'), tq = el('span', 'mvb-linha-t'); w.appendChild(ic('proc')); w.appendChild(q); tq.appendChild(w); lq.appendChild(tq); o.appendChild(lq); o.appendChild(box); pilha.appendChild(o);
         var pintar = function () {
           limpar(box); var l = R.procurar(d, S.q);
-          if (!S.q.trim()) { box.appendChild(el('p', 'mv-nada vld-msg', 'Escreve o que está na guia: ' + R.pl(n, 'OC está', 'OC estão') + ' por receber noutro dia ou sem data' + (atrasadas(d) ? ', ' + R.pl(atrasadas(d), 'atrasada', 'atrasadas') : '') + '.')); return; }
+          if (!S.q.trim()) { box.appendChild(el('p', 'mv-nada vld-msg', 'Escreve o que está na guia.')); return; }
           if (!l.length) box.appendChild(el('p', 'mv-nada vld-msg', 'Nenhuma OC por receber com «' + S.q.trim() + '». Se a guia estiver certa, fala com as Compras.'));
           l.slice(0, 20).forEach(function (x) { linhaOc(box, x); });
           if (l.length > 20) K.VA.pecas.nota(box, 'Há mais ' + (l.length - 20) + ': escreve mais um pouco.');
         };
         q.addEventListener('input', function () { S.q = q.value; pintar(); }); pintar();
+      }
+      if (at) {
+        var ca = cartao('arm-atrasadas', 'Atrasadas', at), la = d.chegar.outras.filter(function (x) { return x.prevista && x.prevista < d.hoje; });
+        la.forEach(function (x) { linhaOc(ca, x); }); pilha.appendChild(ca);
+        if (d.nChegar.atrasadas > la.length) K.VA.pecas.nota(ca, 'Há mais no computador: aqui só as primeiras.');
       }
       porInstalar(sv, d);
     }
@@ -204,7 +199,7 @@
       p.tabIndex = -1; p.setAttribute('data-foco-inicial', ''); sv.appendChild(p);
       if (!d || !d.pedidos.length) {
         var s0 = cartao('arm-peds', 'Por responder', 0); sv.appendChild(s0);
-        if (!d) semSaber(s0); else calmo(s0, 'arm-peds-nada', 'Nada por reservar. Está tudo em dia.');
+        if (!d) semSaber(s0); else calmo(s0, 'arm-peds-nada', 'Nada por reservar.' + (certo() ? ' Está tudo em dia.' : ''));
         desenharBarraPedidos(); return;
       }
       var grupos = [], por = {};

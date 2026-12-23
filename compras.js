@@ -88,9 +88,12 @@
       if (n > 0) return { antes: '', em: nAtrasadas(n, soOc), depois: c.comandos ? ': confirma a nova data' : ': confirma a data no computador' };
     }
     if (p) return { antes: 'Tens ', em: p + (p === 1 ? ' coisa' : ' coisas'), depois: ' para decidir' };
-    return c && !c.nAtrasadas && o.certo ? { antes: 'Sem atrasos: está tudo em dia', em: '', depois: '' } : null;
+    return c && !c.nAtrasadas && !c.semData && o.certo ? { antes: 'Nada para fazer agora', em: '', depois: '' } : null;
   }
   function numero(c) { return c ? { n: String(c.nHoje), t: 'a chegar hoje', est: c.nAtrasadas ? c.nAtrasadas + (c.nAtrasadas === 1 ? ' atrasada' : ' atrasadas') : '', ocre: true } : { n: '–', t: 'a chegar hoje' }; }
+  function nSemData(n) { return n + (n === 1 ? ' encomenda' : ' encomendas') + ' sem data prevista'; }
+  /** O servidor respondeu sem os pedidos de material: o que se diz (tentar outra vez não resolve). */
+  var SEM_PEDIDOS = ['Pedidos de material: vê-os no computador', 'O servidor ainda não os dá ao telemóvel'];
   function semData(n) { return n === 1 ? 'Há 1 encomenda sem data prevista: põe-na no computador.' : 'Há ' + n + ' encomendas sem data prevista: põe-nas no computador.'; }
   var PASSO = { PEDIDO: 'à espera do gestor', ACEITE: 'aceite', A_CAMINHO: 'a caminho' };
   function linhaPedido(p, hoje) {
@@ -137,7 +140,7 @@
   function entregue(q) { var r = q.resposta || {}, c = q.campos || {}; return 'Data confirmada · ' + (r.codigo || c.codigo || '') + ' · a obra vê ' + (c.visto && c.visto.prevista === c.data ? 'a data' : 'a nova data') + ' no computador'; }
 
   var api = { ROTA: ROTA, TITULO: TITULO, PREFIXO: PREFIXO, MENSAGENS: MENSAGENS, DIAS_MAX: DIAS_MAX, fundir: fundir, paraGuardar: paraGuardar, achar: achar, marcarConfirmada: marcarConfirmada,
-    titulo: titulo, oQue: oQue, dias: dias, estado: estado, dataNaFila: dataNaFila, linha: linha, topo: topo, numero: numero, semData: semData, linhaPedido: linhaPedido, dataInvalida: dataInvalida, oQueAcontece: oQueAcontece, feito: feito,
+    titulo: titulo, oQue: oQue, dias: dias, estado: estado, dataNaFila: dataNaFila, linha: linha, topo: topo, numero: numero, semData: semData, nSemData: nSemData, SEM_PEDIDOS: SEM_PEDIDOS, linhaPedido: linhaPedido, dataInvalida: dataInvalida, oQueAcontece: oQueAcontece, feito: feito,
     campos: campos, corpo: corpo, resposta: resposta, mudou: mudou, mensagem: mensagem, entregue: entregue };
   V.ligar('compras', 'data', api);
   return api;

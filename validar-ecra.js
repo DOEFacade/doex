@@ -86,7 +86,7 @@
         var d = V.fundir(r.data);
         // Comercial: uma falha passageira (listas `null`) não apaga a lista boa do mesmo dia.
         var ant = copia() && copia().data && copia().data.comercial, novo = d && d.comercial;
-        if (ant && novo && ant.hoje === novo.hoje) ['lista', 'mercado', 'reunioes'].forEach(function (k) { if (novo[k] == null) novo[k] = ant[k]; });
+        if (ant && novo && ant.hoje === novo.hoje) { if (novo.visitas == null) novo.empresas = ant.empresas; ['lista', 'mercado', 'reunioes', 'visitas'].forEach(function (k) { if (novo[k] == null) novo[k] = ant[k]; }); }
         if (d) guardar(d, d.lidoEm || new Date().toISOString());
         S.erro = ''; S.recusa = ''; S.semLigacao = false; S.falhas = 0; S.lidoMs = Date.now(); S.leu = true;
         redesenhar(); if (AV) AV.aoLer(); return;
@@ -109,32 +109,33 @@
     /** { n, t } do herói: «4 por validar»; sem saber, «–». */
     function numero() { var d = dadosVista(); return { n: d ? String(V.contagem(d)) : '–', t: 'por validar' }; }
     function linha(x, k) {
-      var b = bt('mvb-linha vld-linha'); b.setAttribute('data-k', k || ('vld-' + x.k)); b.setAttribute('data-val', x.k);
-      var s = el('span', 'mvb-selo ' + (x.comErro ? 'neg' : 'ama')); s.setAttribute('aria-hidden', 'true'); s.appendChild(ic(x.tipo === 'ferias' ? 'cal' : 'lista')); b.appendChild(s);
-      var t = el('span', 'mvb-linha-t'); t.appendChild(el('b', null, x.titulo));
-      t.appendChild(el('small', x.comErro ? 'neg' : (x.alerta ? 'vld-alerta' : null), x.comErro ? 'não entrou · ' + x.sub : x.sub)); b.appendChild(t);
+      var b = bt('mvb-linha so-t vld-linha'), z = x.curto; b.setAttribute('data-k', k || ('vld-' + x.k)); b.setAttribute('data-val', x.k);
+      var t = el('span', 'mvb-linha-t'), sub = [x.comErro ? 'não entrou' : '', z.s].filter(Boolean).join(' · '); t.appendChild(el('b', 'mv-obra-n', z.t));
+      if (sub) t.appendChild(el('small', x.comErro ? 'neg' : null, sub)); b.appendChild(t);
+      if (z.v) b.appendChild(el('span', 'mv-sec-m', z.v));
       b.appendChild(ic('chev'));
       b.setAttribute('aria-label', x.titulo + '. ' + x.sub + (x.comErro ? '. Não entrou' : '') + '. Abrir para decidir');
       b.addEventListener('click', function () { abrirItem(x.k); });
       return b;
     }
+    var NO_CARTAO = 3;
     function esqueleto(sec) {
       sec.setAttribute('aria-busy', 'true');
       for (var i = 0; i < 3; i++) { var r = el('div', 'mvb-linha hd-ti-sk'), t = el('span', 'mvb-linha-t'); r.setAttribute('aria-hidden', 'true'); r.appendChild(el('i', 'mv-sk mvb-selo')); t.appendChild(el('i', 'mv-sk w50')); t.appendChild(el('i', 'mv-sk w30')); r.appendChild(t); sec.appendChild(r); }
     }
-    /** O cartão «Por validar» do Hoje sem obras: uma linha por coisa (todas), o contador, e o que a página não sabe dito.
-        `max` (o Hoje de quem tem obras, 22 dez 2026): só as primeiras `max` e «Ver tudo (N)» no cabeçalho, que abre a folha com todas.
+    /** O cartão «Por validar» do Hoje: uma linha curta por coisa (23 dez 2026: o que é, o código e o valor; o resto ao abrir), o
+        contador, e o que a página não sabe dito. Só as primeiras `max` (3) e «Ver tudo (N)» no cabeçalho, que abre a folha com todas.
         `o` (o RH, 22 dez 2026): { titulo, nada }, as palavras dele («Por confirmar»). */
     function seccao(max, o) {
-      o = o || {};
-      var d = dadosVista(), ls = V.itens(d), mais = max > 0 && ls.length > max;
+      o = o || {}; max = max || NO_CARTAO; S.tituloSec = o.titulo || 'Por validar';
+      var d = dadosVista(), ls = V.itens(d), mais = ls.length > max;
       var sec = el('section', 'mvb-cartao vld-sec'); sec.id = 'vld-sec'; sec.setAttribute('aria-labelledby', 'vld-sec-t');
       var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, o.titulo || 'Por validar'); h2.id = 'vld-sec-t';
       if (ls.length) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(ls.length))); }
       h.appendChild(h2);
       if (mais) {
         var vt = bt('mvb-cartao-lk', 'Ver tudo (' + ls.length + ')'); vt.id = 'b-vld-tudo'; vt.setAttribute('data-k', 'vld-tudo'); vt.setAttribute('aria-haspopup', 'dialog');
-        vt.setAttribute('aria-label', 'Ver tudo (' + ls.length + ') por validar'); vt.addEventListener('click', abrirTodos); h.appendChild(vt);
+        vt.setAttribute('aria-label', 'Ver tudo (' + ls.length + '): ' + S.tituloSec); vt.addEventListener('click', abrirTodos); h.appendChild(vt);
       }
       sec.appendChild(h);
       if (!d) {
@@ -160,15 +161,14 @@
         manda o que cabe a esta conta); sem nada, ou sem saber, não aparece (uma mensagem de «sem rede» em todas as contas que
         nunca validam seria ruído). Dois casos guardam o lugar para o ecrã não saltar: enquanto se lê pela primeira vez neste
         telemóvel (sem cópia), o esqueleto; e durante o Desfazer, o cartão fica mesmo que a última coisa já tenha saído. */
-    var NO_APROVADOR = 3;
     function nRetidos() { return Object.keys(retidos).length; }
     function haCartao() { var d = dadosVista(); return !!d && (V.itens(d).length > 0 || nRetidos() > 0); }
     /** Uma leitura está por chegar (esta abertura ainda não leu, há rede e sessão, e nada a travou). */
     function aLer() { return ativo() && !S.leu && K.online() && K.A.sessaoValida() && !S.erro && !S.semLigacao && !S.recusa; }
     function seccaoAprovador() {
       if (!ativo()) return null;
-      if (haCartao()) return seccao(NO_APROVADOR);
-      if (!dados() && aLer()) return seccao(NO_APROVADOR);   // sem cópia: o esqueleto das 3 linhas (seccao() desenha-o sem dados)
+      if (haCartao()) return seccao();
+      if (!dados() && aLer()) return seccao();   // sem cópia: o esqueleto das 3 linhas (seccao() desenha-o sem dados)
       return null;
     }
     /** O que «Precisa de ti» sabe do «Por validar»: 'cartao' (há cartão à vista), 'lendo' (a leitura vem a caminho), 'saber'
@@ -182,7 +182,6 @@
     }
 
     // ── Os Críticos (entrega 2, 15 dez 2026): o «Retrato do computador» (validar.js, fundirCriticos) ──
-    var NO_HOJE = 5;
     /** O retrato, ou null (sem retrato); undefined = esta conta não o recebe (não aprova o nível 3, ou a Edge de antes). */
     function criticos() { var d = dados(); return d ? d.criticos : undefined; }
     /** O Diretor de Produção tem «Críticos»: quem aprova o nível 3 (o servidor só lhe manda o campo a ele). */
@@ -203,37 +202,27 @@
       var p = el('p', 'vld-nota vld-crit-hora' + (h.velho ? ' vld-velho' : ''), h.texto + (h.velho ? ' · o computador não o refaz há mais de 1 dia' : '')); p.id = onde + '-hora';
       return p;
     }
-    /** O cartão «Assuntos críticos» do Hoje: as primeiras 5, «Ver todos», a hora; sem retrato, diz-o. */
+    /** «5 assuntos críticos · 4 atrasados»: uma linha no Hoje (23 dez 2026) que abre a folha por obra. Um retrato com mais de 1 dia
+        diz de quando é; sem retrato, di-lo. */
     function seccaoCriticos() {
-      var c = criticos(), sec = el('section', 'mvb-cartao vld-sec vld-crit-sec'); sec.id = 'crit-sec'; sec.setAttribute('aria-labelledby', 'crit-sec-t');
-      var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, 'Assuntos críticos'); h2.id = 'crit-sec-t';
-      if (c && c.total) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(c.total))); }
-      h.appendChild(h2); sec.appendChild(h);
+      var c = criticos(), HE = K.hj(), sec = HE.cartao('crit-sec', []); sec.setAttribute('aria-label', 'Assuntos críticos');
       if (!c) { var p0 = el('p', 'mv-nada vld-msg', 'Ainda sem retrato do computador.'); p0.id = 'crit-sem'; sec.appendChild(p0); return sec; }
-      if (!c.lista.length) {
-        var calmo = el('p', 'mvb-linha hd-ti-calmo'); calmo.id = 'crit-nada';
-        var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); calmo.appendChild(ci);
-        calmo.appendChild(el('span', 'mvb-linha-t', 'Nada crítico.')); sec.appendChild(calmo);
-      } else c.lista.slice(0, NO_HOJE).forEach(function (x) { var b = linhaCritico(x, 'crit-' + x.issueId); b.addEventListener('click', function () { abrirCriticos(x.obraId, x.issueId); }); b.appendChild(ic('chev')); sec.appendChild(b); });
-      if (c.lista.length > NO_HOJE || c.total > c.lista.length) {
-        var v = bt('mvb-linha vld-crit-todos'); v.id = 'b-crit-todos'; v.setAttribute('data-k', 'crit-todos');
-        v.appendChild(el('span', 'mvb-linha-t', 'Ver todos · ' + c.total)); v.appendChild(ic('chev'));
-        v.addEventListener('click', function () { abrirCriticos(); }); sec.appendChild(v);
-      }
-      var hr = notaHora(c, 'crit'); if (hr) sec.appendChild(hr);
+      var h = V.idadeRetrato(c.geradoEm, new Date()), velho = h && h.velho ? h.texto : '', at = V.nAtrasados(c), sub = [at ? at + (at === 1 ? ' atrasado' : ' atrasados') : '', velho].filter(Boolean).join(' · ');
+      if (!c.total && !velho) sec.appendChild(HE.calmo('Nada crítico.', 'crit-nada'));
+      else sec.appendChild(HE.linha({ ic: 'critico', t: !c.total ? 'Nada crítico' : c.total === 1 ? '1 assunto crítico' : c.total + ' assuntos críticos', s: sub, sc: at ? 'neg' : 'vld-alerta', k: 'crit-todos', folha: true, fn: function () { abrirCriticos(); } }));
       return sec;
     }
     /** A folha dos Críticos, agrupada por obra: cada linha diz o primeiro motivo e «+N»; tocar abre-a com todos. `obraId`:
-        só essa obra (das Obras); `issueId`: essa linha já aberta (do Hoje). */
-    function abrirCriticos(obraId, issueId) {
+        só essa obra (das Obras). */
+    function abrirCriticos(obraId) {
       var c = criticos();
       if (!c) { K.toast(c === null ? 'Ainda sem retrato do computador.' : 'Os críticos ainda não chegaram a este telemóvel.'); return; }
-      S.crit = { obra: obraId || '', abertas: {} }; if (issueId) S.crit.abertas[issueId] = true;
+      S.crit = { obra: obraId || '', abertas: {} };
       var gs = V.criticosPorObra(c, obraId), o0 = gs[0] ? gs[0].obra : c.obras.filter(function (y) { return y.id === obraId; })[0];
       var d = K.folha({ b: true, alta: true, titulo: 'Assuntos críticos', sub: obraId && o0 ? [o0.codigo, o0.nome].filter(Boolean).join(' · ') : (c.total + (c.total === 1 ? ' localização' : ' localizações')),
         corpo: function (cc) { corpoCriticos(cc); },
         // as Obras podem ter sido redesenhadas com a folha aberta: o foco volta à linha de onde se abriu
-        depois: obraId ? function () { return document.querySelector('#v-obras [data-k="crit-obra-' + obraId + '"]') || document.querySelector('#v-obras [data-k="obra-' + obraId + '"]') || document.querySelector('#v-hoje [data-k="crit-' + issueId + '"]') || $('ob-h1'); } : null });
+        depois: obraId ? function () { return document.querySelector('#v-obras [data-k="crit-obra-' + obraId + '"]') || document.querySelector('#v-obras [data-k="obra-' + obraId + '"]') || $('ob-h1'); } : null });
       if (d) d.setAttribute('data-dono', 'crit:' + (obraId || ''));
     }
     function corpoCriticos(cc) {
@@ -415,7 +404,7 @@
     }
     function abrirTodos() {
       var n = itens().length;
-      var d = K.folha({ b: true, alta: n > 6, titulo: 'Por validar · ' + n, corpo: corpoTodos,
+      var d = K.folha({ b: true, alta: n > 6, titulo: S.tituloSec + ' · ' + n, corpo: corpoTodos,
         depois: function () { return document.querySelector('#v-hoje [data-k="vld-tudo"]') || $('h-hola'); } });
       if (d) d.setAttribute('data-dono', 'val-todos');
     }
@@ -425,7 +414,7 @@
       if (folhaDe('val-todos')) {   // a folha de «Ver tudo (N)»: acompanha as decisões e as leituras; sem nada, fecha
         var ls = itens(), cl = $('fx-c'), ak = document.activeElement, kk = ak && cl.contains(ak) ? ak.getAttribute('data-k') : null, tp = cl.scrollTop;
         if (!ls.length) { K.fecharFolha(); return; }
-        limpar(cl); corpoTodos(cl); $('fx-t').textContent = 'Por validar · ' + ls.length; cl.scrollTop = tp;
+        limpar(cl); corpoTodos(cl); $('fx-t').textContent = S.tituloSec + ' · ' + ls.length; cl.scrollTop = tp;
         if (kk) { var yy = cl.querySelector('[data-k="' + kk + '"]'); if (yy) { try { yy.focus({ preventScroll: true }); } catch (e) { yy.focus(); } } }
         return;
       }
@@ -493,11 +482,12 @@
 
     // ── As decisões: um item na fila da conta; com Desfazer, só segue depois de o aviso acabar ──
     function tirarDaFila(it) { K.tirarDaFila(it); K.apagarItem(it.id); }
-    /** aoDesfazer: quem escreveu guarda o que se desfez (e só então: o que segue na fila já não é um rascunho). */
-    function comando(o, texto, aoDesfazer) {
+    /** aoDesfazer: quem escreveu guarda o que se desfez (e só então: o que segue na fila já não é um rascunho).
+        larga: o id de uma coisa parada que esta refaz com outro registo; sai da fila quando o Desfazer acaba. */
+    function comando(o, texto, aoDesfazer, larga) {
       var s = K.sessao() || {};
       var it = V.itemComando(Object.assign({ contaId: K.contaId(), contaNome: s.nome, novoId: K.novoId, adiarMs: ADIAR }, o));
-      retidos[it.id] = true;
+      retidos[it.id] = larga || true;
       K.porNaFila(it); K.guardarItem(it); redesenhar();
       K.toast(texto + (K.online() ? '' : ' · segue quando houver rede'), { ms: ADIAR, itemId: it.id,
         desfazer: function () { delete retidos[it.id]; tirarDaFila(it); if (aoDesfazer) aoDesfazer(); redesenhar(); },
@@ -508,7 +498,7 @@
       var tinha = retidos[it.id];
       delete retidos[it.id]; it.adiadoAte = '';
       if (K.fila().indexOf(it) < 0) { if (tinha) redesenhar(); return false; }
-      if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'val' && q.registoId === it.registoId && q.contaId === it.contaId && q.estado === 'parado'; }).forEach(tirarDaFila);
+      if (tinha) K.fila().filter(function (q) { return q !== it && q.tipo === 'val' && (q.registoId === it.registoId || q.id === tinha) && q.contaId === it.contaId && q.estado === 'parado'; }).forEach(tirarDaFila);
       K.guardarItem(it);
       if (tinha) redesenhar();   // o Desfazer acabou: o cartão que o esperava pode já sair
       return true;

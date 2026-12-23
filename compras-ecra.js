@@ -1,5 +1,5 @@
 /* DOE · Telemóvel — o ecrã do perfil das Compras (22 dez 2026, protótipo aprovado pelo Pedro: movel-perfis/prototipo-v2.html,
-   «Compras»). O Hoje (o topo diz a próxima ação; os cartões «A chegar e atrasadas», «Por validar» e «Pedidos de material»), o
+   «Compras»). O Hoje (o topo diz a próxima ação; «Por validar» e uma linha com os pedidos de material: mais discreto a 23 dez 2026), o
    separador «A chegar» (atrasadas, hoje e os 7 dias a seguir), o ecrã «Pedidos de material» e a folha «Confirmar data». A lógica é
    a de compras.js (pura); a casca dá o kit (`K`), com as peças do herói em `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a
    leitura, a fila e o Desfazer: aqui não há leitura nem fila próprias. Nenhum estilo novo (vld-, mvb-, mv-). Regras:
@@ -11,7 +11,6 @@
   'use strict';
   var R = self.DoeMovelCompras, V = self.DoeMovelVal;
   if (!R || !V) return;
-  var ATRASADAS_NO_HOJE = 5, PEDIDOS_NO_HOJE = 2, VALIDAR_NO_HOJE = 3;
 
   function criar(K) {
     var VA = K.VA, el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
@@ -46,10 +45,6 @@
       p.appendChild(el('span', 'mvb-linha-t', texto)); s.appendChild(p);
     }
     function selo(cor, nome) { var s = el('span', 'mvb-selo' + (cor ? ' ' + cor : '')); s.setAttribute('aria-hidden', 'true'); s.appendChild(ic(nome)); return s; }
-    function verMais(s, id, texto, fn) {
-      var b = bt('mvb-linha vld-crit-todos'); b.id = id; b.setAttribute('data-k', id); b.appendChild(el('span', 'mvb-linha-t', texto)); b.appendChild(ic('chev'));
-      b.addEventListener('click', fn); s.appendChild(b);
-    }
     function linhaOc(x) {
       var e = est(x), l = R.linha(x, e, hoje(), R.dataNaFila(K.fila(), K.contaId(), x)), b = l.abre ? bt('mvb-linha vld-linha') : el('div', 'mvb-linha'), t = el('span', 'mvb-linha-t');
       b.setAttribute('data-oc', x.id); b.setAttribute('data-est', e); b.appendChild(selo(l.cor, 'camiao'));
@@ -67,10 +62,12 @@
       t.appendChild(el('b', null, x.titulo)); t.appendChild(el('small', x.alerta ? 'neg' : null, x.sub)); l.appendChild(t);
       return l;
     }
+    /** A leitura chegou, mas sem os pedidos (o servidor não os consegue dar: falta instalar, ou falhou): tentar outra vez não os traz. */
+    function semPedidos(d) { return !!d && !d.pedidos && VA.certo() && !VA.erro(); }
     /** Não se sabe (a leitura é de outro dia, ou não chegou): a ler, ou o porquê. */
-    function semSaber(s, oQue, noHoje) {
+    function semSaber(s, oQue) {
       if (VA.lendo()) { VA.pecas.esqueleto(s); return; }
-      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler ' + oQue + '. ' + (noHoje ? 'Toca na data para tentar outra vez.' : 'Para tentar outra vez, volta ao Hoje e toca na data.')) : (oQue.charAt(0).toUpperCase() + oQue.slice(1)) + ' de hoje: aparecem quando houver rede.'));
+      s.appendChild(el('p', 'mv-nada vld-msg', K.online() ? (VA.erro() || 'Não consegui ler ' + oQue + '. ' + 'Para tentar outra vez, volta ao Hoje e toca na data.') : (oQue.charAt(0).toUpperCase() + oQue.slice(1)) + ' de hoje: aparecem quando houver rede.'));
     }
 
     // ── O Hoje ──
@@ -78,42 +75,29 @@
       var d = doDia(), n = VA.itens().length, val = validaCoisas(), t = R.topo({ c: d, estados: d ? d.atrasadas.map(est) : [], pendentes: n, certo: VA.certo() });
       var h = K.hd.heroi(v, {});
       if (t) { var h1 = h.querySelector('#h-hola'); limpar(h1); if (t.antes) h1.appendChild(document.createTextNode(t.antes)); if (t.em) h1.appendChild(el('em', null, t.em)); if (t.depois) h1.appendChild(document.createTextNode(t.depois)); }
-      h.appendChild(K.hd.numero(R.numero(d)));
+      if (d || VA.lendo()) h.appendChild(K.hd.numero(R.numero(d)));
       var w0 = el('div', 'mvb-acoes hd-acoes'), acao = function (k, nome, rot, fn, ponto) {
         var b = bt('mvb-acao'), sp = el('span'); sp.setAttribute('aria-hidden', 'true'); sp.appendChild(ic(nome)); if (ponto) sp.appendChild(el('i'));
         b.appendChild(sp); b.appendChild(document.createTextNode(rot)); b.setAttribute('data-k', 'ac-' + k); b.setAttribute('data-reg', k);
         if (ponto) b.setAttribute('aria-label', rot + ', ' + n + ' à espera');
         b.addEventListener('click', fn); w0.appendChild(b);
       };
-      if (val) acao('validar', 'ok', 'Validar', function () { if (VA.itens().length) VA.abrirPrimeiro(); else K.toast(VA.certo() ? 'Nada por validar: está tudo em dia.' : 'Ainda não sei o que está por validar.'); }, n > 0);
-      acao('chegar', 'camiao', 'Ver chegadas', function () { S.seg = ''; K.irChegar(); });
+      if (n || (d && val)) acao('validar', 'ok', 'Validar', function () { if (VA.itens().length) VA.abrirPrimeiro(); else K.toast(VA.certo() ? 'Nada por validar: está tudo em dia.' : 'Ainda não sei o que está por validar.'); }, n > 0);
+      acao('chegar', 'camiao', 'Ver chegadas', function () { irChegar(); });
       acao('pedidos', 'caixa', 'Ver pedidos', function () { K.abrir('v-pedidos'); });
       var crit = VA.temCriticos();   // quem é das Compras e aprova o nível 3 dos mapas não perde os Críticos
       if (crit) acao('criticos', 'critico', 'Críticos', function () { VA.abrirCriticos(); });
       h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true);
-      w.appendChild(cartaoChegar(d));
-      w.appendChild(val ? VA.seccao(VALIDAR_NO_HOJE, { nada: 'Nada por validar: está tudo em dia.' }) : VA.avisosCartao());
-      w.appendChild(cartaoPedidos(d));
+      w.appendChild(n ? VA.seccao() : VA.avisosCartao());
+      var np = d && d.pedidos ? d.nPedidos : 0, tarde = np ? d.pedidos.filter(function (p) { return R.linhaPedido(p, hoje()).alerta; }).length : 0;
+      var ls = [], irChegar = function () { S.seg = ''; K.irChegar(); };
+      if (np) ls.push({ ic: 'caixa', t: np === 1 ? '1 pedido de material' : np + ' pedidos de material', s: tarde ? tarde + (tarde === 1 ? ' atrasado' : ' atrasados') : '', sc: 'neg', k: 'cmp-ped', fn: function () { K.abrir('v-pedidos'); } });
+      else if (semPedidos(d)) ls.push({ ic: 'caixa', t: R.SEM_PEDIDOS[0], s: R.SEM_PEDIDOS[1], k: 'cmp-sem-ped' });
+      if (d && d.semData) ls.push({ ic: 'cal', t: R.nSemData(d.semData), k: 'cmp-semdata', fn: irChegar });
+      var r = K.hj().resumo({ id: 'cmp-avisos', dados: !!d, certo: !!d && VA.certo() && !VA.erro(), lendo: VA.lendo(), acima: n > 0, pede: !!(d && (d.nAtrasadas || d.nHoje)), linhas: ls });
+      if (r) w.appendChild(r);
       if (crit) w.appendChild(VA.seccaoCriticos());
-    }
-    function cartaoChegar(d) {
-      var n = d ? d.nAtrasadas + d.nHoje : 0, s = cartao('cmp-chegar', 'A chegar e atrasadas', n);
-      if (!d) { semSaber(s, 'as encomendas', true); return s; }
-      if (!n) calmo(s, 'cmp-chegar-nada', 'Sem atrasos e nada a chegar hoje: está tudo em dia.');
-      d.atrasadas.slice(0, ATRASADAS_NO_HOJE).concat(d.deHoje.slice(0, 1)).forEach(function (x) { s.appendChild(linhaOc(x)); });
-      if (n > 1) verMais(s, 'b-cmp-chegar', 'Ver as ' + n + ' chegadas', function () { S.seg = d.nAtrasadas ? 'atrasadas' : 'deHoje'; K.irChegar(); });
-      else if (d.nSemana) verMais(s, 'b-cmp-chegar', 'Ver os próximos 7 dias (' + d.nSemana + ')', function () { S.seg = 'semana'; K.irChegar(); });
-      if (d.semData) VA.pecas.nota(s, R.semData(d.semData));
-      return s;
-    }
-    function cartaoPedidos(d) {
-      var ps = d && d.pedidos, s = cartao('cmp-ped', 'Pedidos de material', ps ? d.nPedidos : 0);
-      if (!ps) { semSaber(s, 'os pedidos de material', true); return s; }
-      if (!ps.length) { calmo(s, 'cmp-ped-nada', 'Nenhum pedido aberto: está tudo em dia.'); return s; }
-      ps.slice(0, PEDIDOS_NO_HOJE).forEach(function (p) { s.appendChild(linhaPedido(p)); });
-      if (d.nPedidos > PEDIDOS_NO_HOJE) verMais(s, 'b-cmp-ped', 'Ver os ' + d.nPedidos + ' pedidos', function () { K.abrir('v-pedidos'); });
-      return s;
     }
 
     // ── O separador «A chegar» e o ecrã «Pedidos de material» ──
@@ -139,7 +123,7 @@
       if (!d) semSaber(s, 'as encomendas');
       else {
         var ls = d[seg], n = { atrasadas: d.nAtrasadas, deHoje: d.nHoje, semana: d.nSemana }[seg];
-        if (!ls.length) calmo(s, 'cmp-lista-nada', { atrasadas: 'Sem atrasos: está tudo em dia.', deHoje: 'Nada a chegar hoje.', semana: 'Nada a chegar nos próximos 7 dias.' }[seg]);
+        if (!ls.length) calmo(s, 'cmp-lista-nada', { atrasadas: 'Sem atrasos' + (d.semData || !VA.certo() ? '.' : ': está tudo em dia.'), deHoje: 'Nada a chegar hoje.', semana: 'Nada a chegar nos próximos 7 dias.' }[seg]);
         ls.forEach(function (x) { s.appendChild(linhaOc(x)); });
         if (n > ls.length) VA.pecas.nota(s, 'Há mais no computador: aqui só as primeiras.');
         if (d.semData) VA.pecas.nota(sv, R.semData(d.semData), 'cmp-sem-data');
@@ -150,8 +134,9 @@
       var d = doDia(), ps = d && d.pedidos;
       var p = el('p', 'mv-lead', 'Quem trata os pedidos é o gestor do projeto, no computador.'); p.tabIndex = -1; p.setAttribute('data-foco-inicial', ''); sv.appendChild(p);
       var s = cartao('cmp-peds', 'Das obras', ps ? d.nPedidos : 0); sv.appendChild(s);
+      if (semPedidos(d)) { var sp = el('p', 'mv-nada vld-msg', R.SEM_PEDIDOS.join('. ') + '.'); sp.id = 'cmp-peds-falta'; s.appendChild(sp); return; }
       if (!ps) { semSaber(s, 'os pedidos de material'); return; }
-      if (!ps.length) calmo(s, 'cmp-peds-nada', 'Nenhum pedido aberto: está tudo em dia.');
+      if (!ps.length) calmo(s, 'cmp-peds-nada', 'Nenhum pedido aberto' + (VA.certo() ? ': está tudo em dia.' : '.'));
       ps.forEach(function (x) { s.appendChild(linhaPedido(x)); });
       if (d.pedidosCortado || d.nPedidos > ps.length) VA.pecas.nota(s, 'Há mais no computador: aqui só os primeiros.');
     }

@@ -151,21 +151,14 @@
     // ── O Hoje ──
     /** { titulo, n, t } do herói (df.js heroi). */
     function heroi() { return F.heroi(dados()); }
-    function seccoes() {
-      var d = dados(), w = document.createDocumentFragment(), agora = new Date();
-      var fora = F.foraDoPrevisto(d, agora), ag = F.agoraNaFabrica(d, agora);
-      var s1 = cartao('dfb-fora', 'Fora do previsto', fora.length);
-      if (S.erro) s1.appendChild(faixa('ama', 'alerta', S.erro));
-      if (!fora.length) calmo(s1, 'dfb-fora-nada', certo() ? 'Nada fora do previsto.' : 'Nada fora do previsto, com o que este telemóvel sabe.');
-      fora.forEach(function (x) { s1.appendChild(linha('dfb-f-' + x.id, x, 'alerta')); });
-      notaHora(s1, 'dfb-hora');
-      w.appendChild(s1);
-      var s2 = cartao('dfb-agora', 'Agora na fábrica', 0);
-      if (!ag.length) { var p0 = el('p', 'dfb-nota dfb-vazio', 'Nenhuma OP em produção agora.'); p0.id = 'dfb-agora-nada'; s2.appendChild(p0); }
-      ag.forEach(function (x) { s2.appendChild(linha('dfb-a-' + x.id, x, 'relogio', x.pct != null ? barra(x.pct, x.cor) : null)); });
-      w.appendChild(s2);
-      if (d && d.truncado) { var tn = el('p', 'dfb-nota', 'Há mais OPs no computador: aqui só as primeiras.'); tn.id = 'dfb-trunc'; w.appendChild(tn); }
-      return w;
+    /** «3 OP fora do previsto» abre o separador Fábrica (mais discreto a 23 dez 2026: as linhas e «Agora na fábrica» estão lá).
+        `acima`: já há «Por validar» por cima; `val`: a conta tem «Por validar» (a leitura dele também conta). → o cartão, ou null. */
+    function seccoes(acima, val) {
+      var d = dados(), n = d ? Number((d.resumo || {}).foraDoPrevisto) || 0 : 0, VA = K.val();
+      var s = K.hj().resumo({ id: 'dfb-avisos', dados: !!d, certo: certo() && !S.erro && (!val || (VA.certo() && !VA.erro())), lendo: S.lendo || !!(VA && VA.lendo()), acima: acima, nada: 'Nada fora do previsto.',
+        linhas: n ? [{ ic: 'alerta', cor: 'ama', t: n + ' OP fora do previsto', k: 'dfb-fora', fn: K.irFabrica }] : [] });
+      if (s && d && Date.now() - Date.parse(d.lidoEm || '') > 24 * 3600 * 1000) notaHora(s, 'dfb-hora');   // só a cópia de outro dia diz de quando é
+      return s;
     }
 
     // ── O separador «Fábrica» ──

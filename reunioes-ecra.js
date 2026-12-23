@@ -194,7 +194,9 @@
       var r = achar(c.id); if (!r) { K.toast('Esta reunião já não está marcada. Podes apagar isto em «Por enviar».'); return; }
       if (c.accao === 'mudar' && r.pode && pode()) abrirForm('mudar', r, { f: f }); else abrir(r.id);
     }
-    var api = { pode: pode, noDia: noDia, proximas: proximas, abrir: abrir, abrirForm: abrirForm, redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); } };
+    /** Todas as que há para tratar, para a Agenda (visitas-ecra.js): [{ r, est, nova }]. */
+    function todas() { return lista().map(function (r) { return { r: r, est: est(r) }; }).concat(R.aMarcar(K.fila(), K.contaId()).map(function (r) { return { r: r, est: 'marcar', nova: true }; })); }
+    var api = { todas: todas, pode: pode, noDia: noDia, proximas: proximas, abrir: abrir, abrirForm: abrirForm, redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); } };
     VA.ligar('reuniao', api);
     return api;
   }

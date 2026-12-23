@@ -70,13 +70,6 @@
     function redesenhar() { K.desenharNav(); K.redesenharHoje(); }
 
     // ── Peças ──
-    function cartao(id, titulo, n) {
-      var s = el('section', 'mvb-cartao vld-sec'), h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, titulo); s.id = id; h2.id = id + '-t';
-      s.setAttribute('aria-labelledby', h2.id);
-      if (n) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(n))); }
-      h.appendChild(h2); s.appendChild(h);
-      return s;
-    }
     /** Uma linha: um botão com `fn` (com a seta), ou só de leitura. */
     function linha(s, x, fn) {
       var b = fn ? bt('mvb-linha vld-linha') : el('div', 'mvb-linha'), si = el('span', 'mvb-selo' + (x.cor ? ' ' + x.cor : '')), t = el('span', 'mvb-linha-t');
@@ -90,32 +83,34 @@
 
     // ── O Hoje ──
     function desenharHoje(v) {
-      var d = doDia(), por = K.A.ocorrenciasPorEnviar(), h = K.hd.heroi(v, {}), h1 = h.querySelector('#h-hola'), n = R.numero(d);
+      var d = doDia(), por = K.A.ocorrenciasPorEnviar(), h = K.hd.heroi(v, {}), h1 = h.querySelector('#h-hola'), num = R.numero(d);
       limpar(h1); h1.appendChild(document.createTextNode(R.topo({ d: d, rascunho: K.A.temRascunho(), porEnviar: por.pend.filter(function (r) { return !r.parado; }).length, parados: por.pend.filter(function (r) { return r.parado; }).length })));
-      if (n) h.appendChild(K.hd.numero(n));
+      if (num) h.appendChild(K.hd.numero(num));
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true);
-      if (!d) { var s0 = cartao('ope-sem', 'A tua equipa hoje'); if (S.lendo) K.VA.pecas.esqueleto(s0); else nada(s0, 'ope-sem-t', K.online() ? (S.erro || 'Não consegui ler a tua equipa de hoje. Toca na data para tentar outra vez.') : 'A equipa e a OP de hoje aparecem quando houver rede.'); w.appendChild(s0); return; }
-      w.appendChild(cartaoOp(d));
-      if (d.equipa && d.trabalha) w.appendChild(cartaoEquipa(d));
-      if (d.semana.length) w.appendChild(cartaoSemana(d));
+      var ls = [], n = d ? d.minhas.length : 0, r;
+      if (n === 1) ls.push({ ic: 'lista', cor: 'pos', t: R.tituloOp(d.minhas[0]), s: R.subOp(d.minhas[0], d.equipa), k: 'ope-op', folha: true, fn: function () { abrirOp(d.minhas[0].id); } });
+      else if (n) ls.push({ ic: 'lista', cor: 'pos', t: n + ' OP da equipa' + (d.equipaDeHoje ? ' hoje' : ''), k: 'ope-op', folha: true, fn: function () { abrirLista('op', 'As OP da equipa' + (d.equipaDeHoje ? ' hoje' : ''), corpoOp); } });
+      if (d && d.equipa && d.trabalha) ls.push({ ic: 'pessoa', t: (d.equipaDeHoje ? 'A equipa hoje · ' : 'A equipa desta semana · ') + d.equipa.nome, k: 'ope-equipa', folha: true, fn: function () { abrirLista('equipa', (d.equipaDeHoje ? 'A equipa hoje · ' : 'A equipa desta semana · ') + d.equipa.nome, corpoEquipa); } });
+      if (d && d.semana.length) ls.push({ ic: 'cal', t: 'A tua semana', k: 'ope-semana', folha: true, fn: function () { abrirLista('semana', 'A tua semana', corpoSemana); } });
+      r = K.hj().resumo({ id: 'ope-avisos', linhas: ls, dados: !!d, certo: !!d && !S.falhou && K.online(), lendo: S.lendo, acima: !!d });
+      if (d && !n) { r = r || K.hj().cartao('ope-avisos', []); var p = el('p', 'mv-nada vld-msg', !d.trabalha ? 'Hoje não há OP: não é dia de trabalho.' : d.equipa ? 'Sem OP marcada para a tua equipa' + (d.equipaDeHoje ? ' hoje' : '') + ': o chefe diz por onde começar.' : 'Aparece aqui quando estiveres numa equipa.'); p.id = 'ope-op-nada'; r.insertBefore(p, r.firstChild); }
+      if (r) w.appendChild(r);
     }
-    function cartaoOp(d) {
-      var n = d.minhas.length, s = cartao('ope-op', n > 1 ? 'As OP da equipa' + (d.equipaDeHoje ? ' hoje' : '') : 'A minha OP', n > 1 ? n : 0);
-      if (!n) nada(s, 'ope-op-nada', !d.trabalha ? 'Hoje não há OP: não é dia de trabalho.' : d.equipa ? 'Sem OP marcada para a tua equipa' + (d.equipaDeHoje ? ' hoje' : '') + ': o chefe diz por onde começar.' : 'Aparece aqui quando estiveres numa equipa.');
+    // As listas que as linhas abrem: as linhas que estavam no Hoje até 23 dez 2026.
+    function abrirLista(k, titulo, corpo) { K.hj().lista({ id: 'ope-' + k, titulo: function () { return titulo; }, foco: 'ope-' + k, corpo: function (cc) { var d = doDia(); return d ? corpo(cc, d) : false; } }); }
+    function corpoOp(s, d) {
+      if (!d.minhas.length) return false;
       d.minhas.forEach(function (o) { linha(s, { icone: 'lista', cor: 'pos', titulo: R.tituloOp(o), sub: R.subOp(o, d.equipa), k: 'ope-' + o.id }, function () { abrirOp(o.id); }); });
-      return s;
     }
-    function cartaoEquipa(d) {
-      var s = cartao('ope-equipa', (d.equipaDeHoje ? 'A equipa hoje · ' : 'A equipa desta semana · ') + d.equipa.nome, d.hojeEquipa.length);
+    function corpoEquipa(s, d) {
+      if (!d.equipa) return false;
       if (!d.hojeEquipa.length) nada(s, 'ope-equipa-nada', d.equipaDeHoje ? 'Ninguém da equipa marcado para hoje.' : 'Ninguém na equipa esta semana.');
       d.hojeEquipa.forEach(function (p) { linha(s, { icone: 'pessoa', titulo: p.nome, sub: R.papel(p) }); });
       if (!d.equipaDeHoje && d.hojeEquipa.length) nada(s, 'ope-equipa-semana', 'Quem falta hoje ainda não se sabe aqui: pergunta ao chefe.');
-      return s;
     }
-    function cartaoSemana(d) {
-      var s = cartao('ope-semana', 'A tua semana');
+    function corpoSemana(s, d) {
+      if (!d.semana.length) return false;
       d.semana.forEach(function (x) { linha(s, { icone: 'cal', titulo: x.titulo + ' · ' + x.dias, sub: x.chefe, pilula: x.hoje ? 'hoje' : '' }); });
-      return s;
     }
 
     // ── A folha da OP (só para ler) ──
@@ -124,7 +119,7 @@
       K.folha({ titulo: R.tituloOp(o), sub: o.obra ? [o.obra.codigo, o.obra.nome].filter(Boolean).join(' · ') : 'Sem obra', b: true,
         corpo: function (cc) { K.VA.pecas.campos(cc, [['Equipa', d.equipa.nome], [d.equipaDeHoje ? 'Hoje' : 'Esta semana', d.hojeEquipa.length === 1 ? '1 pessoa' : d.hojeEquipa.length + ' pessoas'], ['Fim planeado', o.fim ? R.diaMes(o.fim) : 'por marcar']]).id = 'ope-campos'; },
         pe: function (pe) { var w = el('div', 'mvb-pilha'), b = bt('mvb-btn pri', 'Fechar'); b.id = 'ope-fechar'; b.addEventListener('click', function () { K.fecharFolha(); }); w.appendChild(b); pe.appendChild(w); },
-        depois: function () { return [].filter.call(document.querySelectorAll('#v-hoje [data-k]'), function (x) { return x.getAttribute('data-k') === 'ope-' + id; })[0]; } });
+        depois: function () { return document.querySelector('#v-hoje [data-k="ope-op"]'); } });
     }
 
     // ── «+ Registar» ──

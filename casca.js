@@ -32,15 +32,16 @@
   var COM = null;                                 // o perfil do Comercial (comercial-ecra.js, 22 dez 2026): vive da leitura do VA (o campo `comercial`), como o RH e as Compras
   var OP = null;                                  // o operário de fábrica (operario-ecra.js, 22 dez 2026): a sua leitura, GET /movel/operario; a quem não é da fábrica nada muda
   var AR = null;                                  // o armazém (armazem-ecra.js, 22 dez 2026): conta só de telemóvel; a sua leitura, GET /movel/armazem
+  var HE = null;                                  // as peças do Hoje (hoje-ecra.js, 23 dez 2026): «Precisa de ti», «Nesta obra», as linhas dos perfis
   var TA = null;                                  // o separador Tarefas (tarefas-ecra.js, S6, 11 dez 2026); sem ele, ou sem `tarefas` no servidor, fica «Em breve»
   var LS_CACHE = 'doeMovel.cache', LS_OBRA_HOJE = 'doeMovel.obraHoje', LS_PESSOAL = 'doeMovel.pessoal', LS_HORAS = 'doeMovel.horas', LS_TAREFAS = 'doeMovel.tarefas', DB_NOME = 'doeMovelDiario', STORE = 'fila';
   var ESPERAS_LER = self.DOE_MOVEL_ESPERAS_LER || [5000, 30000, 120000];   // (os testes encurtam-nas)
   var MS_RELER = 30 * 1000, MS_LOCS = 12 * 3600 * 1000, ESPERAS = [2000, 10000, 60000], MS_RASCUNHO = 300;
   var ROTULO = { 'v-hoje': 'Hoje', 'v-fila': 'Por enviar', 'v-diario7': 'Diário · 7 dias', 'v-diario': 'Diário', 'v-registo': 'Ocorrência', 'v-envio': 'Ocorrência', 'v-dia-envio': 'Diário', 'v-obras': 'Obras', 'v-conta': 'Conta', 'v-obra-ler': 'Obra' };
   var TITULO = { 'v-diario': 'Diário de obra', 'v-dia-envio': 'Diário de obra', 'v-diario7': 'Diário · 7 dias', 'v-fila': 'Por enviar', 'v-obras': 'Obras', 'v-conta': 'Conta', 'v-obra-ler': 'Obra' };
-  var DESTINOS = ['v-hoje', 'v-tarefas', 'v-obras', 'v-pessoal', 'v-conta', 'v-fabrica', 'v-ausencias', 'v-chegar', 'v-propostas', 'v-contactos', 'v-receber', 'v-enviar'];   // os ecrãs com a barra de destinos e sem cabeçalho
+  var DESTINOS = ['v-hoje', 'v-tarefas', 'v-obras', 'v-pessoal', 'v-conta', 'v-fabrica', 'v-ausencias', 'v-chegar', 'v-propostas', 'v-contactos', 'v-agenda', 'v-receber', 'v-enviar'];   // os ecrãs com a barra de destinos e sem cabeçalho
   var c = { cache: null, fila: [], rascunhos: {}, vista: '', pilha: [], form: null, envio: null, lendo: false, lidoMs: 0, aviso: '', timer: null, emCurso: false, tentativas: 0, obraHoje: '', entrou: false, apagar: {}, rotaInicial: '', store: null, memoria: false, antes: '',
-    semHojeMv: false, hx: { obra: '', y: 0 },   // fatia 2a: o servidor sem o Hoje novo (nesta abertura); Hoje 2026-11: a obra aberta (várias obras) e onde estava o Hoje de todas
+    semHojeMv: false, hx: { obra: '' },   // fatia 2a: o servidor sem o Hoje novo (nesta abertura); Hoje 2026-11: a obra aberta (várias obras)
     funcsHoje: null, recusaHoje: '' };   // Pessoal, F1: as funcionalidades do GET /movel/hoje lido NESTA abertura (o servidor decide o Pessoal por conta; sem elas, as do login)
   var $ = function (id) { return document.getElementById(id); };
   function feriados() { return self.DOE_MOVEL_FERIADOS || {}; }
@@ -293,7 +294,7 @@
   // ── Navegação: uma pilha de ecrãs, com o «voltar» do telemóvel (history) ──
   function ehCasca(v) { return v === 'v-hoje' || v === 'v-obras' || v === 'v-conta' || v === 'v-obra-ler' || v === 'v-diario' || v === 'v-dia-envio' || v === 'v-diario7' || v === 'v-fila' || !!(TE && TE.VISTAS.indexOf(v) >= 0) || !!(BE && BE.VISTAS.indexOf(v) >= 0) || !!(ME && ME.VISTAS.indexOf(v) >= 0) || !!(PE && PE.VISTAS.indexOf(v) >= 0) || !!(TA && TA.VISTAS.indexOf(v) >= 0) || !!(DF && DF.VISTAS.indexOf(v) >= 0) || !!(RH && RH.VISTAS.indexOf(v) >= 0) || !!(CMP && CMP.VISTAS.indexOf(v) >= 0) || !!(COM && COM.VISTAS.indexOf(v) >= 0) || !!(AR && AR.VISTAS.indexOf(v) >= 0); }
   /** Um ecrã de formulário ou de «Registado» só volta (voltar, entrar outra vez) se ainda houver o que mostrar. */
-  function vistaViva(v) { return (v !== 'v-ausencias' || modoRH()) && (!(CMP && CMP.VISTAS.indexOf(v) >= 0) || modoCMP()) && (!(COM && COM.VISTAS.indexOf(v) >= 0) || modoCOM()) && (!(AR && AR.VISTAS.indexOf(v) >= 0) || (modoAR() && AR.viva(v))) && (v !== 'v-obra-ler' || !!c.obraLer) && (v !== 'v-tf-form' || !!(TE && TE.temForm())) && (v !== 'v-tf-envio' || !!(TE && TE.temEnvio())) && (v !== 'v-bc-form' || !!(BE && BE.temForm())) && (v !== 'v-bc-envio' || !!(BE && BE.temEnvio())) && (v !== 'v-pm-form' || !!(ME && ME.temForm())) && (!(PE && PE.VISTAS.indexOf(v) >= 0) || pessoalAtivo()) && (v !== 'v-pes-form' || !!(PE && PE.temForm())) && (v !== 'v-pes-feito' || !!(PE && PE.temFeito())) && (v !== 'v-pes-desp-form' || !!(PE && PE.temDespForm && PE.temDespForm())) && (v !== 'v-pes-hora-form' || !!(PE && PE.temHoraForm && PE.temHoraForm())) && (v !== 'v-tarefas' || tarefasAtivo()) && (v !== 'v-fabrica' || modoDF()); }
+  function vistaViva(v) { return (v !== 'v-ausencias' || modoRH()) && (!(CMP && CMP.VISTAS.indexOf(v) >= 0) || modoCMP()) && (!(COM && COM.VISTAS.indexOf(v) >= 0) || (modoCOM() && (v !== 'v-agenda' || COM.temAgenda()))) && (!(AR && AR.VISTAS.indexOf(v) >= 0) || (modoAR() && AR.viva(v))) && (v !== 'v-obra-ler' || !!c.obraLer) && (v !== 'v-tf-form' || !!(TE && TE.temForm())) && (v !== 'v-tf-envio' || !!(TE && TE.temEnvio())) && (v !== 'v-bc-form' || !!(BE && BE.temForm())) && (v !== 'v-bc-envio' || !!(BE && BE.temEnvio())) && (v !== 'v-pm-form' || !!(ME && ME.temForm())) && (!(PE && PE.VISTAS.indexOf(v) >= 0) || pessoalAtivo()) && (v !== 'v-pes-form' || !!(PE && PE.temForm())) && (v !== 'v-pes-feito' || !!(PE && PE.temFeito())) && (v !== 'v-pes-desp-form' || !!(PE && PE.temDespForm && PE.temDespForm())) && (v !== 'v-pes-hora-form' || !!(PE && PE.temHoraForm && PE.temHoraForm())) && (v !== 'v-tarefas' || tarefasAtivo()) && (v !== 'v-fabrica' || modoDF()); }
   function mostrar(v) {
     if (v !== c.vista) tirarToast();
     c.vista = v;
@@ -347,6 +348,8 @@
   /** O separador «Orçamentos» do Comercial (22 e 23 dez 2026) e os Contactos: só com o perfil dele (modoCOM); lêem com o Hoje. */
   function irPropostas(amb, fil) { if (modoCOM()) { COM.abrirEm(amb, fil); irDestino('v-propostas'); } }   // amb: 'meus', 'todos' ou 'mkt'; fil: um filtro
   function irContactos() { if (modoCOM()) { COM.abrirContactos(); irDestino('v-contactos'); } }
+  /** A Agenda das visitas (23 dez 2026): só com o SQL dela no servidor (COM.temAgenda). */
+  function irAgenda() { if (modoCOM() && COM.temAgenda()) irDestino('v-agenda'); }
   /** «Receber» e «Enviar», do armazém (22 dez 2026): só com o perfil dele (modoAR); lêem com o Hoje. */
   function irArmazem(v) { if (modoAR()) irDestino(v); }
   /** O separador Tarefas (S6, 11 dez 2026): só com a funcionalidade `tarefas` do servidor (tarefasAtivo). */
@@ -381,7 +384,7 @@
     if (v === 'v-diario' && !c.form) v = 'v-hoje';
     if (!vistaViva(v)) v = 'v-hoje';
     mostrar(v);
-    if (v === 'v-hoje' || v === 'v-obras' || v === 'v-conta' || v === 'v-fabrica' || v === 'v-ausencias' || v === 'v-chegar' || v === 'v-pedidos' || v === 'v-propostas' || v === 'v-contactos' || v === 'v-receber' || v === 'v-enviar') ler(false); else if (v === 'v-pessoal' && PE) PE.ler(false); else if (v === 'v-tarefas' && TA) TA.ler(false);
+    if (v === 'v-hoje' || v === 'v-obras' || v === 'v-conta' || v === 'v-fabrica' || v === 'v-ausencias' || v === 'v-chegar' || v === 'v-pedidos' || v === 'v-propostas' || v === 'v-contactos' || v === 'v-agenda' || v === 'v-receber' || v === 'v-enviar') ler(false); else if (v === 'v-pessoal' && PE) PE.ler(false); else if (v === 'v-tarefas' && TA) TA.ler(false);
   }
   function rotuloVoltar() { var p = c.pilha.length > 1 ? c.pilha[c.pilha.length - 2] : 'v-hoje'; return ROTULO[p] || 'Hoje'; }
 
@@ -411,7 +414,7 @@
       Técnico de Compras). Barra Hoje · + · A chegar · Pessoal. Cede aos mesmos e ao RH; ganha ao Diretor de Produção. */
   function modoCMP() { return !!(CMP && CMP.ativo()) && !encarregado() && !c.externa && !modoChefe() && !modoDF() && !modoRH(); }
   /** O Comercial (22 dez 2026, o mesmo protótipo): o servidor mandou-lhe os follow-ups e as propostas (`comercial`, só às funções do
-      departamento). Barra Hoje · + · Orçamentos (23 dez); o Pessoal no círculo. Cede aos mesmos, ao RH e às Compras; ganha ao Diretor de Produção. */
+      departamento). Barra Hoje · Agenda · + · Orçamentos (23 dez; sem o SQL das visitas, sem a Agenda); o Pessoal no círculo. Cede aos mesmos, ao RH e às Compras; ganha ao Diretor de Produção. */
   function modoCOM() { return !!(COM && COM.ativo()) && !encarregado() && !c.externa && !modoChefe() && !modoDF() && !modoRH() && !modoCMP(); }
   /** O chefe de equipa do Fabrico (16 dez 2026, protótipo movel-chefe-equipa aprovado pelo Pedro): o servidor leu-lhe o dia da
       equipa (fabrico-ecra.js). O Hoje é o dele e a barra tem só o «+ Registar», largo; o Pessoal e a conta no círculo do topo. */
@@ -426,6 +429,7 @@
   function modoOP() { return !!(OP && OP.operario()) && !obras().length && !modoChefe() && !modoAR(); }
   /** O armazém (22 dez 2026): conta só de telemóvel que o servidor diz ser do armazém; barra Hoje · + · Receber · Enviar. */
   function modoAR() { return !!(AR && AR.armazem()) && !obras().length && !modoChefe(); }
+  function temAgenda() { return modoCOM() && COM.temAgenda(); }
   function navSeMudou() {
     if (modoChefe() !== !!c.eraChefe) { c.eraChefe = !c.eraChefe; if (c.eraChefe && OP) OP.ler(false); }   // acabou de se saber que é chefe: as OPs para a ocorrência dele
     // revisão de 17 dez 2026: perder o monitor (papel retirado, a Edge de antes) com a Fábrica aberta volta ao Hoje; senão o
@@ -433,9 +437,9 @@
     if (c.navDF && !modoDF() && c.vista === 'v-fabrica') { irHoje(); return; }
     if (c.navRH && !modoRH() && c.vista === 'v-ausencias') { irHoje(); return; }
     if (c.navCMP && !modoCMP() && CMP.VISTAS.indexOf(c.vista) >= 0) { irHoje(); return; }
-    if (c.navCOM && !modoCOM() && COM.VISTAS.indexOf(c.vista) >= 0) { irHoje(); return; }
+    if (c.navCOM && COM.VISTAS.indexOf(c.vista) >= 0 && !vistaViva(c.vista)) { irHoje(); return; }
     if (c.navAR && !modoAR() && AR.VISTAS.indexOf(c.vista) >= 0) { irHoje(); return; }
-    if (modoAR() !== !!c.navAR || modoCOM() !== !!c.navCOM || modoRH() !== !!c.navRH || modoCMP() !== !!c.navCMP || (modoChefe() || modoOP()) !== !!c.navChefe || modoDF() !== !!c.navDF || modoDP() !== !!c.navDP) desenharNav();
+    if (modoAR() !== !!c.navAR || modoCOM() !== !!c.navCOM || temAgenda() !== !!c.navAg || modoRH() !== !!c.navRH || modoCMP() !== !!c.navCMP || (modoChefe() || modoOP()) !== !!c.navChefe || modoDF() !== !!c.navDF || modoDP() !== !!c.navDP) desenharNav();
   }
   function desenharNav() {
     var n = $('nav'); if (!n) return;
@@ -446,10 +450,10 @@
     var rh = c.navRH = !chf && !ar && !df && modoRH();
     var cmp = c.navCMP = !chf && !ar && !df && !rh && modoCMP();
     var com = c.navCOM = !chf && !ar && !df && !rh && !cmp && modoCOM();
-    var dp = c.navDP = !chf && !ar && !df && !rh && !cmp && !com && modoDP();
-    var ve = quemVe(), lugares = ar ? 4 : dp || df || com ? 3 : 4 + (ve.tarefas && !rh && !cmp ? 1 : 0);
+    var dp = c.navDP = !chf && !ar && !df && !rh && !cmp && !com && modoDP(), ag = c.navAg = com && temAgenda();
+    var ve = quemVe(), lugares = ar || ag ? 4 : dp || df || com ? 3 : 4 + (ve.tarefas && !rh && !cmp ? 1 : 0);
     n.classList.toggle('tres', lugares === 3);
-    n.classList.toggle('cinco', lugares === 5); n.classList.toggle('quatro', lugares === 4);   // (desde 24 nov 2026 não há barra de três lugares)
+    n.classList.toggle('cinco', lugares === 5); n.classList.toggle('quatro', lugares === 4 && !ag); n.classList.toggle('vag-nav', ag);   // (desde 24 nov 2026 não há barra de três lugares)
     var dest = function (k, nomeIc, rot, ir, atual, embreve) {
       var b = bt('mv-dest'); if (nomeIc) b.appendChild(ic(nomeIc)); b.appendChild(el('span', null, rot));
       if (atual) b.setAttribute('aria-current', 'page');
@@ -459,7 +463,7 @@
       return b;
     };
     if (chf) {   // o chefe de equipa do Fabrico: só o «+ Registar», largo; fora do Hoje (Pessoal, Conta), o Hoje ao lado para voltar
-      n.classList.remove('tres', 'quatro', 'cinco'); n.classList.toggle('fbc-fora', c.vista !== 'v-hoje');
+      n.classList.remove('tres', 'quatro', 'cinco', 'vag-nav'); n.classList.toggle('fbc-fora', c.vista !== 'v-hoje');
       if (c.vista !== 'v-hoje') n.appendChild(dest('hoje', 'casa', 'Hoje', function () { irHoje(); }, false));
       var rg = bt('mvb-btn pri fbc-reg'); rg.id = 'b-registar'; rg.setAttribute('aria-haspopup', 'dialog');
       var mais = el('span', 'fbc-reg-mais', '+'); mais.setAttribute('aria-hidden', 'true'); rg.appendChild(mais); rg.appendChild(document.createTextNode('Registar'));
@@ -470,6 +474,7 @@
     n.classList.remove('fbc-fora');
     n.appendChild(dest('hoje', 'casa', 'Hoje', function () { irHoje(); }, c.vista === 'v-hoje'));
     if (ve.tarefas && !ar && !dp && !df && !rh && !cmp && !com) { var ta = dest('tarefas', 'lista', 'Tarefas', irTarefas, c.vista === 'v-tarefas', tarefasAtivo() ? null : 'Tarefas chega em breve. Por agora vês as tuas tarefas no computador.'); ta.id = 'b-tarefas'; n.appendChild(ta); }
+    if (ag) { var ga = dest('agenda', 'cal', 'Agenda', irAgenda, c.vista === 'v-agenda'); ga.id = 'b-agenda'; n.appendChild(ga); }   // Hoje · Agenda · + · Orçamentos
     var reg = bt('mv-reg'); reg.setAttribute('aria-label', 'Registar'); reg.setAttribute('aria-haspopup', 'dialog'); reg.id = 'b-registar'; reg.appendChild(ic('mais'));
     reg.addEventListener('click', abrirRegistar); n.appendChild(reg);
     if (ar) { [['receber', 'caixa', 'Receber'], ['enviar', 'camiao', 'Enviar']].forEach(function (x) { var d = dest(x[0], x[1], x[2], function () { irArmazem('v-' + x[0]); }, c.vista === 'v-' + x[0]); d.id = 'b-arm-' + x[0]; n.appendChild(d); }); return; }   // a conta e o Pessoal: no círculo
@@ -683,7 +688,7 @@
   // ── O Hoje, direcção B «Marca» (V2, 7 dez 2026; protótipo DOEX-Movel-Visual-Direcoes-Prototipo.html, guia 13b): o herói em
   // petróleo (a marca e a conta, a data, a saudação, UM número: as pessoas em obra hoje, e as acções redondas) e, a subir
   // sobre ele, os cartões sem filete: os envios com erro, as faixas do sistema, «Precisa de ti» (o encarregado: «À tua
-  // espera»), «Nesta obra» (uma obra, ou dentro de uma) ou «As minhas obras» (várias). O encarregado com o diário de hoje
+  // espera»), «Nesta obra» (uma obra, ou dentro de uma) ou, com várias, «N diários por fazer» (desde 23 dez 2026 as obras abrem-se só em «Obras»; as peças: hoje-ecra.js). O encarregado com o diário de hoje
   // por fazer vê-o no herói, com um só botão, e o cartão «Registar». Peças mvb- (estilo.css); hd- só o que é do Hoje.
   // Cada facto num só sítio: nada de pilha de cartões, gráfico, média nem «Em breve» (saíram a 7 dez 2026). ──
   function pessoasTxt(n) { return n === 1 ? 'pessoa' : 'pessoas'; }
@@ -705,11 +710,13 @@
     if (t) { b.appendChild(document.createTextNode(' · ')); b.appendChild(el('em', null, t)); }
     b.setAttribute('data-k', 'data');
     b.setAttribute('aria-label', txt + (t ? ' · ' + t : '') + (online() && !A.sessaoValida() ? '. Tocar para entrar outra vez' : '. Tocar para atualizar'));
-    b.addEventListener('click', function () { if (!online()) { toast('Sem rede. Ficam os dados que já tinhas.'); return; } if (!A.sessaoValida()) { A.pedirLogin('Entra outra vez para atualizar o Hoje. O que tens por enviar fica guardado.'); return; } c.lerPedido = true; ler(true); });   // 30 nov 2026: «sessão acabada» sem nada por enviar não tinha Entrar
+    b.addEventListener('click', tentarLer);
     d.appendChild(b);
     if (p.total && !p.erros && A.sessaoValida()) { var f = bt('hd-data-b'); f.appendChild(el('em', null, '· ' + p.total + ' por enviar')); f.setAttribute('data-k', 'por-enviar'); f.addEventListener('click', function () { abrir('v-fila'); }); d.appendChild(f); }
     return d;
   }
+  /** Ler outra vez, a pedido (a data do herói; «Não consegui ler. Toca para tentar»). */
+  function tentarLer() { if (!online()) { toast('Sem rede. Ficam os dados que já tinhas.'); return; } if (!A.sessaoValida()) { A.pedirLogin('Entra outra vez para atualizar o Hoje. O que tens por enviar fica guardado.'); return; } c.lerPedido = true; ler(true); }   // 30 nov 2026: «sessão acabada» sem nada por enviar não tinha Entrar
   /** A obra do Hoje no herói (uma obra): o nome (o código só para o leitor de ecrã); a quem tem várias permitidas, tocar troca. */
   function obraChip() {
     var o = obraDe(obraHoje()); if (!o) return null;
@@ -784,13 +791,14 @@
     v.className = tmp.className; if (tmp.hasAttribute('data-hd')) v.setAttribute('data-hd', tmp.getAttribute('data-hd')); else v.removeAttribute('data-hd');
     limpar(v);
     while (tmp.firstChild) v.appendChild(tmp.firstChild);
+    HE.refazerLista();
     if (dentro) { var x = (k && v.querySelector('[data-k="' + k + '"]')) || $('h-hola'); if (x && x !== document.activeElement) A.focar(x); }
   }
   /** O herói, a parte de todos os modos: a barra (o logótipo claro ou, dentro de uma obra, «‹ Hoje»; a conta à direita), a
       obra (uma obra), a data e a saudação (ou o nome da obra). o: { volta, titulo, pos, obra } */
   function heroiBase(v, o) {
     var s = sessao(), h = el('div', 'mvb-heroi hd-heroi'), barra = el('div', 'mvb-heroi-barra');
-    if (o.volta) {   // dentro de uma obra (várias obras): «‹ Hoje» volta ao Hoje de todas, com o foco na obra de onde se veio
+    if (o.volta) {   // dentro de uma obra (várias obras): «‹ Hoje» volta ao Hoje de todas
       var vb = bt('hd-volta'); vb.appendChild(ic('chevE')); vb.appendChild(document.createTextNode('Hoje'));
       vb.setAttribute('data-k', 'volta'); vb.setAttribute('aria-label', 'Voltar ao Hoje de todas as obras'); vb.addEventListener('click', o.volta); barra.appendChild(vb);
     } else { var lg = el('img', 'hd-logo'); lg.src = 'logo-doex-escuro.png'; lg.alt = 'DOEX'; lg.width = 154; lg.height = 40; barra.appendChild(lg); }   // o logótipo de marcas claras, nos dois temas
@@ -835,7 +843,7 @@
     return { n: '–', est: 'diário por fazer', ocre: true, porFazer: true };
   }
   /** O número de várias obras: a soma das que têm o diário de hoje (ou o meu por enviar), «em N obras» = só as que entram nela.
-      Sem nenhum registo hoje, «–» com uma legenda neutra: as obras por fazer dizem-se nas linhas de «As minhas obras» (um
+      Sem nenhum registo hoje, «–» com uma legenda neutra: as obras por fazer dizem-se na linha «N diários por fazer» (um
       facto, um sítio); o encarregado vê-as no herói (desenharVarias). */
   function numeroVarias(ms) {
     var hd = hojeDia(), ab = ms.filter(function (m) { return !m.fechado; });
@@ -868,7 +876,7 @@
       var pf = H.porFazer(ctx.ms).filter(function (m) { return !estadoDiarioHoje(m.id).anulando; });
       var r = (soPorFazer ? pf : ctx.ms).filter(function (m) { return !!c.rascunhos[idRascunho(m.id, dia)] && !estadoDiarioHoje(m.id).anulando; })[0];
       if (r) return { rot: 'Continuar', aria: 'Continuar o diário de ' + (r.nome || r.codigo), fn: function () { abrirDiario(r.id); } };
-      if (pf.length) return { rot: 'Diário', ponto: true, aria: pf.length + (pf.length === 1 ? ' diário por fazer' : ' diários por fazer'), fn: function () { folhaPorFazer(pf.map(function (m) { return m.id; })); } };
+      if (pf.length) return { rot: 'Diário', ponto: true, aria: pf.length + (pf.length === 1 ? ' diário por fazer' : ' diários por fazer'), fn: function () { HE.folhaPorFazer(pf.map(function (m) { return m.id; })); } };
     }
     if (!ctx.ob) ob = obraReg('diario');   // só numa obra em que o tem
     if (c.rascunhos[idRascunho(ob, dia)] && !anularPorEnviar(ob, dia)) return { rot: 'Continuar', aria: 'Continuar o diário de hoje', fn: function () { abrirDiario(ob); } };
@@ -975,7 +983,7 @@
   // ── O Hoje da fatia 2a (hoje.js): a leitura única GET /movel/hoje. Um bloco que o servidor manda a null não aparece. ──
   function temHojeMv() { return !!H && tem('hoje') && !c.semHojeMv; }
   function obrasTodas() { var p = H ? H.copiaDe(cache(), 'todas') : null; return p ? (p.data.obras || []) : null; }
-  /** 'f1' (o Hoje da fatia 1), 'uma' (uma obra) ou 'varias' (o Hoje de todas, com «As minhas obras»: quem tem duas ou mais das suas obras). */
+  /** 'f1' (o Hoje da fatia 1), 'uma' (uma obra) ou 'varias' (o Hoje de todas: quem tem duas ou mais das suas obras). */
   function modoHoje() { if (modoChefe()) return 'chefe'; if (modoAR()) return 'armazem'; if (modoOP()) return 'operario'; if (modoDF()) return 'df'; if (modoRH()) return 'rh'; if (modoCMP()) return 'compras'; if (modoCOM()) return 'comercial'; if (semObrasValida()) return 'validar'; if (!temHojeMv()) return 'f1'; if (obras().length > 1) { var l = obrasTodas(); if (l && l.length >= 2) return 'varias'; } return 'uma'; }
   /** Uma conta sem obras suas com «Por validar» (o Diretor de Produção): sem obras permitidas, ou com várias e nenhuma sua
       (o GET /movel/hoje?obra=todas leu-as e não há nenhuma), e com alguma coisa por validar ou a aprovar o nível 3 dos
@@ -1027,12 +1035,13 @@
     if (sub) { var ps = el('p', 'mvb-heroi-sub', sub); ps.id = 'fbc-heroi-sub'; h.appendChild(ps); }
     var w = corpoHd(v); erroHd(w);
     faixasSistema(w, true);
+    if (VA) w.appendChild(VA.ativo() && VA.itens().length ? VA.seccao() : VA.avisosCartao());   // o chefe que também é chefia de alguém valida aqui
     w.appendChild(FA.seccoes());
   }
   /** O Hoje do Diretor de Fabrico e do Responsável de Produção (entrega 1, 17 dez 2026): no herói «No ritmo» ou «Com N
       alertas» e as OPs no prazo (contagem, não percentagem: os registos chegam no fim do dia, uma % do plano de hoje de manhã
       seria inventada); as acções que já funcionam, Validar (só com «Por validar») e Ocorrência; por baixo, «Por validar» (o
-      mesmo cartão do Diretor de Produção, validar-ecra.js), «Fora do previsto» e «Agora na fábrica» (df-ecra.js).
+      mesmo cartão do Diretor de Produção, validar-ecra.js) e a linha «N OP fora do previsto» (df-ecra.js), que abre a Fábrica.
       Revisão de 17 dez 2026: o Diretor de Fabrico é a chefia do departamento PROD (ORG_DEPT_HEAD_ROLE) e tinha desde 15 dez
       o «Por validar» das férias da sua gente; o modo `df` toma o lugar do `validar` e não o pode deixar cair. O herói e a
       contagem continuam os do diretor. */
@@ -1060,8 +1069,9 @@
     if (w0.firstChild) h.appendChild(w0);
     var w = corpoHd(v); erroHd(w);
     faixasSistema(w, true);
-    if (VA) w.appendChild(val ? VA.seccao() : VA.avisosCartao());
-    w.appendChild(DF.seccoes());
+    var ha = !!(val && VA.itens().length);
+    if (VA) w.appendChild(ha ? VA.seccao() : VA.avisosCartao());
+    var av = DF.seccoes(ha, val); if (av) w.appendChild(av);
     if (crit) w.appendChild(VA.seccaoCriticos());
   }
   /** A única das minhas obras (quem tem várias permitidas e só uma sua abre nela). */
@@ -1120,18 +1130,18 @@
     v.className = 'mv-hoje hd' + (entra && !semMov() ? ' entra' : '');
     if (modo === 'varias') desenharVarias(v); else desenharUma(v);
   }
-  // ── Várias obras: o Hoje de todas (o número somado) com «As minhas obras»; tocar numa obra entra nela: o mesmo desenho só
+  // ── Várias obras: o Hoje de todas (o número somado); em «Obras», tocar numa das minhas entra nela: o mesmo desenho só
   // dessa obra, com «‹ Hoje» no herói e o gesto voltar. ──
   function desenharVarias(v) {
-    var copia = H.copiaDe(cache(), 'todas'), ms = (copia.data.obras || []).map(modeloDe), ord = H.ordenar(ms);
+    var copia = H.copiaDe(cache(), 'todas'), ms = (copia.data.obras || []).map(modeloDe);
     if (c.hx.obra && !ms.some(function (m) { return m.id === c.hx.obra; })) c.hx.obra = '';
     if (c.hx.obra) { desenharDentro(v, ms.filter(function (m) { return m.id === c.hx.obra; })[0], copia.data.dia); return; }
     v.setAttribute('data-hd', 'geral');
     var h = heroiBase(v, {}), x = numeroVarias(ms);
     // o encarregado com diários por fazer: no herói «N diários por fazer.», as pessoas de hoje (se há) e UM botão, que abre a
     // folha das obras por fazer (ou «Continuar» um rascunho de hoje); as acções passam ao cartão «Registar»
-    var pf = encarregado() && tem('diario') ? H.porFazer(ms).filter(function (m) { return !estadoDiarioHoje(m.id).anulando; }) : [];
-    if (pf.length) {
+    var pf = tem('diario') ? H.porFazer(ms).filter(function (m) { return !estadoDiarioHoje(m.id).anulando; }) : [], enc = encarregado() && pf.length > 0;
+    if (enc) {
       var est = el('p', 'mvb-heroi-tit hd-estado'); est.appendChild(document.createTextNode(pf.length + (pf.length === 1 ? ' diário ' : ' diários '))); est.appendChild(el('em', null, 'por fazer')); est.appendChild(document.createTextNode('.'));
       h.appendChild(est);
       if (x.n !== '–') h.appendChild(el('p', 'mvb-heroi-sub', x.n + ' ' + x.t + (x.est ? ', ' + x.est : '') + '.'));
@@ -1146,187 +1156,19 @@
     var w = corpoHd(v); erroHd(w);
     faixasSistema(w);
     var pv = porValidarHd(); if (pv) w.appendChild(pv);
-    var ti = precisaHd(ms, 'geral', copia.data.dia); if (ti) w.appendChild(ti);
-    if (pf.length) { var rg = registarHd(obraHoje()); if (rg) w.appendChild(rg); }
-    w.appendChild(obrasHd(ord));
+    var ti = precisaHd(ms, 'geral', copia.data.dia, pf.length > 0 && !enc); if (ti) w.appendChild(ti);
+    if (enc) { var rg = registarHd(obraHoje()); if (rg) w.appendChild(rg); } else if (pf.length) w.appendChild(HE.diariosHd(pf));
+    else if (!pv && !ti && !c.externa) {   // sem linhas nem certeza: diz-se porquê, nunca um corpo vazio
+      var mal = !A.sessaoValida() || c.leituraOk === false || !!(VA && VA.ativo() && !VA.certo() && !VA.lendo());
+      w.appendChild(HE.semCerteza({ dia: copia.data.dia, falhou: mal, lendo: (tem('diario') && !c.leituraOk) || !!(VA && VA.ativo() && !VA.certo()) }));
+    }
   }
-  // ── «Precisa de ti» (fatia 2 do Hoje 2026-11, 2 dez 2026; decisões do Pedro de 25 nov 2026; desde 7 dez 2026 logo abaixo do
-  // herói, num cartão sem filete; o encarregado lê «À tua espera»). Uma linha por obra e por tipo (H.precisaDeTi, só com os
-  // contadores do /movel/hoje); as 3 primeiras e, com mais, «Ver tudo», que abre a folha com todas, agrupadas por obra. Sem
-  // nada, uma linha calma (só com certeza). Com várias obras, o nome da obra no pormenor. Tocar abre a lista que já existe
-  // dessa obra. O diário por fazer não entra (está no herói). Nunca no Hoje da fatia 1 nem na conta externa. ──
-  var TI_MAX = 3, tiFolha = null;   // tiFolha: { ctx, sig } da folha «Ver tudo» aberta (refaz-se num redesenho, nunca fecha)
-  /** As linhas de «Precisa de ti» (o cartão e a folha contam as mesmas; desde 7 dez 2026 sem faixa de acção, nada fica de
-      fora). Os comandos por enviar desta conta (pendentes) descontam-se: o que se acabou de decidir, receber ou confirmar
-      sem rede não volta a pedir atenção com os números antigos. */
-  function linhasTi(ms, diaCopia) {
-    var ls = linhasTiObras(ms, diaCopia);   // «Por validar» já não entra aqui: é o cartão fixo do topo do Hoje (porValidarHd, perfil «Aprovador», 22 dez 2026)
-    // ...mas «Nada à tua espera.» também não o pode contradizer nem dizer-se sem o saber: com o cartão «Por validar» à vista, ou
-    // com a leitura dele por chegar ou falhada, a certeza cai; a caminho, o lugar fica reservado (um esqueleto) e a linha calma
-    // entra no mesmo sítio quando a leitura diz que não há nada.
-    var e = VA && !encarregado() && !c.externa && VA.estadoTi ? VA.estadoTi() : '';
-    if (!e) return ls;
-    var r = ls.slice(), reserva = e === 'lendo' && ls.certo && !ls.length;   // as marcas de `ls` não se escrevem: copia-se com as de agora
-    Object.defineProperty(r, 'certo', { value: false }); Object.defineProperty(r, 'lendo', { value: ls.lendo || reserva });
-    Object.defineProperty(r, 'porSaber', { value: reserva ? Math.max(ls.porSaber || 0, 1) : ls.porSaber });
-    return r;
-  }
-  function linhasTiObras(ms, diaCopia) {
-    var P = self.DoeMovelPm;
-    return H.precisaDeTi(ms, { hoje: hojeDia().dia, encarregado: encarregado(), fora: [], pendentes: pendentesHoje(),
-      // revisão de 3 dez 2026 (A): uma cópia de outro dia, sem rede, sem sessão, ou sem uma leitura bem-sucedida nesta abertura (a
-      // última falhou: o sinal fraco da obra) nunca diz «Nada à tua espera»; uma releitura normal não mexe na marca (nada pisca)
-      fresco: online() && A.sessaoValida() && !!c.leituraOk && diaCopia === hojeDia().dia,
-      abre: { trabalhos: !!(TE && TE.disponivel()), cliente: !!(BE && BE.disponivel()), material: !!(ME && ME.disponivel()) },
-      bc: function (id) { return BE && BE.paraMim ? BE.paraMim(id, c.vista === 'v-hoje') : null; },
-      qtdUn: P && P.qtdUn ? function (ch) { return P.qtdUn(ch); } : null });
-  }
+  /** «Precisa de ti», em hoje-ecra.js (precisaHd). */
+  function precisaHd(ms, ctx, diaCopia, semCalma) { return HE.precisaHd(ms, ctx, diaCopia, semCalma); }
   /** O cartão «Por validar» fixo no topo do Hoje de quem tem obras (perfil «Aprovador», 22 dez 2026: os mapas do 2.º nível das
       suas obras e as férias da chefia direta; o servidor só manda o que cabe à conta). Sem nada à espera, não há cartão. Não
       entra dentro de uma obra (é da conta, não da obra) nem no encarregado (À tua espera). */
   function porValidarHd() { return VA && !encarregado() && !c.externa ? VA.seccaoAprovador() : null; }
-  function tituloTi() { return encarregado() ? 'À tua espera' : 'Precisa de ti'; }
-  /** ms: as obras à vista (todas, ou a de dentro); ctx: 'geral' ou o id da obra. Revisão de 2 dez 2026: «Nada à tua espera.»
-      só quando a página SABE (H.precisaDeTi `certo`): sem rede, permissões por ler ou uma parte por chegar, a secção vazia
-      não aparece. Enquanto as permissões dos bloqueios estão a caminho, o cartão reserva o lugar das linhas que podem vir
-      (esqueleto) e entram todas de uma vez: nada salta debaixo do dedo. */
-  function precisaHd(ms, ctx, diaCopia) {
-    if (c.externa || !H || !H.precisaDeTi) return null;
-    var ls = linhasTi(ms, diaCopia), comObra = ctx === 'geral';
-    if (!ls.lendo) refazerFolhaTi(ls, ctx);   // revisão de 3 dez 2026 (G): a folha aberta acompanha também quando as linhas acabam (com certeza ou sem ela)
-    if (!ls.length && !ls.certo && !ls.lendo) return null;
-    var sec = el('section', 'mvb-cartao hd-ti-c'); sec.id = 'hd-ti'; sec.setAttribute('aria-labelledby', 'hd-ti-t');
-    var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, tituloTi()); h2.id = 'hd-ti-t';
-    if (!ls.lendo && ls.length) { h2.appendChild(document.createTextNode(' ')); h2.appendChild(el('span', 'mvb-contador', String(ls.length))); }
-    h.appendChild(h2);
-    if (!ls.lendo && ls.length > TI_MAX) {
-      var vt = bt('mvb-cartao-lk', 'Ver tudo'); vt.id = 'b-ti-tudo'; vt.setAttribute('data-k', 'ti-tudo'); vt.setAttribute('aria-haspopup', 'dialog'); vt.setAttribute('aria-label', 'Ver tudo: ' + ls.length);
-      vt.addEventListener('click', function () { folhaTi(ms, ctx, diaCopia); }); h.appendChild(vt);
-    }
-    sec.appendChild(h);
-    if (ls.lendo) {   // o lugar das linhas que podem vir; o cartão não diz nada até saber
-      sec.setAttribute('aria-busy', 'true');
-      for (var i = 0; i < Math.min(TI_MAX, ls.length + ls.porSaber); i++) { var r = el('div', 'mvb-linha hd-ti-sk'), t = el('span', 'mvb-linha-t'); r.setAttribute('aria-hidden', 'true'); r.appendChild(el('i', 'mv-sk mvb-selo')); t.appendChild(el('i', 'mv-sk w50')); t.appendChild(el('i', 'mv-sk w30')); r.appendChild(t); sec.appendChild(r); }
-    } else if (!ls.length) {
-      var calmo = el('p', 'mvb-linha hd-ti-calmo'); calmo.id = 'hd-ti-nada';
-      var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); calmo.appendChild(ci);
-      calmo.appendChild(el('span', 'mvb-linha-t', 'Nada à tua espera.')); sec.appendChild(calmo);
-    } else ls.slice(0, TI_MAX).forEach(function (l) { sec.appendChild(linhaTi(l, comObra, false)); });
-    return sec;
-  }
-  /** Uma linha: o selo com a cor e o ícone, o que é e o pormenor (com várias obras, o nome da obra primeiro), a seta. Texto do
-      servidor sempre por textContent (el). */
-  function linhaTi(l, comObra, naFolha) {
-    var b = l.abre ? bt('mvb-linha hd-ti') : el('div', 'mvb-linha hd-ti'); b.setAttribute('data-k', (naFolha ? 'f' : '') + l.k); b.setAttribute('data-ti', l.tipo); b.setAttribute('data-obra-ti', l.obraId);
-    var ci = el('span', 'mvb-selo ' + l.cor); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic(l.ic)); b.appendChild(ci);
-    var obra = comObra && !l.semObra ? (l.nome || l.codigo) : '', tx = el('span', 'mvb-linha-t');
-    tx.appendChild(el('b', null, l.titulo)); tx.appendChild(el('small', null, (obra ? obra + ' · ' : '') + l.sub)); b.appendChild(tx);
-    if (!l.abre) return b;   // só informa (o PT que saiu da fábrica): sem destino, não se toca
-    b.appendChild(ic('chev'));
-    var alvo = { trabalhos: 'Abrir os trabalhos em falta', cliente: 'Abrir os bloqueios do cliente', material: l.pedidoId ? 'Abrir o pedido de material' : 'Abrir os pedidos de material' }[l.abre];
-    b.setAttribute('aria-label', (obra ? obra + ': ' : '') + l.titulo + '. ' + l.sub + '. ' + alvo);
-    b.addEventListener('click', function () { abrirTi(l, naFolha); });
-    return b;
-  }
-  /** O pedido está neste telemóvel (abre sem rede)? */
-  function pedidoNaCopia(id, ob) { var P = self.DoeMovelPm, x = P && P.listaDe ? P.listaDe(cache(), ob) : null; return !!(x && (x.data.pedidos || []).some(function (p) { return p.id === id; })); }
-  /** O toque: a lista que já existe DESSA obra (os trabalhos, os bloqueios) ou, no material, o pedido (por decidir, chega
-      hoje) ou a lista da obra (atrasados). Da folha, a folha fecha primeiro (o pedido abre-se no lugar dela). Sem rede e sem
-      o pedido neste telemóvel, diz-se porquê (nunca um toque calado). */
-  function abrirTi(l, naFolha) {
-    if (l.abre === 'material' && l.pedidoId && ME) {
-      if (!online() && !pedidoNaCopia(l.pedidoId, l.obraId)) {
-        // revisão de 3 dez 2026 (F): da folha, o fecho de sempre (A.fecharFolhas deixava o foco perdido no documento): o aviso vem
-        // quando ela fechou (com ela aberta o #app fica inerte e o aviso não se ouvia, molde de desligarTelemoveis) e o foco
-        // volta ao «Ver tudo» que se vê
-        var aviso = function () { toast('Sem rede: o pedido abre quando houver rede.'); return focoTiTudo(); };
-        var fc = $('folha-casca'); if (naFolha && fc && fc.hasAttribute('open')) fecharFolha(aviso); else aviso();
-        return;
-      }
-      ME.abrirPedido(l.pedidoId, l.obraId); return;   // a folha do pedido toma o lugar desta
-    }
-    if (naFolha) { A.fecharFolhas(true); c.daFolha = true; }   // o ecrã fica no lugar da entrada da folha no histórico (o voltar dá o Hoje)
-    if (l.abre === 'trabalhos' && TE) TE.abrirLista(l.obraId);
-    else if (l.abre === 'cliente' && BE) BE.abrirLista(l.obraId);
-    else if (l.abre === 'material' && ME) ME.abrirLista(l.obraId);
-    c.daFolha = false;
-  }
-  /** «Ver tudo»: a folha com todas as linhas, agrupadas por obra (nome · código), sem a obra em cada linha. */
-  function corpoFolhaTi(cc, ls) {
-    // sem linhas: «Nada à tua espera.» só com certeza (a mesma regra da secção); sem ela, diz-se que é o que este telemóvel sabe
-    if (!ls.length) { var n = el('p', 'mv-folha-txt', ls.certo ? 'Nada à tua espera.' : 'Nada por agora, com o que este telemóvel sabe.'); n.id = 'fx-ti-nada'; cc.appendChild(n); return; }
-    H.precisaPorObra(ls).forEach(function (o) {
-      var w = el('div', 'hd-ti-ob'), h3 = el('h3', 'hd-ti-h', o.nome || o.codigo);
-      if (o.nome && o.codigo) h3.appendChild(el('small', null, ' · ' + o.codigo));
-      w.appendChild(h3);
-      o.linhas.forEach(function (l) { w.appendChild(linhaTi(l, false, true)); });
-      cc.appendChild(w);
-    });
-  }
-  function sigTi(ls) { return (ls.certo ? '1' : '0') + '\u0003' + ls.map(function (l) { return [l.k, l.titulo, l.sub, l.valor, l.estado].join('\u0001'); }).join('\u0002'); }
-  /** Ao fechar, o foco volta ao «Ver tudo» de AGORA (o Hoje pode ter-se redesenhado com a folha aberta: o botão de antes já
-      não está no documento); sem ele, à saudação. */
-  function focoTiTudo() { return document.querySelector('#v-hoje [data-k="ti-tudo"]') || $('h-hola'); }
-  function folhaTi(ms, ctx, diaCopia) {
-    var ls = linhasTi(ms, diaCopia);
-    var d = folha({ titulo: tituloTi() + ' · ' + ls.length, alta: ls.length > 6, corpo: function (cc) { corpoFolhaTi(cc, ls); }, depois: focoTiTudo });
-    if (d) d.setAttribute('data-dono', 'ti');
-    tiFolha = { ctx: ctx, sig: sigTi(ls) };
-  }
-  /** Num redesenho do Hoje, a folha «Ver tudo» aberta fica aberta e acompanha os números (o foco e o rolar ficam). */
-  function refazerFolhaTi(ls, ctx) {
-    var d = $('folha-casca');
-    if (!tiFolha || !d || !d.hasAttribute('open') || d.getAttribute('data-dono') !== 'ti' || tiFolha.ctx !== ctx) return;
-    var sig = sigTi(ls);
-    if (sig === tiFolha.sig) return;
-    tiFolha.sig = sig;
-    var cc = $('fx-c'), ae = document.activeElement, k = ae && cc.contains(ae) ? ae.getAttribute('data-k') : null, y = cc.scrollTop;
-    limpar(cc); corpoFolhaTi(cc, ls); $('fx-t').textContent = tituloTi() + ' · ' + ls.length;
-    cc.scrollTop = y;
-    if (k) { var x = cc.querySelector('[data-k="' + k + '"]'); if (x) A.focar(x); }
-  }
-  var COR_ESTADO = { 'neg-t': 'neg', 'ama-t': 'ama', 'pos-t': 'pos' };
-  /** «As minhas obras»: pela atenção que pedem (H.ordenar); o nome, as pessoas de hoje e o código no pormenor, a palavra do
-      estado numa pílula (H.palavra: só o mais grave). Tocar entra na obra. */
-  function obrasHd(ord) {
-    var sec = el('section', 'mvb-cartao hd-obras'); sec.id = 'hd-obras'; sec.setAttribute('aria-labelledby', 'hd-obras-t');
-    var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, 'As minhas obras'); h2.id = 'hd-obras-t'; h.appendChild(h2); sec.appendChild(h);
-    ord.forEach(function (m) {
-      var w = H.palavra(m), anul = estadoDiarioHoje(m.id).anulando, n = anul ? null : (m.tem ? m.homensHoje : (m.pend || null));
-      var b = bt('mvb-linha so-t hd-ob'); b.setAttribute('data-obra', m.id); b.setAttribute('data-k', 'ob-' + m.id);
-      var det = [n != null ? n + ' ' + pessoasTxt(n) + ' hoje' : '', m.codigo].filter(Boolean).join(' · ');
-      var tx = el('span', 'mvb-linha-t'); tx.appendChild(el('b', null, m.nome || m.codigo)); if (det) tx.appendChild(el('small', null, det)); b.appendChild(tx);
-      b.appendChild(el('span', 'mvb-estado' + (COR_ESTADO[w.cls] ? ' ' + COR_ESTADO[w.cls] : ''), w.t));
-      b.setAttribute('aria-label', (m.nome || '') + (m.codigo ? ' (' + m.codigo + ')' : '') + (n != null ? ': ' + n + ' ' + pessoasTxt(n) + ' hoje' : '') + '. ' + w.t + (m.problema === 'semResposta' ? ' do cliente' : '') + '. Entrar na obra');
-      b.addEventListener('click', function () { entrarObra(m.id); });
-      sec.appendChild(b);
-    });
-    return sec;
-  }
-  /** «Nesta obra» (uma obra, ou dentro de uma das várias): os trabalhos em falta, os bloqueios do cliente e os pedidos de
-      material da obra; um toque abre a lista (é a única porta delas no Hoje: o encarregado não as pode perder). Só os blocos
-      que o servidor manda (a null quando a conta não os tem) e, no material, só com os ecrãs dele nesta página. */
-  function nestaObraHd(m) {
-    var ls = [];
-    if (m.trabalhos) ls.push({ k: 'trabalhos', t: 'Trabalhos em falta', n: Number(m.trabalhos.abertos) || 0, fn: function () { if (TE && TE.disponivel()) TE.abrirLista(m.id); else folhaTrabalhos(m.trabalhos, (m.nome || '') + (m.codigo ? ' · ' + m.codigo : ''), null); } });   // a lista por Localização; sem ela, os números
-    if (m.cliente) ls.push({ k: 'cliente', t: 'Bloqueios do cliente', n: (Number(m.cliente.ativos) || 0) + (Number(m.cliente.resolvidosComTrabalhos) || 0), fn: function () {
-      if (BE && BE.disponivel()) { BE.abrirLista(m.id); return; }
-      toast((BE && BE.motivoFora()) || 'Os bloqueios do cliente vêem-se com ligação ao servidor.', { ms: 4000 });
-    } });
-    if (m.material && ME && ME.disponivel()) ls.push({ k: 'material', t: 'Pedidos de material', s: 'por receber', n: Number(m.material.porReceber) || 0, fn: function () { ME.abrirLista(m.id); } });
-    if (!ls.length) return null;
-    var sec = el('section', 'mvb-cartao hd-nesta'); sec.id = 'hd-nesta'; sec.setAttribute('aria-labelledby', 'hd-nesta-t');
-    var h = el('div', 'mvb-cartao-h'), h2 = el('h2', null, 'Nesta obra'); h2.id = 'hd-nesta-t'; h.appendChild(h2); sec.appendChild(h);
-    ls.forEach(function (x) {
-      var b = bt('mvb-linha so-t'); b.id = 'hd-n-' + x.k; b.setAttribute('data-k', 'n-' + x.k);
-      var tx = el('span', 'mvb-linha-t'); tx.appendChild(el('b', null, x.t)); if (x.s) tx.appendChild(el('small', null, x.s)); b.appendChild(tx);
-      b.appendChild(el('span', 'mvb-linha-v', String(x.n))); b.appendChild(ic('chev'));
-      b.setAttribute('aria-label', x.t + ': ' + x.n + (x.s ? ' ' + x.s : '') + '. Ver a lista');
-      b.addEventListener('click', x.fn);
-      sec.appendChild(b);
-    });
-    return sec;
-  }
   /** Dentro de uma obra (várias obras): o mesmo desenho só dessa obra, com «‹ Hoje» no herói; sem deslize para a obra ao lado. */
   function desenharDentro(v, m, diaCopia) {
     v.setAttribute('data-hd', 'obra');
@@ -1342,25 +1184,16 @@
     if (BE && !encarregado() && m.cliente) BE.porConfirmarParaMim(m.id, m.cliente.porConfirmar, true);
     var ti = precisaHd([m], m.id, diaCopia); if (ti) w.appendChild(ti);
     if (r.enc) { var rg = registarHd(m.id); if (rg) w.appendChild(rg); }
-    var no = nestaObraHd(m); if (no) w.appendChild(no);
+    var no = HE.nestaObraHd(m); if (no) w.appendChild(no);
   }
-  /** Entra numa das minhas obras (várias obras), numa entrada nova do histórico: o gesto voltar sai dela. */
-  function entrarObra(id) {
-    c.hx.y = window.scrollY || 0; c.hx.obra = id; c.obraHoje = id;
-    c.pilha.push('v-hoje');
-    try { history.pushState({ mvV: 'v-hoje', n: c.pilha.length, hxObra: id }, ''); } catch (e) { /* sem histórico */ }
-    desenharHoje(); window.scrollTo(0, 0);
-    var h = $('h-hola'); if (h) A.focar(h);
-  }
-  /** «‹ Hoje» e o gesto voltar: o Hoje de todas as obras, na mesma posição, com o foco na obra de onde se veio. */
+  /** «‹ Hoje» e o gesto voltar: o Hoje de todas as obras. */
   function sairObra() { if (history.state && history.state.hxObra && c.pilha.length > 1) { try { history.back(); return; } catch (e) { /* segue */ } } sairObraJa(); }
   function sairObraJa() {
-    var id = c.hx.obra; c.hx.obra = '';
+    c.hx.obra = '';
     if (c.pilha.length > 1 && c.pilha[c.pilha.length - 1] === 'v-hoje' && c.pilha[c.pilha.length - 2] === 'v-hoje') c.pilha.pop();
     try { if (history.state && history.state.hxObra) history.replaceState({ mvV: 'v-hoje', n: c.pilha.length }, ''); } catch (e) { /* nada */ }
-    desenharHoje(); window.scrollTo(0, c.hx.y || 0);
-    var b = document.querySelector('#hd-obras [data-obra="' + id + '"]');
-    if (b) { A.focar(b); if (typeof b.scrollIntoView === 'function') b.scrollIntoView({ block: 'nearest' }); }   // vindo das Obras (sem posição guardada) a linha pode estar abaixo da dobra: o foco vê-se
+    desenharHoje(); window.scrollTo(0, 0);
+    var b = $('h-hola'); if (b) A.focar(b);
   }
   /** O Hoje de uma obra (quem tem só uma, ou a escolhida na folha «Obra»). */
   function desenharUma(v) {
@@ -1378,46 +1211,6 @@
     if (!faixasSistema(w2)) return;
     var pv = porValidarHd(); if (pv) w2.appendChild(pv);
     corpoObraHd(w2, m, x.dia, r);
-  }
-  /** Barra alta com os números dentro: atrasados, bloqueados (com trama), por fazer, por planear. */
-  function barra20(segs) {
-    var w = el('span', 'mv-b20'); w.setAttribute('role', 'img'); w.setAttribute('aria-label', segs.map(function (x) { return x[1] + ' ' + x[2]; }).join(', '));
-    segs.forEach(function (x) { var i = el('i', x[0]); i.style.flex = String(x[1]); i.appendChild(el('b', null, String(x[1]))); w.appendChild(i); });
-    return w;
-  }
-  /** A folha dos números de Trabalhos (só sem os ecrãs dos trabalhos): os números por estado (somam o do bloco) e, no
-      Geral, por obra. O bloco Cliente abre sempre a lista dos bloqueios (bloqueios-ecra.js); a folha dele saiu (parte 3). */
-  function linhaN(rot, n, cls, sub) {
-    var d = el('div', 'mv-rl'), s = el('span', null, rot); if (sub) s.appendChild(el('small', null, sub)); d.appendChild(s);
-    d.appendChild(el('b', cls || null, String(n))); return d;
-  }
-  function folhaNumeros(o) {
-    folha({ titulo: o.titulo, sub: o.sub, corpo: function (cc) {
-      cc.appendChild(linhaN(o.rotTotal, o.total, 'mv-rl-tot'));
-      o.linhas.forEach(function (l) { cc.appendChild(linhaN(l.rot, l.n, l.n ? l.cls : '', l.sub)); });
-      (o.extra || []).forEach(function (x) { cc.appendChild(x); });
-      if (o.porObra && o.porObra.length > 1) { cc.appendChild(el('p', 'mv-lh', 'Por obra')); o.porObra.forEach(function (x) { cc.appendChild(linhaN(x.rot, x.n)); }); }
-      cc.appendChild(el('p', 'mv-folha-txt', 'A lista chega na próxima versão.'));
-    } });
-  }
-  function folhaTrabalhos(t, sub, ms) {
-    var L = H.linhasTrabalhos(t);
-    folhaNumeros({ titulo: 'Trabalhos em falta', sub: sub, rotTotal: 'Em falta', total: L.total, linhas: L.linhas,
-      extra: [el('p', 'mv-lh', 'Esta semana'), linhaN('Feitos desde segunda', L.feitosSemana)],
-      porObra: ms ? ms.map(function (m) { return { rot: m.codigo + ' · ' + m.nome, n: m.trabalhos ? m.trabalhos.abertos : 0 }; }) : null });
-  }
-  /** «Diário por fazer»: um toque em cada obra abre o diário dela (as mesmas obras que o número da faixa). */
-  function folhaPorFazer(ids) {
-    var ms = (obrasTodas() || []).filter(function (o) { return ids.indexOf(o.id) >= 0; }).map(modeloDe).filter(function (m) { return m.porFazer; });
-    folha({ titulo: 'Diário por fazer', sub: 'Um toque em cada obra', corpo: function (cc) {
-      ms.forEach(function (m) {
-        var b = bt('mv-lo mv-lo-ir'); b.setAttribute('data-obra', m.id);
-        var n = el('span', 'mv-lo-n', m.nome); n.appendChild(el('small', null, H.ultimoTexto(m)));
-        junta(b, el('code', null, m.codigo), n, ic('chev'));
-        b.addEventListener('click', function () { A.fecharFolhas(true); abrirDiario(m.id, false, true); });
-        cc.appendChild(b);
-      });
-    } });
   }
   /** A obra do Hoje escolhida pela pessoa (a folha «Obra» do Hoje e o destino Obras): fica para a próxima abertura. */
   function escolherObraHoje(id) { c.obraHoje = id; lsGravar(LS_OBRA_HOJE, id); }
@@ -2228,17 +2021,21 @@
     var ids = {}; t.forEach(function (o) { ids[o.id] = true; });
     return { minhas: l.filter(function (o) { return ids[o.id]; }), outras: l.filter(function (o) { return !ids[o.id]; }) };
   }
+  /** Quem não tem «Obras» na barra: vê as suas pela linha «N obras tuas» do Hoje (23 dez 2026), e cada uma abre só para ler. */
+  function semBarraObras() { return modoChefe() || modoDF() || modoRH() || modoCMP(); }
+  /** Quantas obras suas tem quem não tem «Obras» na barra (0: não aparece nada). Só com a leitura feita, ou com uma obra só. */
+  function obrasSemBarra() { return semBarraObras() && (obras().length === 1 || (temHojeMv() && obrasTodas())) ? obrasSeparadas().minhas.length : 0; }
   function linhaObraLista(o, minha) {
-    var dz = diarioConhecido(o.id), b = bt('mv-lo mv-lo-ir'); b.setAttribute('data-obra', o.id); b.setAttribute('data-k', 'obra-' + o.id);
-    if (!minha) b.setAttribute('data-ler', '1');
+    var soLer = semBarraObras(), dz = diarioConhecido(o.id), b = bt('mv-lo mv-lo-ir'); b.setAttribute('data-obra', o.id); b.setAttribute('data-k', 'obra-' + o.id);
+    if (!minha || soLer) b.setAttribute('data-ler', '1');
     var n = el('span', 'mv-lo-n', o.nome || '');
     if (dz != null) n.appendChild(el('small', dz ? null : 'mv-obra-fechada', dz ? 'Diário aberto' : 'Diário fechado'));
     // entrega 2 (15 dez 2026): nas Obras do Diretor de Produção, a linha de estado pelo retrato dos Críticos (validar-ecra.js)
     var ec = modoDP() && VA ? VA.estadoObra(o.id) : null, toca = !!(ec && (ec.cor === 'neg' || ec.cor === 'ama'));
     if (ec && !toca) n.appendChild(el('small', 'vld-ob-est' + (ec.cor ? ' ' + ec.cor : ''), ec.texto));
     junta(b, el('code', null, o.codigo || ''), n, ic('chev'));
-    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (ec && !toca ? ', ' + ec.texto : '') + (minha ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
-    b.addEventListener('click', function () { if (minha) abrirObraNoHoje(o.id); else abrirObraLer(o.id); });
+    b.setAttribute('aria-label', (o.codigo ? o.codigo + ' · ' : '') + (o.nome || '') + (dz != null ? ', diário ' + (dz ? 'aberto' : 'fechado') : '') + (ec && !toca ? ', ' + ec.texto : '') + (minha && !soLer ? '. Ver o Hoje desta obra' : '. Ver, só para ler'));
+    b.addEventListener('click', function () { if (minha && !soLer) abrirObraNoHoje(o.id); else abrirObraLer(o.id); });
     if (!toca) return b;
     // 23 dez 2026 (pedido do Pedro): o aviso dos críticos abre os críticos da obra; o resto da linha continua a abrir o Hoje dela
     var cr = bt('mv-lo mv-lo-ir vld-ob-crit'), tx = el('span', 'mv-lo-n'); cr.setAttribute('data-obra-crit', o.id); cr.setAttribute('data-k', 'crit-obra-' + o.id);
@@ -2262,12 +2059,12 @@
     var cab = el('div', 'mv-hcab'), hl = el('div', 'mv-hcab-l'), h1 = el('h1', 'mv-hola', 'Obras'); h1.id = 'ob-h1'; h1.tabIndex = -1; h1.setAttribute('data-foco-inicial', '');
     hl.appendChild(h1); cab.appendChild(hl); v.appendChild(cab);
     if (!l.length) { v.appendChild(el('p', 'mv-nada', semObraTxt())); return; }
-    var nm = sp.minhas.length;
+    var nm = sp.minhas.length, soLer = semBarraObras();
     if (nm) {
-      v.appendChild(el('p', 'mv-lead mv-obras-lead', nm === 1 ? 'A tua obra · toca para ver o Hoje dela' : nm + ' obras tuas · toca numa para ver o Hoje dela'));
+      v.appendChild(el('p', 'mv-lead mv-obras-lead', soLer ? (nm === 1 ? 'A tua obra · toca para a ver' : nm + ' obras tuas · toca numa para a ver') : nm === 1 ? 'A tua obra · toca para ver o Hoje dela' : nm + ' obras tuas · toca numa para ver o Hoje dela'));
       var g = el('div', 'mv-grupo mv-obras-l'); g.id = 'ob-minhas'; sp.minhas.forEach(function (o) { g.appendChild(linhaObraLista(o, true)); }); v.appendChild(g);
     }
-    if (sp.outras.length) {
+    if (sp.outras.length && !soLer) {
       var aberto = !nm || !!c.obrasOutras;   // sem obras minhas, as outras vêem-se logo (nada recolhido a mais)
       var sec = el('section', 'mv-sec mv-obras-outras'); sec.id = 'ob-outras';
       if (nm) {
@@ -2292,14 +2089,13 @@
     if (k) { var x = v.querySelector('[data-k="' + k + '"]'); if (x) A.focar(x); }
   }
   /** Tocar numa das minhas obras: o Hoje dessa obra, sem deixar uma entrada morta no histórico (revisão de 48b0111b, C5).
-      Várias obras: entra nela, no lugar das Obras no histórico (o «‹ Hoje» e o «voltar» dão o Hoje de todas, com o foco na
-      linha dela em «As minhas obras»); sem leitura própria (C2: a obra já está na leitura «todas»). Uma página só: volta ao Hoje pelo «voltar» (a entrada das Obras
+      Várias obras: entra nela, no lugar das Obras no histórico (o «‹ Hoje» e o «voltar» dão o Hoje de todas); sem leitura própria (C2: a obra já está na leitura «todas»). Uma página só: volta ao Hoje pelo «voltar» (a entrada das Obras
       sai) e só lê a obra se ela mudou. */
   function abrirObraNoHoje(id) {
     if (!obraDe(id)) return;
     var naObras = c.vista === 'v-obras' && c.pilha.length > 1 && c.pilha[c.pilha.length - 1] === 'v-obras';
     if (modoHoje() === 'varias' && (obrasTodas() || []).some(function (o) { return o.id === id; })) {
-      c.hx.obra = id; c.obraHoje = id; c.hx.y = 0;
+      c.hx.obra = id; c.obraHoje = id;
       if (naObras) {
         c.pilha[c.pilha.length - 1] = 'v-hoje';
         try { history.replaceState({ mvV: 'v-hoje', n: c.pilha.length, hxObra: id }, ''); } catch (e) { /* sem histórico */ }
@@ -2315,7 +2111,7 @@
     if (mudou) lerObraEscolhida(id);
   }
 
-  // ── Uma obra que não é minha, SÓ PARA LER (revisão de 48b0111b, C1 e C2): uma leitura própria, em memória; nunca muda a
+  // ── Uma obra SÓ PARA LER: a que não é minha e, sem «Obras» na barra, também as minhas (23 dez 2026) (revisão de 48b0111b, C1 e C2): uma leitura própria, em memória; nunca muda a
   // obra do Hoje (c.obraHoje, doeMovel.obraHoje) nem a do «+». ──
   function abrirObraLer(id) {
     if (!obraDe(id)) return;
@@ -2342,7 +2138,7 @@
     var o = obraDe(ol.id) || { codigo: '', nome: '' }, lead = el('p', 'mv-lead'); lead.tabIndex = -1; lead.setAttribute('data-foco-inicial', '');
     junta(lead, el('code', null, o.codigo || ''), ' · ' + (o.nome || '')); v.appendChild(lead);
     var f = el('div', 'mv-faixa neu'); f.id = 'ol-so-ler'; f.setAttribute('role', 'note'); f.appendChild(ic('olho'));
-    var ft = el('span', 'mv-faixa-t'); ft.appendChild(el('b', null, 'Só para ler.')); ft.appendChild(document.createTextNode(' Não é uma das tuas obras: o «+» e o diário continuam nas tuas.')); f.appendChild(ft); v.appendChild(f);
+    var ft = el('span', 'mv-faixa-t'); ft.appendChild(el('b', null, 'Só para ler.')); ft.appendChild(document.createTextNode(semBarraObras() ? (!modoChefe() && !modoDF() && Object.keys(REGISTOS).some(function (k) { return podeReg(k, ol.id); }) ? ' Para registar nesta obra, usa o «+» do Hoje.' : '') : ' Não é uma das tuas obras: o «+» e o diário continuam nas tuas.')); f.appendChild(ft); v.appendChild(f);
     if (!ol.o) { v.appendChild(el('p', 'mv-nada', ol.lendo ? 'A ler esta obra…' : (ol.erro || (!online() ? 'Sem rede: esta obra lê-se quando houver rede.' : 'Ainda sem dados desta obra.')))); return; }
     var m = modeloDe(ol.o), g = el('div', 'mv-grupo mv-obra-ler-g'), t = m.trabalhos, cl = m.cliente, dz = ol.o.diario && typeof ol.o.diario.aberto === 'boolean' ? ol.o.diario.aberto : null;
     g.appendChild(rlinha('Homens hoje', m.tem ? String(m.homensHoje) : '–'));
@@ -2537,14 +2333,16 @@
     if (self.DoeMovelPmEcra) { ME = self.DoeMovelPmEcra.criar(kitTf()); if (ME.ligar) ME.ligar(); Object.assign(ROTULO, ME.ROTULO); Object.assign(TITULO, ME.TITULO); }   // fatia 2b, entrega 1 (24 nov 2026); ligar: as fotos da guia (entrega 2)
     if (self.DoeMovelPesEcra) { PE = self.DoeMovelPesEcra.criar(Object.assign(kitTf(), { funcsPessoal: funcsPessoal, desenharNav: desenharNav, voltar: voltar, irPessoal: irPessoal, contaTopo: contaTopo, seccaoConta: seccaoConta })); Object.assign(ROTULO, PE.ROTULO); Object.assign(TITULO, PE.TITULO); }   // Pessoal, F1
     if (self.DoeMovelTarEcra) { TA = self.DoeMovelTarEcra.criar(Object.assign(kitTf(), { funcs: funcs, desenharNav: desenharNav, contaTopo: contaTopo, irTarefas: irTarefas })); Object.assign(ROTULO, TA.ROTULO); Object.assign(TITULO, TA.TITULO); }   // Tarefas (S6, 11 dez 2026)
+    HE = self.DoeMovelHojeEcra.criar(Object.assign(kitTf(), { encarregado: encarregado, externa: function () { return c.externa; }, leituraOk: function () { return !!c.leituraOk; }, daFolha: function (v) { c.daFolha = v; },
+      obrasTodas: obrasTodas, modeloDe: modeloDe, abrirDiario: abrirDiario, tentarLer: tentarLer, irObras: irObras, obrasSemBarra: obrasSemBarra }));   // as peças do Hoje (23 dez 2026)
     if (self.DoeMovelValEcra) VA = self.DoeMovelValEcra.criar(Object.assign(kitTf(), { funcs: funcs }));   // «Por validar» (Diretor de Produção, entrega 1, 15 dez 2026)
-    var kitPerfil = function () { return Object.assign(kitTf(), { VA: VA, irAusencias: irAusencias, irChegar: irChegar, irPropostas: irPropostas, irContactos: irContactos, textoDiaMes: D.textoDiaMes, textoDiaCurto: D.textoDiaCurto,
+    var kitPerfil = function () { return Object.assign(kitTf(), { VA: VA, irAusencias: irAusencias, irChegar: irChegar, irPropostas: irPropostas, irContactos: irContactos, irAgenda: irAgenda, textoDiaMes: D.textoDiaMes, textoDiaCurto: D.textoDiaCurto,
       hd: { heroi: heroiBase, numero: numHd, corpo: corpoHd, erro: erroHd, faixas: faixasSistema, ocorrencia: function () { return podeReg('ocorrencia'); } } }); };
     if (VA && self.DoeMovelRhEcra) { RH = self.DoeMovelRhEcra.criar(kitPerfil()); Object.assign(ROTULO, RH.ROTULO); Object.assign(TITULO, RH.TITULO); }   // o perfil do RH (22 dez 2026)
     if (VA && self.DoeMovelComprasEcra) { CMP = self.DoeMovelComprasEcra.criar(kitPerfil()); Object.assign(ROTULO, CMP.ROTULO); Object.assign(TITULO, CMP.TITULO); }   // o perfil das Compras (22 dez 2026)
     if (VA && self.DoeMovelComercialEcra) { COM = self.DoeMovelComercialEcra.criar(kitPerfil()); Object.assign(ROTULO, COM.ROTULO); Object.assign(TITULO, COM.TITULO); }   // o perfil do Comercial (22 dez 2026)
     if (self.DoeMovelFabEcra) FA = self.DoeMovelFabEcra.criar(Object.assign(kitTf(), { funcs: funcs, desenharNav: navSeMudou }));   // o chefe de equipa do Fabrico (16 dez 2026)
-    if (self.DoeMovelDfEcra) DF = self.DoeMovelDfEcra.criar(Object.assign(kitTf(), { desenharNav: navSeMudou }));   // o Diretor de Fabrico e o Responsável de Produção (entrega 1, 17 dez 2026)
+    if (self.DoeMovelDfEcra) DF = self.DoeMovelDfEcra.criar(Object.assign(kitTf(), { desenharNav: navSeMudou, irFabrica: irFabrica }));   // o Diretor de Fabrico e o Responsável de Produção (entrega 1, 17 dez 2026)
     if (VA && self.DoeMovelOpeEcra) OP = self.DoeMovelOpeEcra.criar(Object.assign(kitPerfil(), { desenharNav: navSeMudou, linhaOp: linhaOp, chefe: modoChefe, fabricaDe: function () { return AR ? AR.fabrica() : null; } }));   // o operário de fábrica (22 dez 2026)
     if (VA && self.DoeMovelArmEcra) { AR = self.DoeMovelArmEcra.criar(Object.assign(kitPerfil(), { desenharNav: navSeMudou, linhaOp: linhaOp, irVista: irArmazem })); Object.assign(ROTULO, AR.ROTULO); Object.assign(TITULO, AR.TITULO); }   // o armazém (22 dez 2026)
     window.addEventListener('popstate', aoVoltarHist);
@@ -2574,7 +2372,7 @@
       cache: cache, gravarCache: gravarCache, deps: deps, contaId: contaId, sessao: sessao, obras: obras, obrasReg: obrasReg, obraDe: obraDe, online: online, hojeDia: hojeDia, tem: tem, temHojeMv: temHojeMv,
       novoId: function () { return M.novoId(); }, guardarItem: guardarItem, apagarItem: apagarItem, semArmazem: semArmazem,
       fila: function () { return c.fila; }, porNaFila: function (q) { c.fila.push(q); }, soltarConflitos: soltarConflitos, tirarDaFila: function (q) { c.fila = c.fila.filter(function (x) { return x !== q; }); }, apagar: c.apagar,
-      drenar: drenar, talvezLogin: talvezLogin, largarToastDe: largarToastDe, vista: function () { return c.vista; }, lerLocsAgora: lerLocsAgora, seccao: seccao, rlinha: rlinha, barra20: barra20,
+      drenar: drenar, talvezLogin: talvezLogin, largarToastDe: largarToastDe, vista: function () { return c.vista; }, lerLocsAgora: lerLocsAgora, seccao: seccao, rlinha: rlinha, barra20: function (x) { return HE.barra20(x); }, hj: function () { return HE; }, val: function () { return VA; },
       marcarReler: function () { c.lidoMs = 0; }, pendentesHoje: pendentesHoje, tf: function () { return TE; }, bc: function () { return BE; }, pm: function () { return ME; }, redesenharHoje: desenharHojeSeVisivel,
       redesenharObras: function () { if (c.vista === 'v-obras' && A.vista() === 'v-obras') desenharObras(); } };   // entrega 2 do DP (15 dez 2026): o estado das obras pelo retrato
   }

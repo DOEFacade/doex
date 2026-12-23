@@ -4,7 +4,7 @@
    do mosaico dos protótipos validados pelo Pedro: DOEX-Telemovel-App-Prototipo.html (o Hoje em Mosaico) e
    DOEX-Telemovel-Hoje-Todas-as-Obras-Prototipo.html (variante D de 11 nov: Geral · Obras, que SAIU a 25 nov 2026); desde
    25 nov 2026, o «Hoje 2026-11» (DOEX-Telemovel-Hoje-D-Prototipo.html: um só ecrã, a pilha de cartões, «As minhas obras»); desde 7 dez 2026 o Hoje da
-   direcção B (casca.js: o herói com um número, «Precisa de ti», «Nesta obra», «As minhas obras»).
+   direcção B (casca.js: o herói com um número, «Precisa de ti», «Nesta obra»; «As minhas obras» saiu a 23 dez 2026).
    Regras que esta lógica cumpre:
    - um bloco que o servidor manda a null (funcionalidade fora de «Edge ∩ SQL») nunca mostra números: não aparece;
    - «diário por fazer» numa obra = dia útil, a obra sem registos hoje (serie7[6].registos, a regra do contrato) e sem o
@@ -167,7 +167,8 @@
         fresco: a cópia do Hoje é de hoje e a página tem rede e sessão (false: as linhas mostram-se, mas «Nada à tua
           espera» nunca se diz; ausente = fresco, para quem chama sem rede, como os testes de lógica);
         qtdUn(chega): o texto da quantidade (o de material.js); sem ele, o número e a unidade }.
-      Devolve [{ k, tipo, cor, ic, abre, obraId, codigo, nome, titulo, sub, valor, estado, dia, pedidoId }], ordenada:
+      Devolve [{ k, tipo, cor, ic, abre, obraId, codigo, nome, titulo, sub, curto, valor, estado, dia, pedidoId }], ordenada
+      (`curto`: o pormenor dentro da obra, há quantos dias ou quantos faltam; `mais`: quantos ficam por dizer no título; `sub` ouve-se no leitor de ecrã):
       vermelho, âmbar, verde; dentro da cor, pela ordem dos tipos (a do Pedro); dentro do tipo, o mais antigo primeiro
       (quando há data: o bloqueio mais antigo, o «preciso até» mais cedo) e depois a ordem do servidor. O diário por fazer
       nunca entra: está no herói. A lista traz ainda (não enumeráveis): `certo` (a página sabe tudo: só então se
@@ -201,42 +202,43 @@
           if (sr && sabe && p.enviar) {
             var dSr = pontoMaisAntigo(c, function (x) { return x.semResposta === true; }) || (RE_DIA.test(String(c.maisAntigo || '')) ? c.maisAntigo : null);
             var nd = dSr && hoje ? Math.max(0, D.difDias(dSr, hoje)) : null;
-            junta('cli-sem-resposta', { titulo: sr === 1 ? 'Bloqueio sem resposta' : sr + ' bloqueios sem resposta', sub: 'cliente' + (dSr ? ' · ' + idade(dSr) : ''),
+            junta('cli-sem-resposta', { titulo: sr === 1 ? 'Bloqueio sem resposta' : sr + ' bloqueios sem resposta', sub: 'cliente' + (dSr ? ' · ' + idade(dSr) : ''), curto: idade(dSr),
               valor: nd != null ? nd + ' d' : String(sr), estado: 'sem resposta', dia: dSr }, sr);
           }
           if (conf && sabe && p.confirmar) {
             var dC = pontoMaisAntigo(c, function (x) { return x.estado === 'POR_CONFIRMAR'; });
-            junta('cli-confirmar', { titulo: pl(conf, 'bloqueio por confirmar', 'bloqueios por confirmar'), sub: 'Bloqueios do cliente' + (dC ? ' · ' + idade(dC) : ''), valor: String(conf), estado: 'por confirmar', dia: dC }, conf);
+            junta('cli-confirmar', { titulo: pl(conf, 'bloqueio por confirmar', 'bloqueios por confirmar'), sub: 'Bloqueios do cliente' + (dC ? ' · ' + idade(dC) : ''), curto: idade(dC), valor: String(conf), estado: 'por confirmar', dia: dC }, conf);
           }
           if (form && sabe && p.enviar) {
             var dF = pontoMaisAntigo(c, function (x) { return x.estado === 'POR_FORMALIZAR'; });
-            junta('cli-enviar', { titulo: pl(form, 'bloqueio por enviar ao cliente', 'bloqueios por enviar ao cliente'), sub: 'Bloqueios do cliente' + (dF ? ' · ' + idade(dF) : ''), valor: String(form), estado: 'por enviar', dia: dF }, form);
+            junta('cli-enviar', { titulo: pl(form, 'bloqueio por enviar ao cliente', 'bloqueios por enviar ao cliente'), sub: 'Bloqueios do cliente' + (dF ? ' · ' + idade(dF) : ''), curto: idade(dF), valor: String(form), estado: 'por enviar', dia: dF }, form);
           }
         }
       }
       if (ab.trabalhos && t) {
-        var atr = num(t.atrasados), bl = num(t.bloqueados), blc = num(t.bloqueadosCliente);
-        if (atr) junta('trab-atrasados', { titulo: pl(atr, 'trabalho atrasado', 'trabalhos atrasados'), sub: 'Trabalhos em falta', valor: String(atr), estado: atr === 1 ? 'atrasado' : 'atrasados' }, atr);
-        if (bl) junta('trab-bloqueados', { titulo: pl(bl, 'trabalho bloqueado', 'trabalhos bloqueados'), sub: blc ? (blc === bl ? 'pelo cliente' : blc + ' pelo cliente') : 'Trabalhos em falta', valor: String(bl), estado: bl === 1 ? 'bloqueado' : 'bloqueados' }, bl);
+        var atr = num(t.atrasados), bl = num(t.bloqueados), blc = num(t.bloqueadosCliente), porAcabar = num(t.abertos) ? 'de ' + num(t.abertos) + ' por acabar' : '';
+        if (atr) junta('trab-atrasados', { titulo: pl(atr, 'trabalho atrasado', 'trabalhos atrasados'), sub: 'Trabalhos em falta', curto: porAcabar, valor: String(atr), estado: atr === 1 ? 'atrasado' : 'atrasados' }, atr);
+        if (bl) junta('trab-bloqueados', { titulo: pl(bl, 'trabalho bloqueado', 'trabalhos bloqueados'), sub: blc ? (blc === bl ? 'pelo cliente' : blc + ' pelo cliente') : 'Trabalhos em falta', curto: porAcabar, valor: String(bl), estado: bl === 1 ? 'bloqueado' : 'bloqueados' }, bl);
       }
       if (ab.material && mat) {
         var ma = num(mat.atrasados), dc = mat.decidir, ch = mat.chega, rc = mat.recusado;
-        if (ma) junta('mat-atrasados', { titulo: pl(ma, 'material atrasado', 'materiais atrasados'), sub: 'Pedidos de material', valor: String(ma), estado: ma === 1 ? 'atrasado' : 'atrasados' }, ma);
+        if (ma) junta('mat-atrasados', { titulo: pl(ma, 'material atrasado', 'materiais atrasados'), sub: 'Pedidos de material', curto: num(mat.porReceber) ? 'de ' + num(mat.porReceber) + ' por receber' : '', valor: String(ma), estado: ma === 1 ? 'atrasado' : 'atrasados' }, ma);
         if (rc && num(rc.n) > 0 && !pendSobre(rc.pedidoId, ['visto', 'reabrir'])) {
           var nr = num(rc.n);
-          junta('mat-recusado', { titulo: nr === 1 ? 'Material recusado' : nr + ' materiais recusados', sub: [rc.texto, rc.motivo].filter(Boolean).join(' · ') + (nr > 1 ? ' · e mais ' + (nr - 1) : '') || 'Pedidos de material',
+          junta('mat-recusado', { titulo: nr === 1 ? 'Material recusado' : nr + ' materiais recusados', sub: [rc.texto, rc.motivo].filter(Boolean).join(' · ') + (nr > 1 ? ' · e mais ' + (nr - 1) : '') || 'Pedidos de material', curto: rc.texto || '',
             valor: String(nr), estado: 'recusado', pedidoId: rc.pedidoId || null }, nr);
         }
         if (dc && num(dc.n) > 0 && !pendSobre(dc.pedidoId, ['aceitar', 'recusar'])) {
           var at = RE_DIA.test(String(dc.precisoAte || '')) ? dc.precisoAte : null, quem = primeiroNome(dc.autorNome), passou = !!(at && hoje && at < hoje);
           junta('mat-decidir', { titulo: num(dc.n) === 1 ? 'Material por decidir' : num(dc.n) + ' materiais por decidir',
             sub: [quem ? 'de ' + quem : '', at ? (passou ? 'precisava até ' : 'até ') + (at === hoje ? 'hoje' : D.textoDiaCurto(at)) : ''].filter(Boolean).join(' · ') || 'Pedidos de material',
+            curto: at ? (passou ? 'precisava até ' : 'até ') + (at === hoje ? 'hoje' : D.textoDiaCurto(at)) : '',
             valor: String(num(dc.n)), estado: passou ? 'atrasado' : 'por decidir', cor: passou ? 'neg' : 'ama', dia: at, pedidoId: dc.pedidoId || null }, num(dc.n));   // «preciso até» já passado: atrasado, a vermelho (revisão de 2 dez 2026)
         }
         if (ch && num(ch.n) > 0 && !pendSobre(ch.pedidoId, ['recebi', 'problema'])) {
           var q = typeof o.qtdUn === 'function' ? o.qtdUn(ch) : (textoQtd(ch.quantidade) + ' ' + (ch.unidade || 'un')), mais = num(ch.n) - 1;
           junta('mat-chega', { titulo: ch.texto ? 'Chega hoje: ' + ch.texto : (num(ch.n) === 1 ? 'Chega hoje' : num(ch.n) + ' materiais chegam hoje'),
-            sub: [ch.texto ? q : '', mais > 0 ? 'e mais ' + pl(mais, 'material', 'materiais') : ''].filter(Boolean).join(' · ') || 'Pedidos de material', valor: 'Hoje', estado: 'a caminho', pedidoId: ch.pedidoId || null }, num(ch.n));
+            sub: [ch.texto ? q : '', mais > 0 ? 'e mais ' + pl(mais, 'material', 'materiais') : ''].filter(Boolean).join(' · ') || 'Pedidos de material', curto: ch.texto ? q : '', mais: ch.texto && mais > 0 ? 'e mais ' + pl(mais, 'material', 'materiais') : '', valor: 'Hoje', estado: 'a caminho', pedidoId: ch.pedidoId || null }, num(ch.n));
         }
       }
       // o que o armazém deu por saído (22 dez 2026) e ainda não chegou. O dia é o da descarga escrita no PT; sem ela não se promete nenhum

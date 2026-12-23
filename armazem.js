@@ -105,13 +105,14 @@
     if (x.saem) return { antes: x.saem === 1 ? 'Sai ' : 'Saem ', em: x.saem + ' PT', depois: ' hoje: confere os volumes' };
     if (x.atrasadas) return { antes: x.atrasadas === 1 ? 'Está ' : 'Estão ', em: x.atrasadas + ' OC', depois: (x.atrasadas === 1 ? ' atrasada' : ' atrasadas') + ' por receber' };
     if (x.responder) return { antes: 'Há ', em: pl(x.responder, 'material', 'materiais'), depois: ' por responder' };
-    return { antes: 'Nada para fazer agora' };
+    if (x.antigos) return { antes: 'Há ', em: x.antigos + ' PT', depois: ' por sair há mais de uma semana' };
+    return x.certo === false ? null : { antes: 'Nada para fazer agora' };   // sem ler nesta abertura não se promete (fica a saudação)
   }
   function semAcentos(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-  /** «Chegou outra?»: qualquer OC por receber que não seja de hoje, pelo número, o fornecedor, o material, a obra ou a OP. */
+  /** «Chegou alguma? Procura-a»: qualquer OC por receber, pelo número, o fornecedor, o material, a obra ou a OP. */
   function procurar(d, q) {
     var ps = semAcentos(q).split(/\s+/).filter(Boolean); if (!d || !ps.length) return [];
-    return d.chegar.amanha.concat(d.chegar.semana, d.chegar.outras).filter(function (x) { var h = semAcentos([x.codigo, x.fornecedor, x.material, x.op, x.obra ? x.obra.codigo + ' ' + x.obra.nome : ''].join(' ')); return ps.every(function (p) { return h.indexOf(p) >= 0; }); });
+    return d.chegar.hoje.concat(d.chegar.amanha, d.chegar.semana, d.chegar.outras).filter(function (x) { var h = semAcentos([x.codigo, x.fornecedor, x.material, x.op, x.obra ? x.obra.codigo + ' ' + x.obra.nome : ''].join(' ')); return ps.every(function (p) { return h.indexOf(p) >= 0; }); });
   }
 
   // ── O formulário (um por OC ou PT; em memória) ──

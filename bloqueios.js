@@ -103,7 +103,8 @@
   var ACCAO = { criar: 'Registado', confirmar: 'Confirmado', descartar: 'Não é do cliente', anular: 'Anulado por quem registou', resolver: 'Resolvido', reabrir: 'Reaberto',
     'ligar-tf': 'Trabalho ligado', 'desligar-tf': 'Trabalho desligado', 'editar-texto': 'Texto mudado', localizacao: 'Localização mudada',
     'foto-juntar': 'Foto junta', 'foto-tirada': 'Foto tirada', 'foto-confirmada': 'Foto enviada', enviado: 'Enviado ao cliente', 'documento-arquivado': 'Documento arquivado',
-    'foto-tirar': 'Foto tirada', 'foto-retirar': 'Foto retirada', 'foto-retirada': 'Foto retirada', 'foto-arquivada': 'Foto arquivada' };
+    'foto-tirar': 'Foto tirada', 'foto-retirar': 'Foto retirada', 'foto-retirada': 'Foto retirada', 'foto-arquivada': 'Foto arquivada',
+    acompanhar: 'Atualizado no computador', resposta: 'O cliente respondeu', 'resposta-corrigir': 'Resposta do cliente corrigida', perguntar: 'Perguntado outra vez ao cliente', enviar: 'Folha enviada' };
   function nomeAccao(a) { return ACCAO[a] || a; }
   // a frase pelo que pôs o bloqueio no estado de agora (a última destas acções no histórico; as das fotos e das ligações não contam)
   var FRASE = { confirmar: 'já foi confirmado', enviado: 'já foi enviado ao cliente', resolver: 'já foi resolvido', descartar: 'já foi dado como não sendo do cliente', reabrir: 'já foi reaberto', criar: 'já mudou' };

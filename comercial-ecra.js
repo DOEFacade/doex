@@ -1,7 +1,7 @@
 /* DOE · Telemóvel — o ecrã do perfil do Comercial (22 dez 2026; refeito a 23 dez pelo protótipo aprovado pelo Pedro: movel-perfis/
    prototipo-comercial-v2.html): o Hoje (o que há para hoje, os orçamentos em números, as próximas reuniões), os registos do «+», «De que
    orçamento?» e a folha de «Registar follow-up ou visita». O separador «Orçamentos», as fichas e os contactos são de orcamentos-ecra.js;
-   o Market Place, de mercado-ecra.js; as reuniões, de reunioes-ecra.js. A lógica é pura (comercial.js, orcamentos.js); a casca dá o kit
+   o Market Place, de mercado-ecra.js; as reuniões, de reunioes-ecra.js; a Agenda das visitas, de visitas-ecra.js. A lógica é pura (comercial.js, orcamentos.js); a casca dá o kit
    (`K`), com as peças do herói em `K.hd`, e «Por validar» (validar-ecra.js, `K.VA`) dá a leitura, a fila e o Desfazer. Nenhum estilo
    novo (vld-, mvb-, mv-). Regras:
    - tudo o que vem do servidor entra por textContent;
@@ -18,7 +18,7 @@
 
   function criar(K) {
     var VA = K.VA, el = K.el, bt = K.bt, ic = K.ic, limpar = K.limpar, $ = function (id) { return document.getElementById(id); };
-    var S = novo(), C = {}, ORC = null, REU = null, MK = null;   // C: a ponte para os outros ecrãs do perfil
+    var S = novo(), C = {}, ORC = null, REU = null, MK = null, VI = null;   // C: a ponte para os outros ecrãs do perfil
     function novo() { return { nota: null, textos: {} }; }   // textos: { texto, px, tipo } do que se escreveu e se desfez (volta à folha)
 
     function dados() { return VA.comercial(); }
@@ -34,12 +34,14 @@
     function dizLido(cc) { var t = lido(); if (t) VA.pecas.nota(cc, t).setAttribute('data-lido', ''); }
     function souEu(nome) { return R.souEu(dados(), nome); }
     function chave(x, r) { return x.id + (r ? '|' + r.id : ''); }
-    function rotuloNota() { return dados().reunioesOk ? R.TITULO : 'Registar visita'; }
+    function agenda() { return !!VI && VI.ha(); }   // com a Agenda, a visita regista-se nela, e aqui o que se passou num orçamento
+    function rotuloNota() { return agenda() ? 'Registar follow-up ou reunião' : dados().reunioesOk ? R.TITULO : 'Registar visita'; }
     /** Os registos desta conta, no «+» e no Hoje: [[ícone, título, descrição, data-reg, fn, o rótulo curto]]. */
     function opcoes() {
       var l = [], d = dados(); if (!podeAnotar()) return l;
-      l.push(['lapis', rotuloNota(), 'O que se passou e o próximo follow-up', 'nota', function () { abrirEscolha('registar'); }, 'Registar']);
-      if (REU && REU.pode()) l.push(['cal', 'Marcar reunião', 'Dia, hora, local e com quem', 'reuniao', function () { abrirEscolha('marcar'); }, 'Reunião']);
+      l.push(['lapis', rotuloNota(), agenda() ? 'O que se passou num orçamento' : 'O que se passou e o próximo follow-up', 'nota', function () { abrirEscolha('registar'); }, 'Registar']);
+      if (VI && VI.pode()) l.push(['cal', 'Marcar visita', 'Construtora, arquiteto, promotor ou formação', 'visita', function () { VI.abrirNova(); }, 'Visita']);
+      if (REU && REU.pode()) l.push([agenda() ? 'guia' : 'cal', 'Marcar reunião', agenda() ? 'Sobre um orçamento' : 'Dia, hora, local e com quem', 'reuniao', function () { abrirEscolha('marcar'); }, 'Reunião']);
       if (d.mercadoOk) l.push(['obra', 'Novo projeto', 'Uma obra que ainda não nos consultou', 'projeto', function () { MK.abrirNovo(); }, 'Novo projeto']);
       return l;
     }
@@ -86,7 +88,7 @@
       h.appendChild(w0);
       var w = K.hd.corpo(v); K.hd.erro(w); K.hd.faixas(w, true); paradas(w);
       if (!d) { var s = cartao('com-resumo', 'O teu dia'); semSaber(s, 'o teu dia', true); w.appendChild(s); var v0 = dados(); if (v0 && lido()) w.appendChild(cartaoNumeros(v0, O.resumo(v0))); }
-      else { var r = O.resumo(d); w.appendChild(cartaoDia(d, r)); w.appendChild(cartaoNumeros(d, r)); var pr = REU && REU.proximas(PROXIMAS); if (pr) w.appendChild(pr); }
+      else { var r = O.resumo(d); w.appendChild(cartaoDia(d, r)); w.appendChild(cartaoNumeros(d, r)); var pr = agenda() ? VI.proximas(r.todos) : REU && REU.proximas(PROXIMAS); if (pr) w.appendChild(pr); }
       w.appendChild(val.length ? VA.seccao(VALIDAR_NO_HOJE, {}) : VA.avisosCartao());
       if (crit) w.appendChild(VA.seccaoCriticos());
     }
@@ -96,6 +98,7 @@
       if (!d.lista) { semSaber(s, 'os follow-ups', true); n++; }
       if (r.fu) junta({ id: 'b-com-fu', icone: 'tel', titulo: r.fu.titulo, sub: r.fu.sub, neg: r.fu.neg, fn: function () { K.irPropostas(r.todos ? 'todos' : 'meus', 'hoje'); } });
       (REU ? REU.noDia(POR_REGISTAR) : []).forEach(function (x) { junta({ id: 'b-com-re-' + x.id, icone: 'cal', titulo: x.titulo, sub: x.sub, fn: x.fn }); });
+      (agenda() ? VI.noDia(POR_REGISTAR, r.todos) : []).forEach(function (x) { junta({ id: 'b-com-vi-' + x.id, icone: 'cal', titulo: x.titulo, sub: x.sub, fn: x.fn }); });
       if (r.mk) junta({ id: 'b-com-mk', icone: 'obra', titulo: r.mk.titulo, sub: r.mk.sub, neg: r.mk.neg, fn: function () { if (r.mk.id) MK.abrir(r.mk.id); else K.irPropostas('mkt', 'hoje'); } });
       if (!n) calmo(s, 'com-dia-nada', 'Nada marcado para hoje.');
       return s;
@@ -115,10 +118,10 @@
     }
     /** O que o servidor recusou (registos e reuniões), à vista mesmo que a proposta já não venha nas listas (arquivada): o texto não se perde calado. */
     function paradas(w) {
-      K.fila().filter(function (q) { return q.tipo === 'val' && (q.accao === 'nota' || q.accao === 'reuniao' || q.accao === 'mercado') && q.contaId === K.contaId() && q.estado === 'parado'; }).forEach(function (q) {
-        var reu = q.accao === 'reuniao', mkt = q.accao === 'mercado', de = mkt ? self.DoeMovelMercado.nomeDe(q) : q.campos.obra;
-        var f = VA.pecas.faixa('neg', 'alerta', q.erro || 'o servidor não aceitou', (reu ? 'A reunião de ' : 'O registo de ') + de + ' não entrou'), t = f.querySelector('.mv-faixa-t'), b = bt('mv-faixa-b', reu ? 'Ver a reunião' : 'Ver o registo');
-        b.setAttribute('data-k', 'com-parada-' + q.id); b.addEventListener('click', function () { (mkt ? MK : reu ? REU : api).verDaFila(q); }); t.appendChild(document.createElement('br')); t.appendChild(b); w.appendChild(f);
+      K.fila().filter(function (q) { return q.tipo === 'val' && (q.accao === 'nota' || q.accao === 'reuniao' || q.accao === 'mercado' || q.accao === 'visita') && q.contaId === K.contaId() && q.estado === 'parado'; }).forEach(function (q) {
+        var reu = q.accao === 'reuniao', vis = q.accao === 'visita', mkt = q.accao === 'mercado', de = mkt ? self.DoeMovelMercado.nomeDe(q) : q.campos.obra;
+        var f = VA.pecas.faixa('neg', 'alerta', q.erro || 'o servidor não aceitou', (vis ? 'A visita a ' : reu ? 'A reunião de ' : 'O registo de ') + de + ' não entrou'), t = f.querySelector('.mv-faixa-t'), b = bt('mv-faixa-b', vis ? 'Ver a visita' : reu ? 'Ver a reunião' : 'Ver o registo');
+        b.setAttribute('data-k', 'com-parada-' + q.id); b.addEventListener('click', function () { (mkt ? MK : vis ? VI : reu ? REU : api).verDaFila(q); }); t.appendChild(document.createElement('br')); t.appendChild(b); w.appendChild(f);
       });
     }
 
@@ -240,12 +243,12 @@
         foi cancelada ou registada, fica um registo da proposta. */
     function verDaFila(q) { K.irHoje(); var x = achar(String(q.registoId).slice(R.PREFIXO.length)) || R.daFila(q); if (x && dados()) rever(q, x, null); }
 
-    var ROT = { 'v-propostas': 'Orçamentos', 'v-contactos': 'Contactos' };
-    var api = { VISTAS: ['v-propostas', 'v-contactos'], ROTULO: ROT, TITULO: ROT, ativo: ativo, desenharHoje: desenharHoje, desenhar: function (v) { if (ativo()) ORC.desenhar(v); }, abrirEm: function (amb, fil) { ORC.abrirEm(amb, fil); }, abrirContactos: function () { ORC.abrirContactos(); }, podeAnotar: podeAnotar, opcoes: opcoes, abrirEscolha: abrirEscolha,
-      redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); ORC.aoSair(); if (REU) REU.aoSair(); if (MK) MK.aoSair(); } };
+    var ROT = { 'v-propostas': 'Orçamentos', 'v-contactos': 'Contactos', 'v-agenda': 'Agenda' };
+    var api = { VISTAS: ['v-propostas', 'v-contactos', 'v-agenda'], temAgenda: function () { return ativo() && agenda(); }, ROTULO: ROT, TITULO: ROT, ativo: ativo, desenharHoje: desenharHoje, desenhar: function (v) { if (ativo()) (v === 'v-agenda' ? VI : ORC).desenhar(v); }, abrirEm: function (amb, fil) { ORC.abrirEm(amb, fil); }, abrirContactos: function () { ORC.abrirContactos(); }, podeAnotar: podeAnotar, opcoes: opcoes, abrirEscolha: abrirEscolha,
+      redesenhar: redesenhar, aoResultado: aoResultado, verDaFila: verDaFila, aoSair: function () { S = novo(); ORC.aoSair(); if (REU) REU.aoSair(); if (MK) MK.aoSair(); if (VI) VI.aoSair(); } };
     VA.ligar('nota', api);
     Object.assign(C, { dados: dados, doDia: doDia, lido: lido, dizLido: dizLido, hoje: hoje, achar: achar, souEu: souEu, abrirNota: abrirNota, podeAnotar: podeAnotar, rotuloNota: rotuloNota, cartao: cartao, semSaber: semSaber, calmo: calmo });
-    ORC = C.ORC = self.DoeMovelOrcamentosEcra.criar(K, C); REU = C.REU = self.DoeMovelReunioesEcra.criar(K, C); MK = C.MK = self.DoeMovelMercadoEcra.criar(K, C);
+    ORC = C.ORC = self.DoeMovelOrcamentosEcra.criar(K, C); REU = C.REU = self.DoeMovelReunioesEcra.criar(K, C); MK = C.MK = self.DoeMovelMercadoEcra.criar(K, C); VI = C.VI = self.DoeMovelVisitasEcra.criar(K, C);
     return api;
   }
   self.DoeMovelComercialEcra = { criar: criar };

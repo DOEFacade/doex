@@ -11,11 +11,11 @@
    - «Guardado» só quando o servidor aceita; até lá a linha diz «A guardar…», com Desfazer;
    - um texto escrito nunca se perde calado: o Desfazer e a recusa do servidor devolvem-no à folha. */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./validar.js'), require('./orcamentos.js'), require('./mercado.js'), require('./reunioes.js'));
-  else raiz.DoeMovelComercial = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelVal, raiz.DoeMovelOrcamentos, raiz.DoeMovelMercado, raiz.DoeMovelReunioes);
-}(typeof self !== 'undefined' ? self : this, function (D, V, OR, MK, RE) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./validar.js'), require('./orcamentos.js'), require('./mercado.js'), require('./reunioes.js'), require('./visitas.js'));
+  else raiz.DoeMovelComercial = fabrica(raiz.DoeMovelDiario, raiz.DoeMovelVal, raiz.DoeMovelOrcamentos, raiz.DoeMovelMercado, raiz.DoeMovelReunioes, raiz.DoeMovelVisitas);
+}(typeof self !== 'undefined' ? self : this, function (D, V, OR, MK, RE, VI) {
   'use strict';
-  if (!D || !V || !OR || !MK || !RE) return null;
+  if (!D || !V || !OR || !MK || !RE || !VI) return null;
   var ROTA = '/movel/comercial/nota', TITULO = 'Registar follow-up ou visita', PREFIXO = 'n-', TEXTO_MAX = 2000;   // LIMITES_COMERCIAL.texto (movelComercial.js)
   var RE_DIA = /^\d{4}-\d{2}-\d{2}$/, COPIA_MAX = 200 * 1024;   // a cópia no telemóvel: acima disto, sem os fechados (LIMITE_COPIA de validar.js é para tudo o que está por validar)
   /** Os tipos do computador (ORC_COM_TIPOS), com o que se pergunta em cada um. */
@@ -45,7 +45,8 @@
     return { hoje: dia(c.hoje), eu: { id: txt(eu.id), nome: txt(eu.nome) }, datas: { 7: dia(dt[7]), 30: dia(dt[30]) }, diretor: c.diretor === true, comandos: c.comandos === true, porInstalar: c.porInstalar === true, soLeitura: c.soLeitura === true,
       reunioesOk: c.reunioesOk === true && c.comandos === true, mercadoOk: c.mercadoOk === true && c.comandos === true, semFechados: c.semFechados === true,
       lista: c.lista ? c.lista.map(proposta).filter(Boolean) : null, mercado: MK.ler(c.mercado), equipa: RE.gente(c.equipa),
-      reunioes: Array.isArray(c.reunioes) ? RE.ordenar(c.reunioes.map(function (r) { return RE.reuniao(r, proposta); }).filter(Boolean)) : null, gente: RE.gente(c.gente) };
+      reunioes: Array.isArray(c.reunioes) ? RE.ordenar(c.reunioes.map(function (r) { return RE.reuniao(r, proposta); }).filter(Boolean)) : null, gente: RE.gente(c.gente),
+      visitasOk: c.visitasOk === true, visitas: VI.ler(c.visitas), empresas: VI.empresas(c.empresas) };
   }
   function semVazios(x) { var r = {}; Object.keys(x).forEach(function (k) { var v = x[k]; if (v && !(k === 'prox' && !v.acao && !v.data && !v.quem)) r[k] = v; }); return r; }
   /** A cópia para ver sem rede: sem os campos vazios e, se for grande demais, sem os orçamentos fechados (`semFechados`: o filtro di-lo). */
@@ -53,6 +54,8 @@
     if (!c) return null;
     var g = function (l) { return Object.assign({}, c, { lista: l && l.map(semVazios), mercado: c.mercado && c.mercado.map(semVazios) }); }, o = g(c.lista);
     if (c.lista && JSON.stringify(o).length > COPIA_MAX) { o = g(c.lista.filter(OR.emCurso)); o.semFechados = true; }
+    // depois, a Agenda (sem rede, deixa de se ver) e só no fim os orçamentos: o que não cabe fica por ler, nunca por vazio
+    if (JSON.stringify(o).length > COPIA_MAX) Object.assign(o, { visitas: null, empresas: [] });
     return JSON.stringify(o).length > COPIA_MAX ? Object.assign(o, { lista: null, mercado: null }) : o;
   }
   /** Todas as linhas de propostas, também a de cada reunião (a mesma proposta duas vezes). */

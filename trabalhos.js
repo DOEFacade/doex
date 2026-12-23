@@ -140,7 +140,7 @@
     'sugerir-bloqueio': 'Bloqueio sugerido', 'confirmar-bloqueio': 'Bloqueio confirmado', 'rejeitar-bloqueio': 'Bloqueio rejeitado', desbloquear: 'Desbloqueado',
     feito: 'Feito', reabrir: 'Reaberto', anular: 'Anulado', 'foto-juntar': 'Foto junta', 'foto-tirada': 'Foto tirada', 'foto-confirmada': 'Foto enviada',
     'foto-tirar': 'Foto tirada', 'foto-retirar': 'Foto retirada', 'foto-retirada': 'Foto retirada', 'foto-arquivada': 'Foto arquivada',
-    'bc-desligado': 'Passou a «Outro»', descartar: 'Não era do cliente' };
+    acompanhar: 'Atualizado no computador', enviar: 'Folha enviada', 'bc-desligado': 'Passou a «Outro»', descartar: 'Não era do cliente' };
   function nomeAccao(a) { return ACCAO[a] || a; }
   var FRASE_CONFLITO = { FEITO: 'já foi marcado como feito', ANULADO: 'já foi anulado', BLOQUEADO: 'já está bloqueado', POR_CONFIRMAR: 'já tem um bloqueio por confirmar',
     POR_FAZER: 'já mudou', ATRASADO: 'já mudou', POR_PLANEAR: 'já mudou' };

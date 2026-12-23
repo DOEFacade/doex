@@ -1266,6 +1266,47 @@ button.mvb-linha:active, a.mvb-linha:active { background: var(--papel2); }
 .mvb-campo.dfb-bloco { flex-direction: column; align-items: stretch; gap: var(--mv-fino); }
 .mvb-campo.dfb-bloco > b { text-align: left; font-weight: 400; }
 
+/* ── A Agenda das visitas do Comercial (23 dez 2026, protótipo comercial-relatorio-agenda/movel aprovado pelo Pedro; visitas-ecra.js).
+   Peças mvb- e mv- da casca e a grelha .mv-pes-cal; prefixo vag- só para o que é daqui: a cor de cada área (as do computador,
+   comercial-agenda.js, mais claras no escuro), o calendário em que se toca, e a barra de quatro lugares com a Agenda. ── */
+:root { --vag-con: #003741; --vag-arq: #9A3FE4; --vag-pro: #2C897A; --vag-for: #AD9323; }
+@media (prefers-color-scheme: dark) { :root { --vag-con: #8CCBD4; --vag-arq: #C592F2; --vag-pro: #5DBFAE; --vag-for: #D8BE52; } }
+.vag-p { display: inline-block; flex: none; width: var(--e2); height: var(--e2); margin-right: var(--e2); border-radius: 50%; background: var(--t3); vertical-align: middle; }
+.vag-p.con { background: var(--vag-con); }
+.vag-p.arq { background: var(--vag-arq); }
+.vag-p.pro { background: var(--vag-pro); }
+.vag-p.for { background: var(--vag-for); }
+.vag.hd-corpo { margin-top: 0; }
+.vag-tot { margin: 0; font-size: var(--mv-fs-txt); color: var(--t2); }
+.vag-tot b { font-size: var(--mv-fs-pag); font-weight: 650; color: var(--tinta); }
+.vag-ar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); }
+.vag-ar .mv-chip { display: flex; align-items: center; justify-content: space-between; gap: var(--e1); padding: 0 var(--e3); }
+.vag-ar .mv-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 22.4em) { .vag-ar .mv-chip { padding: 0 var(--e2); } .vag-ar .vag-p { margin-right: var(--e1); } }
+.vag-ar .mv-chip b { font-variant-numeric: tabular-nums; }
+.vag-mh { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--e2); }
+.vag-mh h2 { margin: 0; font-size: var(--mv-fs-txt); font-weight: 650; }
+.vag-esq .mv-ic { transform: rotate(180deg); }
+.vag-cal button { position: relative; min-width: 0; height: var(--mv-alvo); padding: 0 0 var(--e2); border: 0; border-radius: var(--r-m); background: none; color: var(--tinta); font-size: var(--mv-fs-sec); font-variant-numeric: tabular-nums; }
+.vag-cal button.fs, .vag-cal button.fer { color: var(--t3); }
+.vag-cal button.fer { text-decoration: line-through; }
+.vag-cal button.hj { font-weight: 700; color: var(--navy); }
+.vag-cal button.sel { background: var(--navyF); box-shadow: var(--mv-borda-forte); font-weight: 650; }
+.vag-cal em { position: absolute; left: 0; right: 0; bottom: var(--e1); display: flex; justify-content: center; gap: var(--mv-fino); }
+.vag-cal .vag-p { width: calc(var(--e1) + var(--mv-fino)); height: calc(var(--e1) + var(--mv-fino)); margin: 0; }
+.vag-mb { margin-top: var(--e3); }
+.mvb-cartao > .vag-mb { width: calc(100% - 2 * var(--e4)); margin: var(--e3) var(--e4); }
+#ag-dia > .mv-folha-txt { margin: 0; padding: var(--e1) var(--e4) 0; }
+.vag-txt { white-space: pre-line; overflow-wrap: anywhere; }
+.vag-ls { max-height: calc(4 * var(--mv-alvo-g)); overflow: auto; margin-top: var(--e2); padding: 0 var(--e3); border: 1px solid var(--filete); border-radius: var(--r-l); }
+.vag-esc { display: flex; align-items: center; gap: var(--e2); padding: var(--e1) var(--e3); border: 1px solid var(--navy); border-radius: var(--r-l); background: var(--navyF); }
+.vag-esc b { min-width: 0; overflow-wrap: anywhere; }
+.vag-esc span { flex: 1; min-width: 0; color: var(--t2); }
+.vag-dh { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e3); }
+.vag-dh .mv-in { min-width: 0; width: 100%; }
+.vag-out { margin-top: var(--e2); }
+.mv-nav.vag-nav > .mv-dest:last-child { grid-column: span 2; }
+
 /* O foco que a app põe no título ou na frase de abertura de cada ecrã (data-foco-inicial, para o leitor de ecrã) não é um
    controlo: sem anel. No Safari do iPhone esse foco programático conta como :focus-visible e o título do herói aparecia
    num retângulo ocre (visto pelo Pedro a 10 dez 2026). Fica no fim para ganhar a .mvb-heroi :focus-visible. */
