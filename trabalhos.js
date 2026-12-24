@@ -184,7 +184,7 @@
   function bcsDe(cache, obra) { var x = cache && cache.bc && cache.bc[String(obra)]; return x && x.data ? x : null; }
 
   // ── Os comandos (a fila única: itens com tipo 'tf') ──
-  var CAMPOS = { criar: ['texto', 'issueId', 'previsto', 'bloqueio'], 'editar-texto': ['texto'], localizacao: ['issueId'], planear: ['previsto'],
+  var CAMPOS = { criar: ['texto', 'issueId', 'previsto', 'bloqueio', 'marca'], 'editar-texto': ['texto'], localizacao: ['issueId'], planear: ['previsto'],
     bloquear: ['quem', 'equipa', 'motivo', 'bcId'], 'sugerir-bloqueio': ['quem', 'equipa', 'motivo', 'bcId'], 'foto-juntar': ['papel'], 'foto-tirar': ['n'], 'foto-retirar': ['n', 'motivo'],
     feito: [], 'confirmar-bloqueio': [], 'rejeitar-bloqueio': [], desbloquear: [], reabrir: [], anular: [] };
   /** Um item da fila para um comando. o: { accao, tf (o registo, ou {id, obraId} no criar), campos, fotos?: [{blob, sha256, tipo, tamanho}],
@@ -289,6 +289,7 @@
     if (a.motivo === 'bc-criado') return 'Ficou também registado nos bloqueios do cliente.';
     if (a.motivo === 'sugestao-descartada') return 'O bloqueio do cliente que vinha com a sugestão saiu.';
     if (a.campo === 'previsto' && a.motivo === 'sem-papel') return 'O dia previsto fica para o DO ou o GP.';
+    if (a.campo === 'marca') return 'O sítio na planta não ficou marcado: marca-o outra vez na planta.';
     if (a.campo === 'issueId') return 'A Localização já não é desta obra: ficou sem Localização.';
     return '';
   }
@@ -406,7 +407,7 @@
   function tituloItem(q) { return q.accao === 'criar' ? 'Trabalho em falta' : (q.accao === 'feito' ? 'Trabalho feito' : (q.accao === 'foto-juntar' ? 'Foto de um trabalho' : 'Trabalho em falta · ' + nomeAccao(q.accao).toLowerCase())); }
 
   // ── O formulário (o rascunho é da conta) ──
-  function formNovo(o) { return { obraId: o.obraId || '', texto: '', loc: o.loc || null, locAuto: !!o.loc, bloqOn: false, bloqQuem: '', fotos: [] }; }
+  function formNovo(o) { return { obraId: o.obraId || '', texto: '', loc: o.loc || null, locAuto: !!o.loc, sitio: null, bloqOn: false, bloqQuem: '', fotos: [] }; }
   function faltaForm(f, obraValida) {
     if (!f || !f.obraId || obraValida === false) return { campo: 'obra', texto: 'Falta escolher a obra' };
     if (!String(f.texto || '').trim()) return { campo: 'texto', texto: 'Falta escrever o que falta' };
@@ -420,12 +421,17 @@
   function rascunhoVazio(f) { return !f || (!String(f.texto || '').trim() && !(f.fotos || []).length && !f.bloqOn); }
   function rascunhoDe(f, o) {
     return { id: f.rid, tipo: 'tf-rascunho', estado: 'rascunho', contaId: String(o.contaId || ''), guardadoEm: (o.agora || new Date()).toISOString(),
-      form: { obraId: f.obraId || '', texto: String(f.texto || ''), loc: copia(f.loc || null), locAuto: !!f.locAuto, bloqOn: !!f.bloqOn, bloqQuem: String(f.bloqQuem || ''),
+      form: { obraId: f.obraId || '', texto: String(f.texto || ''), loc: copia(f.loc || null), locAuto: !!f.locAuto, sitio: copia(f.sitio || null), bloqOn: !!f.bloqOn, bloqQuem: String(f.bloqQuem || ''),
         fotos: (f.fotos || []).filter(function (x) { return x && x.blob; }).slice(0, LIMITES.fotos).map(function (x) { return { blob: x.blob, sha256: x.sha256, tipo: x.tipo, tamanho: x.tamanho }; }) } };
+  }
+  /** O sítio na planta de um formulário: { marca: { plantaId, x, y }, auto (a Localização que ele sugeriu, ou '') }, ou null. */
+  function sitioDe(s) {
+    var m = s && s.marca, ok = function (v) { return typeof v === 'number' && v >= 0 && v <= 1; };
+    return m && typeof m.plantaId === 'string' && m.plantaId && ok(m.x) && ok(m.y) ? { marca: { plantaId: m.plantaId, x: m.x, y: m.y }, auto: String(s.auto || '') } : null;
   }
   function formDoRascunho(r) {
     var x = (r && r.form) || {}, f = formNovo({ obraId: x.obraId, loc: x.loc || null });
-    f.locAuto = !!x.locAuto; f.texto = String(x.texto || ''); f.bloqOn = !!x.bloqOn; f.bloqQuem = f.bloqOn && QUEM[x.bloqQuem] ? x.bloqQuem : ''; f.rid = r.id;
+    f.locAuto = !!x.locAuto; f.sitio = sitioDe(x.sitio); f.texto = String(x.texto || ''); f.bloqOn = !!x.bloqOn; f.bloqQuem = f.bloqOn && QUEM[x.bloqQuem] ? x.bloqQuem : ''; f.rid = r.id;
     f.fotos = (Array.isArray(x.fotos) ? x.fotos : []).filter(function (p) { return p && p.blob && typeof p.blob.size === 'number' && p.sha256; }).slice(0, LIMITES.fotos).map(function (p) { return { blob: p.blob, sha256: p.sha256, tipo: p.tipo, tamanho: p.tamanho }; });
     return f;
   }
@@ -440,6 +446,7 @@
     var c = { texto: String(f.texto || '').trim().slice(0, LIMITES.texto) };
     if (f.loc && f.loc.issueId) c.issueId = f.loc.issueId;
     if (f.bloqOn && f.bloqQuem) c.bloqueio = { quem: f.bloqQuem };
+    if (sitioDe(f.sitio)) c.marca = sitioDe(f.sitio).marca;
     return c;
   }
 
@@ -452,7 +459,7 @@
     itemComando: itemComando, corpoComando: corpoComando, aplicarLocal: aplicarLocal, registoProvisorio: registoProvisorio, comPendentes: comPendentes,
     aplicarResposta: aplicarResposta, textoAviso: textoAviso, paradoNaoEntrou: paradoNaoEntrou, conflitoSemFotos: conflitoSemFotos, OBRAS_NA_CACHE: OBRAS_NA_CACHE, textoSubstituiu: textoSubstituiu, fotoTerminada: fotoTerminada, mensagemTf: mensagemTf,
     lerLista: lerLista, lerBcs: lerBcs, urlFoto: urlFoto, processarTf: processarTf, processarComando: processarComando, resumoItem: resumoItem, tituloItem: tituloItem,
-    formNovo: formNovo, faltaForm: faltaForm, camposCriar: camposCriar, RE_DIA: RE_DIA,
+    formNovo: formNovo, faltaForm: faltaForm, camposCriar: camposCriar, sitioDe: sitioDe, RE_DIA: RE_DIA,
     rascunhoVazio: rascunhoVazio, rascunhoDe: rascunhoDe, formDoRascunho: formDoRascunho, rascunhosDa: rascunhosDa, DIAS_RASCUNHO: DIAS_RASCUNHO,
   };
 }));

@@ -59,6 +59,7 @@
   // A lógica vive em rh.js, que se liga aqui (ligarRh); sem esse ficheiro, o campo `rh` da leitura ignora-se e nada muda.
   // O perfil das Compras (22 dez 2026, compras.js) liga-se da mesma maneira: cada perfil traz um campo da leitura (`rh`, `compras`,
   // `comercial`) e um comando da fila (`avisar`, `data`, `nota`), com as mesmas funções (fundir, paraGuardar, campos, corpo, resposta, mudou, mensagem, entregue).
+  // As propostas de datas (24 dez 2026, propostas-datas.js; campo e comando `datas`) ligam-se igual e têm linhas no «Por validar» (`itens`).
   var PERFIS = {}, COMANDOS = {};
   function ligar(campo, accao, x) { if (campo) PERFIS[campo] = x; COMANDOS[accao] = x; }   // sem `campo`: só o comando (as reuniões do Comercial, reunioes.js)
   function ligarRh(x) { ligar('rh', 'avisar', x); }
@@ -105,6 +106,7 @@
     if (Object.prototype.hasOwnProperty.call(resposta, 'criticos')) o.criticos = fundirCriticos(resposta.criticos);
     if (resposta.avisos && typeof resposta.avisos.chave === 'string' && /^[A-Za-z0-9_-]{87}$/.test(resposta.avisos.chave)) o.avisos = { chave: resposta.avisos.chave };   // os avisos no telemóvel (avisos.js)
     Object.keys(PERFIS).forEach(function (k) { var p = PERFIS[k].fundir(resposta[k]); if (p) o[k] = p; });   // só vem a quem é do RH, ou das Compras
+    if (o.datas && o.datas.total > o.datas.lista.length) o.truncado = true;
     return o;
   }
 
@@ -178,12 +180,12 @@
       cor: o.vermelhos ? 'neg' : 'ama' };
   }
   /** Passa cada campo de um perfil pela função `fn` dele; sem o ficheiro do perfil, o campo não fica. */
-  function porPerfil(d, fn) { ['rh', 'compras', 'comercial'].forEach(function (k) { if (!d[k]) return; var x = PERFIS[k] ? PERFIS[k][fn](d[k]) : null; if (x) d[k] = x; else delete d[k]; }); }
+  function porPerfil(d, fn) { ['rh', 'compras', 'comercial', 'datas'].forEach(function (k) { if (!d[k]) return; var x = PERFIS[k] ? PERFIS[k][fn](d[k]) : null; if (x) d[k] = x; else delete d[k]; }); }
   /** A cópia do «Por validar» SEM os Críticos (vão para paraGuardarCriticos, noutra chave) e, do RH, sem quem está ausente
       (rh.js, paraGuardar: o tipo de uma ausência é dado de saúde e não fica escrito no telemóvel). */
   function paraGuardar(contaId, data, lidoEm, limite) {
     var d = data;
-    if (data && typeof data === 'object' && (Object.prototype.hasOwnProperty.call(data, 'criticos') || data.rh || data.compras || data.comercial)) {
+    if (data && typeof data === 'object' && (Object.prototype.hasOwnProperty.call(data, 'criticos') || data.rh || data.compras || data.comercial || data.datas)) {
       d = Object.assign({}, data); delete d.criticos;
       porPerfil(d, 'paraGuardar');
     }
@@ -218,6 +220,7 @@
     if (!d) return d;
     d.mapas = lista(d.mapas).filter(function (m) { return 'm-' + m.versaoId !== k; });
     d.ferias = lista(d.ferias).filter(function (f) { return 'f-' + f.id !== k; });
+    if (d.datas) d.datas.lista = lista(d.datas.lista).filter(function (x) { return 'd-' + x.id !== k; });
     return d;
   }
 
@@ -268,7 +271,8 @@
     if (!d) return [];
     var f = lista(d.ferias).map(function (x) { return { k: 'f-' + x.id, tipo: 'ferias', id: x.id, titulo: tituloFerias(x), sub: subFerias(x), curto: curtoFerias(x), alerta: !!x.acimaDoSaldo, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
     var m = lista(d.mapas).map(function (x) { return { k: 'm-' + x.versaoId, tipo: 'mapa', id: x.versaoId, titulo: tituloMapa(x), sub: subMapa(x), curto: curtoMapa(x), alerta: false, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
-    return f.concat(m);
+    var ds = d.datas && PERFIS.datas ? PERFIS.datas.itens(d.datas).map(function (y) { var x = y.x; return Object.assign(y, { k: 'd-' + x.id, tipo: 'datas', comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: null }); }) : [];
+    return f.concat(m, ds);
   }
 
   // ── Os comandos (a fila única da casca, tipo 'val') ──
@@ -322,9 +326,10 @@
     var marca = function (k, x) { var p = parado[k]; if (p && !saiu[k]) { x.comErro = true; x.filaId = p.id; x.paradoCode = p.code || ''; x.paradoDetalhe = copia(p.details) || null; } return x; };
     v.mapas = lista(v.mapas).filter(function (m) { return !saiu['m-' + m.versaoId]; }).map(function (m) { return marca('m-' + m.versaoId, m); });
     v.ferias = lista(v.ferias).filter(function (f) { return !saiu['f-' + f.id]; }).map(function (f) { return marca('f-' + f.id, f); });
+    if (v.datas) v.datas.lista = lista(v.datas.lista).filter(function (x) { return !saiu['d-' + x.id]; }).map(function (x) { return marca('d-' + x.id, x); });
     return v;
   }
-  function contagem(d) { return d ? lista(d.mapas).length + lista(d.ferias).length : null; }
+  function contagem(d) { return d ? lista(d.mapas).length + lista(d.ferias).length + (d.datas ? lista(d.datas.lista).length : 0) : null; }
 
   // ── O que mudou (o 409) ──
   /** A frase do que mudou num mapa, pelo `actual` do servidor ({ fase, versaoId, versaoN, nivelPendente }) e o que se viu. */

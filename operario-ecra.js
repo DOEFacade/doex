@@ -31,7 +31,7 @@
     function apagarCopia() { S.copia = null; lsApagar(); }
 
     // ── Quem é (o servidor decide) ──
-    function ativo() { var s = K.sessao(); return !!s && (!!s.soTelemovel || !!(K.chefe && K.chefe())) && !S.fora; }   // o chefe de equipa lê as OPs mesmo com conta de computador
+    function ativo() { var s = K.sessao(); return !!s && (!!s.soTelemovel || !!(K.soOps && K.soOps())) && !S.fora; }   // o chefe de equipa e o Diretor de Fabrico leem as OPs mesmo com conta de computador
     /** O servidor deu-lhe a equipa e as OPs (uma cópia desta conta basta, sem rede). */
     function operario() { var d = ativo() ? dados() : null; return !!d && !d.chefe; }
     /** Ainda não se sabe se esta conta é da fábrica: a primeira leitura vai a caminho. */
@@ -128,14 +128,14 @@
       K.folha({ titulo: 'Registar', corpo: function (cc) {
         var b = K.linhaOp('alerta', 'Ocorrência', 'Algo errado · vai para a triagem', K.A.temRascunho() ? el('span', 'mv-rasc', 'Rascunho') : null); b.setAttribute('data-reg', 'ocorrencia');
         b.addEventListener('click', function () { K.A.fecharFolhas(true); K.abrir('v-registo', false, true); });
-        cc.appendChild(b);
+        cc.appendChild(b); K.minhasOc(cc);
         if (d && !d.registar) { var p = el('p', 'mv-folha-txt', 'O servidor ainda não recebe as ocorrências da fábrica: a tua fica guardada neste telemóvel e segue quando ele estiver pronto.'); p.id = 'ope-porinst'; cc.appendChild(p); }
       } });
     }
 
     // ── A ocorrência (app.js): as OPs para escolher ──
     /** { ops, semObra } de quem é da fábrica, ou null. */
-    function fabrica() { return (ativo() && dados()) || (K.fabricaDe ? K.fabricaDe() : null); }   // também o chefe; fabricaDe: a conta do armazém traz as mesmas OP
+    function fabrica() { return (ativo() && dados()) || (K.fabricaDe ? K.fabricaDe() : null); }   // também o chefe e o Diretor de Fabrico; fabricaDe: a conta do armazém traz as mesmas OP
     /** A folha «Escolher a OP». atual: o id escolhido; fn(op): recebe o que o rascunho guarda; depois: onde fica o foco. */
     function escolherOp(atual, fn, depois) {
       var d = fabrica(), ops = d ? d.ops : [];

@@ -1,0 +1,24 @@
+/* DOE · Telemóvel — os módulos montados no alçado. Só tokens de estilo.css (as quatro cores de estado são as dos avisos da app). */
+.mdm-res { margin: 0 0 var(--e2); font-weight: 650; }
+.mdm-leg, .mdm-pend { margin: 0 0 var(--e3); font-size: var(--mv-fs-sec); color: var(--t2); }
+.mdm-pend { color: var(--ama); }
+.mdm-ent-b { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); width: 100%; min-height: var(--mv-alvo); padding: 0; background: none; border: 0; text-align: left; color: var(--tinta); font: inherit; }
+.mdm-ent-t { display: flex; flex-direction: column; }
+.mdm-ent-t small { font-size: var(--mv-fs-sec); color: var(--t2); }
+.mdm-ent-t small.mdm-falta { color: var(--ama); font-weight: 600; }
+.mdm-rolo { overflow-x: auto; margin-top: var(--e3); padding-bottom: var(--e2); }
+.mdm-grelha { border-collapse: separate; border-spacing: var(--e1); }
+.mdm-grelha th { position: sticky; left: 0; background: var(--papel2); font-size: var(--mv-fs-leg); color: var(--t2); font-weight: 600; padding-right: var(--e2); text-align: left; }
+.mdm-grelha td { padding: 0; }
+.mdm-c { display: flex; flex-direction: column; align-items: center; justify-content: center; width: calc(var(--mv-alvo) + var(--e3)); min-height: calc(var(--mv-alvo) + var(--e4)); padding: var(--e1); border: 1px solid var(--fileteF); border-radius: var(--r-s, 4px); background: var(--papel); color: var(--tinta); font: inherit; line-height: 1.2; }
+.mdm-c small { font-size: var(--mv-fs-leg); color: var(--t2); }
+.mdm-c b { font-size: var(--mv-fs-sec); }
+.mdm-c span { min-height: 1.2em; font-weight: 700; }
+.mdm-c.mdm-ok { border-color: var(--pos); background: color-mix(in srgb, var(--pos) 14%, var(--papel)); }
+.mdm-c.mdm-falta { border-color: var(--ama); background: color-mix(in srgb, var(--ama) 14%, var(--papel)); }
+.mdm-c.mdm-mau { border-color: var(--neg); background: color-mix(in srgb, var(--neg) 14%, var(--papel)); }
+.mdm-c.sel { border-color: var(--navy); box-shadow: inset 0 0 0 2px var(--navy); }
+.mdm-c.env { border-style: dashed; }
+.mdm-barra { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3) 0 calc(var(--e3) + var(--mv-sa-bot)); background: var(--papel2); border-top: 1px solid var(--fileteF); }
+.mdm-dia { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); font-size: var(--mv-fs-sec); }
+.mdm-dia .mv-in { width: auto; }

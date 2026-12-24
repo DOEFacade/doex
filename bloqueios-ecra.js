@@ -106,7 +106,9 @@
       return semDesbloqueados(B.comPendentes(l, minhaFila(), S.obra, hoje(), eu(), locDe(S.obra)));
     }
     function bcDe(id) { return bloqueios().filter(function (b) { return b.id === id; })[0] || null; }
-    function redesenharLista() { if (K.vista() === 'v-bc' && K.A.vista() === 'v-bc') desenharLista(); }
+    function redesenharLista() { if (K.vista() === 'v-bc' && K.A.vista() === 'v-bc') desenharLista(); if (planta()) planta().redesenhar(); }
+    /** Os bloqueios de uma obra (com o que está por enviar), para a planta; null se ainda não se leram. */
+    function registosDe(ob) { var x = B.listaDe(K.cache(), ob); return x ? B.comPendentes(x.data.bloqueios || [], minhaFila(), ob, hoje(), eu(), locDe(ob)) : null; }
     function desenharLista() {
       var v = $('v-bc'); if (!v) return;
       var ae = document.activeElement, k = ae && v.contains(ae) ? ae.getAttribute('data-k') : null;
@@ -126,6 +128,7 @@
         b.addEventListener('click', function () { S.filtro = f[0]; desenharLista(); }); seg.appendChild(b);
       });
       sec.appendChild(seg); v.appendChild(sec);
+      var vp = planta() && planta().linhaVer(S.obra); if (vp) v.appendChild(vp);
       var gl = B.grupos(lst, S.filtro);
       if (!gl.length) v.appendChild(el('p', 'mv-nada', S.filtro === 'fechados' ? 'Nenhum resolvido nos últimos 30 dias.' : 'Sem bloqueios do cliente nesta obra.'));
       gl.forEach(function (g) {
@@ -220,6 +223,7 @@
       fotosHtml(cc, b);   // o que precisamos do cliente é o título da folha (não se repete)
       cc.appendChild(rl('Estado', p.p, p.c, b.estado === 'POR_CONFIRMAR' || b.estado === 'POR_FORMALIZAR' ? '' : p.f));   // a idade está em «Desde»
       cc.appendChild(rl('Localização', B.locTitulo(b.localizacao)));
+      if (planta()) planta().naFolha(cc, 'BC|' + b.id, b, rl);
       if (b.dia) cc.appendChild(rl('Desde', D.textoDiaCurto(b.dia) + ' · ' + B.idade(b.dia, h)));
       if (b.autor && b.autor.nome) cc.appendChild(rl('Registado por', b.autor.nome));
       if (b.estado === 'POR_CONFIRMAR') cc.appendChild(rl('Quem confirma', 'O DO ou o GP da obra'));
@@ -424,9 +428,12 @@
       if (r && r.contaId !== K.contaId()) r = null;
       if (!ob && !r) { K.toast(K.semObraTxt()); return; }
       gravarRascunhoJa();
+      if (r && o.sitio && (r.form.obraId !== ob || r.form.sitio)) r = null;
       if (r) { S.form = B.formDoRascunho(r); S.form.doRascunho = r.guardadoEm; ob = S.form.obraId; }
       else { var auto = o.loc === undefined, loc = auto ? ultimaLoc(ob) : o.loc; S.form = B.formNovo({ obraId: ob, loc: loc, locAuto: auto && !!loc, tfs: o.tfs }); S.form.rid = idRascunho(); }
       S.form.uid = K.novoId(); S.form.tentou = false; S.form.erroFoto = ''; S.form.conta = K.contaId();
+      if (o.sitio && planta()) planta().porSitio(S.form, o.sitio, o.sitioLoc);
+      if (planta()) planta().ler(ob).then(function () { if (K.vista() === 'v-bc-form') zona('marca'); });
       if (!r && o.fotoTf) fotoDoTrabalho(S.form, o.fotoTf);
       if (!K.cache().locs[ob]) K.lerLocsAgora(ob).then(function () { if (K.vista() === 'v-bc-form') zona('loc'); });
       if (!tfLista(ob) || K.online()) lerTfs(ob).then(function () { if (K.vista() === 'v-bc-form') zona('tfs'); });
@@ -488,7 +495,7 @@
       var dia = T.diaDe(f.doRascunho), h = D.horaDe(f.doRascunho);
       d.appendChild(el('span', 'mv-faixa-t', 'O teu rascunho de ' + (dia === hoje() ? 'hoje' : D.textoDiaMes(dia)) + (h ? ' às ' + h : '')));
       var b = bt('mv-faixa-b', 'Começar de novo'); b.id = 'b-bc-rasc-novo';
-      b.addEventListener('click', function () { var ob = f.obraId; apagarRascunho(f.rid); S.form = null; abrirForm(ob, { loc: ultimaLoc(ob), substituir: true }); });
+      b.addEventListener('click', function () { var ob = f.obraId, st = f.sitio; apagarRascunho(f.rid); S.form = null; abrirForm(ob, { loc: st ? f.loc : ultimaLoc(ob), sitio: st && st.marca, substituir: true }); });
       d.appendChild(b); box.appendChild(d);
     }
 
@@ -581,7 +588,7 @@
       }
       falhou(r);
     }
-    var ZONAS = ['obra', 'fotos', 'loc', 'texto', 'tfs'];
+    var ZONAS = ['obra', 'fotos', 'loc', 'marca', 'texto', 'tfs'];
     function desenharForm() {
       var v = $('v-bc-form'); if (!v || !S.form) return;
       if (v.getAttribute('data-form') !== S.form.uid) { limpar(v); v.setAttribute('data-form', S.form.uid); ZONAS.forEach(function (z) { var d = el('div'); d.id = 'bz-' + z; v.appendChild(d); }); }
@@ -592,7 +599,7 @@
       var box = $('bz-' + z); if (!box || !S.form) return;
       var ae = document.activeElement, k = ae && box.contains(ae) ? ae.getAttribute('data-k') : null;
       if (z === 'texto' && ae && ae.id === 'c-bc-txt') { marcarFrases(); return; }   // a escrever: o campo não se refaz
-      limpar(box); ({ obra: zObra, fotos: zFotos, loc: zLoc, texto: zTexto, tfs: zTfs })[z](box);
+      limpar(box); ({ obra: zObra, fotos: zFotos, loc: zLoc, marca: zMarca, texto: zTexto, tfs: zTfs })[z](box);
       if (k) { var y = box.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); }
       mexeu();
     }
@@ -617,7 +624,8 @@
           var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === f.obraId)); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
           b.addEventListener('click', function () {
             K.fecharFolha(); if (o.id === f.obraId) return;
-            f.obraId = o.id; f.loc = ultimaLoc(o.id); f.locAuto = !!f.loc; f.tfs = [];
+            f.obraId = o.id; f.loc = ultimaLoc(o.id); f.locAuto = !!f.loc; f.sitio = null; f.tfs = [];
+            if (planta()) planta().ler(o.id).then(function () { zona('marca'); });
             if (!K.cache().locs[o.id]) K.lerLocsAgora(o.id).then(function () { zona('loc'); });
             lerTfs(o.id).then(function () { zona('tfs'); });
             if (!B.listaDe(K.cache(), o.id)) lerLista(o.id).then(desenharBarraForm);
@@ -669,14 +677,17 @@
       var f = S.form, s = K.seccao('Localização', 'Opcional', 'h-loc-bc'), b = bt('mv-obra'); b.id = 'c-loc-bc'; b.setAttribute('data-k', 'loc');
       var i = el('span', 'mv-obra-ic'); i.appendChild(ic('obra')); b.appendChild(i);
       var tt = el('span', 'mv-obra-t');
-      if (f.loc) { tt.appendChild(el('span', 'mv-obra-cod', f.locAuto ? 'a última que usaste' : (f.loc.produto || f.loc.codigo || ''))); tt.appendChild(el('span', 'mv-obra-n', f.locAuto || !f.loc.produto ? B.locTitulo(f.loc) : (f.loc.nome || f.loc.codigo))); }
+      if (f.loc) { tt.appendChild(el('span', 'mv-obra-cod', f.locAuto ? 'a última que usaste' : f.sitio && f.sitio.auto === f.loc.issueId ? 'pelo sítio marcado' : (f.loc.produto || f.loc.codigo || ''))); tt.appendChild(el('span', 'mv-obra-n', f.locAuto || !f.loc.produto || (f.sitio && f.sitio.auto === f.loc.issueId) ? B.locTitulo(f.loc) : (f.loc.nome || f.loc.codigo))); }
       else { tt.appendChild(el('span', 'mv-obra-n', 'Escolher')); tt.appendChild(el('span', 'mv-obra-cod', K.cache().locs[f.obraId] ? 'Mostra os trabalhos parados dali' : (K.online() ? 'A ler as localizações…' : 'Sem rede: ainda não as tenho neste telemóvel'))); }
       b.appendChild(tt); var ac = el('span', 'mv-obra-acc', f.loc ? 'Trocar' : ''); ac.appendChild(ic('chev')); b.appendChild(ac);
       b.addEventListener('click', folhaLoc); s.appendChild(b); box.appendChild(s);
     }
+    function planta() { return K.pl ? K.pl() : null; }
+    function redesenharSitio(f) { if (S.form === f) { zona('loc'); zona('marca'); zona('tfs'); } }
+    function zMarca(box) { var f = S.form; if (planta()) planta().zonaForm(box, f, function () { redesenharSitio(f); }); }
     function folhaLoc() {
       var f = S.form, lc = K.cache().locs[f.obraId], ult = ultimaLoc(f.obraId);
-      var escolher = function (l) { var mudou = ((f.loc && f.loc.issueId) || null) !== ((l && l.issueId) || null); f.loc = l; f.locAuto = false; if (mudou) f.tfs = []; K.fecharFolha(function () { return $('c-loc-bc'); }); zona('loc'); zona('tfs'); };
+      var escolher = function (l) { var mudou = ((f.loc && f.loc.issueId) || null) !== ((l && l.issueId) || null), a = { loc: f.loc, locAuto: f.locAuto, tfs: f.tfs }; f.loc = l; f.locAuto = false; if (mudou) f.tfs = []; K.fecharFolha(function () { return $('c-loc-bc'); }); zona('loc'); zona('tfs'); if (planta()) planta().localEscolhido(f, a, function () { redesenharSitio(f); }); };
       var op = function (cc, l, rot) { var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(l ? !!(f.loc && f.loc.issueId === l.issueId) : !f.loc)); var nm = el('span', 'mv-lo-n', rot); if (l && l.codigo) nm.appendChild(el('small', null, l.codigo)); junta(b, nm, ic('ok')); b.addEventListener('click', function () { escolher(l); }); cc.appendChild(b); };
       K.folha({ titulo: 'Localização', alta: true, sub: 'Produtos e localizações da ' + ((K.obraDe(f.obraId) || {}).codigo || 'obra'), corpo: function (cc) {
         op(cc, null, 'Sem localização');
@@ -743,7 +754,7 @@
         await porNaFila(item);
         clearTimeout(tRasc); tRasc = null; apagarRascunho(f.rid);   // já está na fila: o rascunho sai
         guardarUltima(f.obraId, f.loc);
-        S.envio = { item: item, fase: 'a-enviar', loc: f.loc, nTfs: f.tfs.length, textos: textos };
+        S.envio = { item: item, fase: 'a-enviar', loc: f.loc, sitio: f.sitio, nTfs: f.tfs.length, textos: textos };
         S.form = null;
         if (!K.A.sessaoValida()) { S.envio.fase = 'guardado'; S.envio.mensagem = 'Guardado no telemóvel · entra outra vez para seguir.'; K.abrir('v-bc-envio', true); K.A.pedirLogin('Guardado no telemóvel · entra outra vez para seguir.'); return; }
         K.abrir('v-bc-envio', true);
@@ -774,6 +785,7 @@
       var lista = el('div', 'mv-lista'), nT = e.registo ? (e.registo.trabalhos || []).length : e.nTfs;
       lista.appendChild(K.rlinha('Precisamos do cliente', (it.campos && it.campos.precisa) || ''));
       lista.appendChild(K.rlinha('Onde', (o ? o.codigo + ' · ' : '') + B.locTitulo(e.loc)));
+      if (e.sitio && planta()) lista.appendChild(K.rlinha('Na planta', planta().onde(it.obraId, e.sitio.marca)));
       lista.appendChild(K.rlinha('Trabalhos parados', nT ? String(nT) : 'Nenhum por agora'));
       var fs = (it.fotos || []).filter(function (x) { return x.blob || x.prev; });
       if (fs.length) { var mi = el('b', 'mv-minis'); fs.forEach(function (x, i) { var im = el('img'); im.alt = 'Foto ' + (i + 1); im.src = x.prev || urlLocal(x); mi.appendChild(im); }); lista.appendChild(K.rlinha('Foto', mi)); }
@@ -843,7 +855,7 @@
     return {
       VISTAS: ['v-bc', 'v-bc-form', 'v-bc-envio'], ROTULO: { 'v-bc': 'Bloqueios', 'v-bc-form': 'Bloqueio', 'v-bc-envio': 'Bloqueio' },
       TITULO: { 'v-bc': 'Bloqueios do cliente', 'v-bc-form': 'Bloqueio do cliente', 'v-bc-envio': 'Bloqueio do cliente' },
-      disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirBc: abrirBc,
+      disponivel: disponivel, motivoFora: function () { return S.fora; }, abrirLista: abrirLista, abrirForm: abrirForm, abrirBc: abrirBc, registosDe: registosDe, lerDe: lerLista,
       carregarRascunhos: carregarRascunhos, gravarRascunhoJa: gravarRascunhoJa, temRascunho: function () { return meusRascunhos().length > 0; }, linhasRascunho: linhasRascunho,
       porConfirmarParaMim: porConfirmarParaMim, paraMim: paraMim,
       desenhar: function (v) { if (v === 'v-bc') desenharLista(); else if (v === 'v-bc-form') desenharForm(); else if (v === 'v-bc-envio') desenharEnvio(); },

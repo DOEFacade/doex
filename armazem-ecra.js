@@ -380,6 +380,7 @@
           var b = K.linhaOp(o[0], o[1], o[2], o[3] === 'v-registo' && K.A.temRascunho() ? el('span', 'mv-rasc', 'Rascunho') : null); b.setAttribute('data-reg', o[3]);
           b.addEventListener('click', function () { K.A.fecharFolhas(true); if (o[3] === 'v-registo') K.abrir(o[3], false, true); else K.irVista(o[3]); }); cc.appendChild(b);
         });
+        K.minhasOc(cc);
         if (d && !d.registar) { var p = el('p', 'mv-folha-txt', 'O servidor ainda não recebe as ocorrências da fábrica: a tua fica guardada neste telemóvel e segue quando ele estiver pronto.'); p.id = 'arm-porinst-oc'; cc.appendChild(p); }
       } });
     }

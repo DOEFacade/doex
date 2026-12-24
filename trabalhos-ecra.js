@@ -90,7 +90,9 @@
       var fila = minhaFila().filter(function (q) { return !(q.accao === 'feito' && S.feitoTmp[q.registoId]); });   // o feito com Desfazer ainda à vista fica no sítio, riscado
       return T.comPendentes(l, fila, S.obra, hoje(), eu(), locDe(S.obra));
     }
-    function redesenharLista() { if (K.vista() === 'v-tf' && K.A.vista() === 'v-tf') desenharLista(); }
+    function redesenharLista() { if (K.vista() === 'v-tf' && K.A.vista() === 'v-tf') desenharLista(); if (planta()) planta().redesenhar(); }
+    /** Os trabalhos de uma obra (com o que está por enviar), para a planta; null se ainda não se leram. */
+    function registosDe(ob) { var x = T.listaDe(K.cache(), ob); return x ? T.comPendentes(x.data.trabalhos || [], minhaFila(), ob, hoje(), eu(), locDe(ob)) : null; }
     function desenharLista() {
       var v = $('v-tf'); if (!v) return;
       var ae = document.activeElement, k = ae && v.contains(ae) ? ae.getAttribute('data-k') : null;
@@ -108,6 +110,7 @@
       var sec = el('section', 'mv-sec pri mv-tf-segm'), seg = el('div', 'mv-segm'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Estado');
       [['fazer', 'Por fazer'], ['bloq', 'Bloqueados'], ['feito', 'Feitos']].forEach(function (f) { var b = bt('', f[1]); b.setAttribute('aria-pressed', String(S.filtro === f[0])); b.setAttribute('data-k', 'f-' + f[0]); b.addEventListener('click', function () { S.filtro = f[0]; desenharLista(); }); seg.appendChild(b); });
       sec.appendChild(seg); v.appendChild(sec);
+      var vp = planta() && planta().linhaVer(S.obra); if (vp) v.appendChild(vp);
       var gl = T.grupos(lst, S.filtro, h);   // o feito com Desfazer ainda à vista fica no grupo de onde saiu (riscado)
       if (!gl.length) { v.appendChild(el('p', 'mv-nada', S.filtro === 'feito' ? 'Ainda nada feito.' : (S.filtro === 'bloq' ? 'Nada bloqueado.' : 'Nada por fazer nesta obra.'))); }
       gl.forEach(function (g) {
@@ -227,6 +230,7 @@
       var ds = el('p', 'mv-desc', t.texto); ds.style.marginTop = 'var(--e3)'; cc.appendChild(ds);
       cc.appendChild(rl('Localização', T.locTitulo(t.localizacao)));
       cc.appendChild(rl('Estado', p.p, p.c, p.f && !t.bloqueio ? p.f : ''));
+      if (planta()) planta().naFolha(cc, 'TF|' + t.id, t, rl);
       if (t.bloqueio) {
         cc.appendChild(rl('Quem bloqueia', T.nomeQuem(t.bloqueio.quem) + (t.bloqueio.equipa ? ' · ' + t.bloqueio.equipa : '')));
         if (t.bloqueio.motivo) cc.appendChild(rl('Motivo', t.bloqueio.motivo));
@@ -482,9 +486,12 @@
       if (r && r.contaId !== K.contaId()) r = null;
       if (!ob && !r) { K.toast(K.semObraTxt()); return; }
       gravarRascunhoJa();
+      if (r && o.sitio && (r.form.obraId !== ob || r.form.sitio)) r = null;   // o rascunho é de outra obra ou já tem o seu sítio: um trabalho novo, e ele fica
       if (r) { S.form = T.formDoRascunho(r); S.form.doRascunho = r.guardadoEm; ob = S.form.obraId; }
       else { S.form = T.formNovo({ obraId: ob, loc: o.loc !== undefined ? o.loc : ultimaLoc(ob) }); S.form.rid = idRascunho(); }
       S.form.uid = K.novoId(); S.form.tentou = false; S.form.erroFoto = ''; S.form.conta = K.contaId();
+      if (o.sitio && planta()) planta().porSitio(S.form, o.sitio, o.sitioLoc);
+      if (planta()) planta().ler(ob).then(function () { if (K.vista() === 'v-tf-form') zona('marca'); });
       if (!K.cache().locs[ob]) K.lerLocsAgora(ob).then(function () { if (K.vista() === 'v-tf-form') zona('loc'); });
       if (!T.listaDe(K.cache(), ob)) lerLista(ob);   // as frases e o «podePlanear» da obra
       K.abrir('v-tf-form', !!o.substituir, !!o.daFolha);
@@ -521,10 +528,10 @@
       var dia = T.diaDe(f.doRascunho), h = D.horaDe ? D.horaDe(f.doRascunho) : '';
       d.appendChild(el('span', 'mv-faixa-t', 'O teu rascunho de ' + (dia === hoje() ? 'hoje' : D.textoDiaMes(dia)) + (h ? ' às ' + h : '')));
       var b = bt('mv-faixa-b', 'Começar de novo'); b.id = 'b-tf-rasc-novo';
-      b.addEventListener('click', function () { var ob = f.obraId; apagarRascunho(f.rid); S.form = null; abrirForm(ob, { loc: ultimaLoc(ob), substituir: true }); });
+      b.addEventListener('click', function () { var ob = f.obraId, st = f.sitio; apagarRascunho(f.rid); S.form = null; abrirForm(ob, { loc: st ? f.loc : ultimaLoc(ob), sitio: st && st.marca, substituir: true }); });
       d.appendChild(b); box.appendChild(d);
     }
-    var ZONAS = ['obra', 'fotos', 'texto', 'loc', 'bloq'];
+    var ZONAS = ['obra', 'fotos', 'texto', 'loc', 'marca', 'bloq'];
     function desenharForm() {
       var v = $('v-tf-form'); if (!v || !S.form) return;
       if (v.getAttribute('data-form') !== S.form.uid) { limpar(v); v.setAttribute('data-form', S.form.uid); ZONAS.forEach(function (z) { var d = el('div'); d.id = 'tz-' + z; v.appendChild(d); }); }
@@ -535,7 +542,7 @@
       var box = $('tz-' + z); if (!box || !S.form) return;
       var ae = document.activeElement, k = ae && box.contains(ae) ? ae.getAttribute('data-k') : null;
       if (z === 'texto' && ae && ae.id === 'c-tf-txt') { marcarFrases(); return; }   // a escrever: o campo não se refaz
-      limpar(box); ({ obra: zObra, fotos: zFotos, texto: zTexto, loc: zLoc, bloq: zBloq })[z](box);
+      limpar(box); ({ obra: zObra, fotos: zFotos, texto: zTexto, loc: zLoc, marca: zMarca, bloq: zBloq })[z](box);
       if (k) { var y = box.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); }
       mexeu();
     }
@@ -559,7 +566,7 @@
       K.folha({ titulo: 'Escolher a obra', alta: K.obrasReg('tf').length > 6, corpo: function (cc) {
         K.obrasReg('tf').forEach(function (o) {
           var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(o.id === f.obraId)); junta(b, el('code', null, o.codigo || ''), el('span', 'mv-lo-n', o.nome), ic('ok'));
-          b.addEventListener('click', function () { K.fecharFolha(); if (o.id !== f.obraId) { f.obraId = o.id; f.loc = ultimaLoc(o.id); f.locAuto = !!f.loc; if (!K.cache().locs[o.id]) K.lerLocsAgora(o.id).then(function () { zona('loc'); }); if (!T.listaDe(K.cache(), o.id)) lerLista(o.id).then(function () { zona('texto'); zona('bloq'); }); desenharForm(); } });
+          b.addEventListener('click', function () { K.fecharFolha(); if (o.id !== f.obraId) { f.obraId = o.id; f.loc = ultimaLoc(o.id); f.locAuto = !!f.loc; f.sitio = null; if (planta()) planta().ler(o.id).then(function () { zona('marca'); }); if (!K.cache().locs[o.id]) K.lerLocsAgora(o.id).then(function () { zona('loc'); }); if (!T.listaDe(K.cache(), o.id)) lerLista(o.id).then(function () { zona('texto'); zona('bloq'); }); desenharForm(); } });
           cc.appendChild(b);
         });
       } });
@@ -616,14 +623,17 @@
       var f = S.form, s = secao('Localização', 'Opcional', 'h-loc-tf'), b = bt('mv-obra'); b.id = 'c-loc-tf'; b.setAttribute('data-k', 'loc');
       var i = el('span', 'mv-obra-ic'); i.appendChild(ic('obra')); b.appendChild(i);
       var tt = el('span', 'mv-obra-t');
-      if (f.loc) { tt.appendChild(el('span', 'mv-obra-cod', f.locAuto ? 'a última que usaste' : (f.loc.produto || f.loc.codigo || ''))); tt.appendChild(el('span', 'mv-obra-n', f.locAuto || !f.loc.produto ? T.locTitulo(f.loc) : (f.loc.nome || f.loc.codigo))); }   // com o produto na linha de cima, o nome só (a 360 px não se corta)
+      if (f.loc) { tt.appendChild(el('span', 'mv-obra-cod', f.locAuto ? 'a última que usaste' : f.sitio && f.sitio.auto === f.loc.issueId ? 'pelo sítio marcado' : (f.loc.produto || f.loc.codigo || ''))); tt.appendChild(el('span', 'mv-obra-n', f.locAuto || !f.loc.produto || (f.sitio && f.sitio.auto === f.loc.issueId) ? T.locTitulo(f.loc) : (f.loc.nome || f.loc.codigo))); }   // com o produto na linha de cima, o nome só (a 360 px não se corta)
       else { tt.appendChild(el('span', 'mv-obra-n', 'Escolher')); tt.appendChild(el('span', 'mv-obra-cod', K.cache().locs[f.obraId] ? 'Ajuda a encontrar o sítio' : (K.online() ? 'A ler as localizações…' : 'Sem rede: ainda não as tenho neste telemóvel'))); }
       b.appendChild(tt); var ac = el('span', 'mv-obra-acc', f.loc ? 'Trocar' : ''); ac.appendChild(ic('chev')); b.appendChild(ac);
       b.addEventListener('click', folhaLoc); s.appendChild(b); box.appendChild(s);
     }
+    function planta() { return K.pl ? K.pl() : null; }
+    /** «Na planta · Opcional» (planta-ecra.js): só numa obra com desenhos. */
+    function zMarca(box) { var f = S.form; if (planta()) planta().zonaForm(box, f, function () { if (S.form === f) { zona('loc'); zona('marca'); } }); }
     function folhaLoc() {
       var f = S.form, lc = K.cache().locs[f.obraId], ult = ultimaLoc(f.obraId);
-      var escolher = function (l) { f.loc = l; f.locAuto = false; K.fecharFolha(function () { return $('c-loc-tf'); }); zona('loc'); };
+      var escolher = function (l) { var a = { loc: f.loc, locAuto: f.locAuto }; f.loc = l; f.locAuto = false; K.fecharFolha(function () { return $('c-loc-tf'); }); zona('loc'); if (planta()) planta().localEscolhido(f, a, function () { if (S.form === f) { zona('loc'); zona('marca'); } }); };
       var op = function (cc, l, rot) { var b = bt('mv-lo'); b.setAttribute('aria-pressed', String(l ? !!(f.loc && f.loc.issueId === l.issueId) : !f.loc)); var nm = el('span', 'mv-lo-n', rot); if (l && l.codigo) nm.appendChild(el('small', null, l.codigo)); junta(b, nm, ic('ok')); b.addEventListener('click', function () { escolher(l); }); cc.appendChild(b); };
       K.folha({ titulo: 'Localização', alta: true, sub: 'Produtos e localizações da ' + ((K.obraDe(f.obraId) || {}).codigo || 'obra'), corpo: function (cc) {
         op(cc, null, 'Sem localização');
@@ -676,7 +686,7 @@
         await porNaFila(item);
         clearTimeout(tRasc); tRasc = null; apagarRascunho(f.rid);   // já está na fila: o rascunho sai
         guardarUltima(f.obraId, f.loc);
-        S.envio = { item: item, fase: 'a-enviar', loc: f.loc, bloqueio: f.bloqOn && f.bloqQuem ? f.bloqQuem : '' };
+        S.envio = { item: item, fase: 'a-enviar', loc: f.loc, sitio: f.sitio, bloqueio: f.bloqOn && f.bloqQuem ? f.bloqQuem : '' };
         S.form = null;
         if (!K.A.sessaoValida()) { S.envio.fase = 'guardado'; S.envio.mensagem = 'Guardado no telemóvel · entra outra vez para seguir.'; K.abrir('v-tf-envio', true); K.A.pedirLogin('Guardado no telemóvel · entra outra vez para seguir.'); return; }
         K.abrir('v-tf-envio', true);
@@ -707,6 +717,7 @@
       var lista = el('div', 'mv-lista');
       lista.appendChild(K.rlinha('O que falta', (it.campos && it.campos.texto) || ''));
       if (fase !== 'feito') lista.appendChild(K.rlinha('Onde', onde));
+      if (e.sitio && planta()) lista.appendChild(K.rlinha('Na planta', planta().onde(it.obraId, e.sitio.marca)));
       if (e.bloqueio) lista.appendChild(K.rlinha('Está bloqueado', T.nomeQuem(e.bloqueio) + (e.registo && e.registo.bloqueio && !e.registo.bloqueio.porConfirmar ? '' : ' · por confirmar')));
       if (it.bcCriado) lista.appendChild(K.rlinha('Bloqueio do cliente', 'registado também'));
       var fs = (it.fotos || []).filter(function (x) { return x.blob || x.prev; });
@@ -768,7 +779,7 @@
     return {
       VISTAS: ['v-tf', 'v-tf-form', 'v-tf-envio'], ROTULO: { 'v-tf': 'Trabalhos', 'v-tf-form': 'Trabalho', 'v-tf-envio': 'Trabalho' },
       TITULO: { 'v-tf': 'Trabalhos em falta', 'v-tf-form': 'Trabalho em falta', 'v-tf-envio': 'Trabalho em falta' },
-      disponivel: disponivel, abrirLista: abrirLista, abrirForm: abrirForm, abrirTrabalhoDe: abrirTrabalhoDe,
+      disponivel: disponivel, abrirLista: abrirLista, abrirForm: abrirForm, abrirTrabalhoDe: abrirTrabalhoDe, registosDe: registosDe, lerDe: lerLista,
       carregarRascunhos: carregarRascunhos, gravarRascunhoJa: gravarRascunhoJa, temRascunho: function () { return meusRascunhos().length > 0; }, linhasRascunho: linhasRascunho,
       folhaCorrigir: folhaCorrigir, linkCorrigir: linkCorrigir, accoesFoto: accoesFoto, notaFotos: notaFotos, folhaConfirmar: folhaConfirmar, blobFoto: blobFoto,
       desenhar: function (v) { if (v === 'v-tf') desenharLista(); else if (v === 'v-tf-form') desenharForm(); else if (v === 'v-tf-envio') desenharEnvio(); },

@@ -147,12 +147,14 @@
         return sec;
       }
       if (S.erro) sec.appendChild(faixa('ama', 'alerta', S.erro));
-      if (!ls.length) {
+      var soPc = d.datas && self.DoeMovelDatas ? self.DoeMovelDatas.notaComputador(d.datas) : '';   // com propostas só do computador, «Nada por validar.» não era verdade
+      if (!ls.length && !soPc) {
         var calmo = el('p', 'mvb-linha hd-ti-calmo'); calmo.id = 'vld-nada';
         var ci = el('span', 'mvb-selo pos'); ci.setAttribute('aria-hidden', 'true'); ci.appendChild(ic('ok')); calmo.appendChild(ci);
         calmo.appendChild(el('span', 'mvb-linha-t', certo() ? (o.nada || 'Nada por validar.') : 'Nada por validar, com o que este telemóvel sabe.')); sec.appendChild(calmo);
       } else (mais ? ls.slice(0, max) : ls).forEach(function (x) { sec.appendChild(linha(x)); });
       if (d.truncado) sec.appendChild(el('p', 'vld-nota', 'Há mais no computador: aqui só os primeiros.'));
+      if (soPc) nota(sec, soPc, 'vld-so-pc');
       return sec;
     }
     /** O cartão «Por validar» fixo do Hoje de uma conta COM obras (o perfil «Aprovador»: o Gestor de Projeto e o Diretor de
@@ -385,13 +387,17 @@
         } });
       if (d) d.setAttribute('data-dono', 'val-saldo:' + x.k);
     }
+    /** O que a folha de uma linha mostra: a do tipo dela (as propostas de datas, propostas-datas-ecra.js), a do mapa ou a das férias. */
+    function folhaDoTipo(x) { return (PF[x.tipo] && PF[x.tipo].folha) || null; }
+    function corpoDe(cc, x) { var f = folhaDoTipo(x); if (f) f.corpo(cc, x); else if (x.tipo === 'mapa') corpoMapa(cc, x); else corpoFerias(cc, x); }
+    function peDe(p, x) { var f = folhaDoTipo(x); if (f) f.pe(p, x); else if (x.tipo === 'mapa') peMapa(p, x); else peFerias(p, x); }
+    function semPe(x) { var f = folhaDoTipo(x); return f ? f.semComandos() : semComandos(); }
     function abrirItem(k) {
       var x = achar(k);
       if (!x) { K.toast('Isto já não está por validar.'); return; }
       S.aberto = k; S.form = null; if (S.obs && S.obs.k !== k) S.obs = null;
-      var d = K.folha({ b: true, alta: x.tipo === 'mapa', titulo: x.titulo, sub: x.tipo === 'mapa' ? subMapaFolha(x.x) : (x.x.nome || ''),
-        corpo: function (cc) { if (x.tipo === 'mapa') corpoMapa(cc, x); else corpoFerias(cc, x); },
-        pe: semComandos() ? null : function (p) { if (x.tipo === 'mapa') peMapa(p, x); else peFerias(p, x); },
+      var d = K.folha({ b: true, alta: x.tipo === 'mapa', titulo: x.titulo, sub: x.tipo === 'mapa' ? subMapaFolha(x.x) : (folhaDoTipo(x) ? folhaDoTipo(x).sub(x.x) : (x.x.nome || '')),
+        corpo: function (cc) { corpoDe(cc, x); }, pe: semPe(x) ? null : function (p) { peDe(p, x); },
         segura: function () { if (!(S.obs && S.obs.k === k && S.obs.on && String(S.obs.texto || '').trim())) return false; perguntarSair(function () { abrirItem(k); }); return true; } });
       if (d) d.setAttribute('data-dono', 'val:' + k);
     }
@@ -421,8 +427,8 @@
       if (!folhaDe('val:') || !S.aberto) return;
       var x = achar(S.aberto); if (!x) { K.fecharFolha(); K.toast('Isto já não está por validar.'); return; }
       var c = $('fx-c'), ae = document.activeElement, k = ae && c.contains(ae) ? ae.getAttribute('data-k') : null, top = c.scrollTop, p = $('fx-p');
-      limpar(c); if (x.tipo === 'mapa') corpoMapa(c, x); else corpoFerias(c, x); c.scrollTop = top;
-      limpar(p); p.hidden = semComandos(); if (!semComandos()) { if (x.tipo === 'mapa') peMapa(p, x); else peFerias(p, x); }
+      limpar(c); corpoDe(c, x); c.scrollTop = top;
+      limpar(p); p.hidden = semPe(x); if (!semPe(x)) peDe(p, x);
       if (k) { var y = c.querySelector('[data-k="' + k + '"]'); if (y) { try { y.focus({ preventScroll: true }); } catch (e) { y.focus(); } } }
     }
 
@@ -441,11 +447,12 @@
     function mostrarForm() {
       var f = S.form; if (!f) return;
       var x = achar(f.k); if (!x) { S.form = null; K.fecharFolha(); K.toast('Isto já não está por validar.'); return; }
-      var dev = f.tipo === 'dev';
+      var dev = f.tipo === 'dev', pt = PF[x.tipo] && PF[x.tipo].recusa ? PF[x.tipo].recusa(x.x) : null;   // pt: as palavras do tipo (propostas de datas)
       var d = K.folha({ b: true, titulo: dev ? 'Devolver com motivo' : 'Recusar com motivo', sub: x.titulo + (x.x.nome ? ' · ' + x.x.nome : ''),
         corpo: function (cc) {
-          area(cc, 'c-vld-motivo', 'vld-motivo', dev ? 'Porquê devolves · vai para quem submeteu' : 'Porquê recusas · a pessoa vê-o', f.texto, maxForm(f), function (v) { f.texto = v; var e = $('vld-motivo-erro'); if (e && !e.hidden) atualizarErro('vld-motivo-erro', v, maxForm(f), 'O motivo'); desenharPeForm(); });
+          area(cc, 'c-vld-motivo', 'vld-motivo', pt ? pt.rotulo : (dev ? 'Porquê devolves · vai para quem submeteu' : 'Porquê recusas · a pessoa vê-o'), f.texto, maxForm(f), function (v) { f.texto = v; var e = $('vld-motivo-erro'); if (e && !e.hidden) atualizarErro('vld-motivo-erro', v, maxForm(f), 'O motivo'); desenharPeForm(); });
           cc.appendChild(erroEl('vld-motivo-erro', String(f.texto || '').trim() ? V.textoInvalido(f.texto, maxForm(f), 'O motivo') : ''));
+          if (pt) { cc.querySelector('#c-vld-motivo').placeholder = pt.exemplo; nota(cc, pt.nota, 'vld-motivo-nota'); }
         },
         pe: function (p) { peForm(p, f); },
         foco: function () { return $('c-vld-motivo'); },
@@ -467,6 +474,7 @@
       if (falta) { var e = $('vld-motivo-erro'); if (e) { e.textContent = falta; e.hidden = false; } K.toast(falta); return; }
       var t = String(f.texto).trim(); S.form = null; S.obs = null; K.fecharFolha();
       if (f.tipo === 'dev') comando({ tipo: 'mapa', item: x.x, estado: 'REJEITADO', comentario: t }, 'Devolvido · ' + x.titulo);
+      else if (PF[x.tipo] && PF[x.tipo].recusa) comando({ tipo: x.tipo, item: x.x, accao: 'recusar', motivo: t }, PF[x.tipo].feitoRecusar(x.x));
       else comando({ tipo: 'ferias', item: x.x, accao: 'rejeitar', nota: t }, 'Recusado · ' + x.titulo);
     }
     function perguntarSair(continuar) {
@@ -544,8 +552,8 @@
       aoMudarRede: function () { S.semLigacao = false; if (K.online() && ativo()) ler(true); else redesenhar(); },
       registar: function () { return campoPerfil('registar'); },   // o «+» por perfil (casca.js, permissoes)
       processar: processar, aoResultado: aoResultado, linhaFila: linhaFila, retido: retido, tituloItem: V.tituloItem,
-      ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, itens: itens, comando: comando, lidoEm: function () { var c = copia(); return c ? c.lidoEm : ''; }, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
-      pecas: { esqueleto: esqueleto, faixa: faixa, campos: campos, nota: nota },
+      ligar: function (accao, x) { PF[accao] = x; }, ligarRh: function (x) { PF.avisar = x; }, rh: function () { return campoPerfil('rh'); }, compras: function () { return campoPerfil('compras'); }, comercial: function () { return campoPerfil('comercial'); }, datas: function () { return campoPerfil('datas'); }, itens: itens, achar: achar, abrirForm: abrirForm, redesenharTudo: redesenhar, comando: comando, lidoEm: function () { var c = copia(); return c ? c.lidoEm : ''; }, lendo: function () { return aLer() || S.lendo; }, erro: function () { return S.erro; },   // o perfil do RH (rh-ecra.js)
+      pecas: { esqueleto: esqueleto, faixa: faixa, campos: campos, nota: nota, sec: sec, faixaErro: faixaErro },
       aoSair: aoSair, apagarCopia: apagarCopia, _estado: function () { return S; },
     };
   }

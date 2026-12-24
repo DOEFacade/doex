@@ -43,7 +43,7 @@
     var e = obj(r.equipa);
     return { hoje: r.hoje, lidoEm: txt(r.lidoEm), trabalha: r.trabalha === true, registar: r.registar === true, truncado: r.truncado === true, semObra: r.semObra > 0 ? r.semObra : 0,
       equipa: e ? { nome: txt(e.nome), chefe: txt(e.chefe) } : null,
-      chefe: r.chefe === true,   // o chefe de equipa (23 dez 2026): só as OPs, para a ocorrência; o Hoje é o dele
+      chefe: r.chefe === true,   // só as OPs, para a ocorrência; o Hoje é o deles: o chefe de equipa (23 dez 2026), o Diretor de Fabrico e o Responsável de Produção (24 dez)
       equipaDeHoje: r.equipaDeHoje === true,   // false (também na Edge de antes): não se sabe quem falta hoje
       hojeEquipa: lista(r.hojeEquipa).filter(function (p) { return obj(p) && txt(p.nome); }).map(function (p) { return { nome: p.nome, chefe: p.chefe === true, eu: p.eu === true }; }),
       semana: lista(r.semana).filter(function (s) { return obj(s) && txt(s.titulo); }).map(function (s) { return { titulo: s.titulo, dias: txt(s.dias), chefe: txt(s.chefe), hoje: s.hoje === true }; }),

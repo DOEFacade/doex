@@ -194,7 +194,7 @@
   // ── Vistas, cabeçalho e progresso ──
   // As vistas: as da ocorrência (login, registo, envio) e as da casca (casca.js). Cada uma diz que barra tem em baixo:
   // a do formulário (por cima da barra de destinos, com «‹ Hoje» no cabeçalho) ou, no Hoje, a barra de destinos.
-  var VISTAS = ['v-login', 'v-registo', 'v-envio', 'v-hoje', 'v-diario', 'v-dia-envio', 'v-diario7', 'v-fila', 'v-tf', 'v-tf-form', 'v-tf-envio', 'v-bc', 'v-bc-form', 'v-bc-envio', 'v-pm', 'v-pm-form', 'v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-pes-horas', 'v-pes-hora-form', 'v-pes-atrasos', 'v-obras', 'v-conta', 'v-obra-ler', 'v-tarefas', 'v-fabrica', 'v-ausencias', 'v-chegar', 'v-pedidos', 'v-propostas', 'v-contactos', 'v-agenda', 'v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos'];   // + o Pessoal (pessoal-ecra.js, F1; o pedido e o «Feito» da F2; o formulário das despesas da F3); Obras e Conta (casca.js, 24 nov 2026)
+  var VISTAS = ['v-login', 'v-registo', 'v-envio', 'v-hoje', 'v-diario', 'v-dia-envio', 'v-diario7', 'v-fila', 'v-tf', 'v-tf-form', 'v-tf-envio', 'v-bc', 'v-bc-form', 'v-bc-envio', 'v-planta', 'v-modulos', 'v-pm', 'v-pm-form', 'v-pessoal', 'v-pes-ferias', 'v-pes-faltas', 'v-pes-despesas', 'v-pes-form', 'v-pes-feito', 'v-pes-desp-form', 'v-pes-horas', 'v-pes-hora-form', 'v-pes-atrasos', 'v-obras', 'v-conta', 'v-obra-ler', 'v-tarefas', 'v-fabrica', 'v-ausencias', 'v-chegar', 'v-pedidos', 'v-propostas', 'v-contactos', 'v-agenda', 'v-receber', 'v-enviar', 'v-arm-oc', 'v-arm-pt', 'v-arm-pedidos', 'v-ocorrencias'];   // + o Pessoal (pessoal-ecra.js, F1; o pedido e o «Feito» da F2; o formulário das despesas da F3); Obras e Conta (casca.js, 24 nov 2026)
   var BARRA_DE = { 'v-registo': 'barra-reg', 'v-envio': 'barra-env', 'v-diario': 'barra-dia', 'v-dia-envio': 'barra-dia-env', 'v-diario7': 'barra-d7', 'v-tf-form': 'barra-tf', 'v-tf-envio': 'barra-tf-env', 'v-bc-form': 'barra-bc', 'v-bc-envio': 'barra-bc-env', 'v-pm': 'barra-pm-l', 'v-pm-form': 'barra-pm', 'v-pes-form': 'barra-pes', 'v-pes-feito': 'barra-pes-feito', 'v-pes-desp-form': 'barra-pes-desp', 'v-pes-hora-form': 'barra-pes-hora', 'v-arm-oc': 'barra-arm-oc', 'v-arm-pt': 'barra-arm-pt', 'v-arm-pedidos': 'barra-arm-ped' };   // v-tf e v-bc (as listas) não têm barra em baixo
   /** A barra do sistema (theme-color) da cor do que está por baixo dela (direcção B, 7 dez 2026): no Hoje, o petróleo do
       herói (--mv-heroi-a); na entrada, o fundo dela (--mv-ent-fundo); nos outros ecrãs, a de sempre (as metas do index.html,
@@ -220,7 +220,8 @@
     document.documentElement.classList.toggle('mv-casca', !!(C && C.ehCasca(vista)));
     if (mudou) { desenharFaixaRede(); desenharDica(); corDaBarra(vista); }
     var destino = !!(C && C.destino(vista));   // os destinos da barra (Hoje, Obras, Pessoal ou Conta; casca.js): sem cabeçalho, com a barra de destinos
-    $('cab').hidden = vista === 'v-login' || destino;
+    document.documentElement.classList.toggle('mv-em-planta', vista === 'v-planta');   // o mapa em ecrã inteiro: tem o seu «voltar»
+    $('cab').hidden = vista === 'v-login' || vista === 'v-planta' || destino;
     $('prog').hidden = vista !== 'v-registo';
     $('barra').hidden = !BARRA_DE[vista];
     Object.keys(BARRA_DE).forEach(function (v) { var b = $(BARRA_DE[v]); if (b) b.hidden = v !== vista; });
@@ -346,7 +347,7 @@
   function fabrica() { return C && C.fabrica ? C.fabrica() : null; }
   function desenharOnde() {
     var r = est.rasc, f = fabrica(), obras = obrasDaSessao().length;
-    if (f && (!r.onde || !obras)) r.onde = obras && (r.obraEscolhida || !(C.fabricaPrimeiro && C.fabricaPrimeiro())) ? 'obra' : 'fabrica';   // quem tem obras parte delas; «Na fábrica» por omissão ao operário, que não as tem, e ao chefe de equipa
+    if (f && (!r.onde || !obras)) r.onde = obras && (r.obraEscolhida || !(C.fabricaPrimeiro && C.fabricaPrimeiro())) ? 'obra' : 'fabrica';   // quem tem obras parte delas; «Na fábrica» por omissão ao operário, que não as tem, ao chefe de equipa e ao Diretor de Fabrico
     if (!f && M.naFabrica(r) && !r.op) r.onde = '';   // já não é da fábrica: a obra, como sempre
     var fab = M.naFabrica(r);
     $('sec-onde').hidden = !(f && obras); $('sec-op').hidden = !fab;

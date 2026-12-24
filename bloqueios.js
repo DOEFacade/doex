@@ -133,7 +133,7 @@
   }
 
   // ── Os comandos (a fila única: itens com tipo 'bc') ──
-  var CAMPOS = { criar: ['precisa', 'issueId', 'tfs'], confirmar: [], descartar: ['motivo'], anular: ['motivo'], resolver: ['desbloquear'], reabrir: [], 'foto-juntar': [], 'foto-tirar': ['n'], 'foto-retirar': ['n', 'motivo'],
+  var CAMPOS = { criar: ['precisa', 'issueId', 'tfs', 'marca'], confirmar: [], descartar: ['motivo'], anular: ['motivo'], resolver: ['desbloquear'], reabrir: [], 'foto-juntar': [], 'foto-tirar': ['n'], 'foto-retirar': ['n', 'motivo'],
     'editar-texto': ['precisa'], localizacao: ['issueId'], 'ligar-tf': ['tfId'], 'desligar-tf': ['tfId'] };   // fecho da 2a: corrigir e ligar/desligar trabalhos
   /** Um item da fila. o: { accao, bc (o registo, ou {id, obraId} no criar), campos, fotos?: [{blob, sha256, tipo, tamanho}],
       contaId, contaNome, novoId, agora, adiarMs (o Desfazer), resumo, nBase, planeia (quem regista planeia: nasce por formalizar) }. */
@@ -252,13 +252,13 @@
   /** O que se guarda: o formulário sem o que é da página (pré-visualizações, estado do envio). */
   function rascunhoDe(f, o) {
     return { id: f.rid, tipo: 'bc-rascunho', estado: 'rascunho', contaId: String(o.contaId || ''), guardadoEm: (o.agora || new Date()).toISOString(),
-      form: { obraId: f.obraId || '', precisa: String(f.precisa || ''), loc: copia(f.loc || null), locAuto: !!f.locAuto, tfs: (f.tfs || []).slice(0, LIMITES.tfs),
+      form: { obraId: f.obraId || '', precisa: String(f.precisa || ''), loc: copia(f.loc || null), locAuto: !!f.locAuto, sitio: copia(f.sitio || null), tfs: (f.tfs || []).slice(0, LIMITES.tfs),
         fotos: (f.fotos || []).filter(function (x) { return x && x.blob; }).slice(0, LIMITES.fotos).map(function (x) { return { blob: x.blob, sha256: x.sha256, tipo: x.tipo, tamanho: x.tamanho, daTf: !!x.daTf }; }) } };
   }
   /** O formulário a partir do rascunho (as fotos só se o ficheiro ainda lá está). */
   function formDoRascunho(r) {
     var x = (r && r.form) || {}, f = formNovo({ obraId: x.obraId, loc: x.loc || null, locAuto: !!x.locAuto, tfs: Array.isArray(x.tfs) ? x.tfs : [] });
-    f.precisa = String(x.precisa || ''); f.rid = r.id;
+    f.sitio = T.sitioDe(x.sitio); f.precisa = String(x.precisa || ''); f.rid = r.id;
     f.fotos = (Array.isArray(x.fotos) ? x.fotos : []).filter(function (p) { return p && p.blob && typeof p.blob.size === 'number' && p.sha256; }).slice(0, LIMITES.fotos).map(function (p) { return { blob: p.blob, sha256: p.sha256, tipo: p.tipo, tamanho: p.tamanho, daTf: !!p.daTf }; });
     return f;
   }
@@ -271,7 +271,7 @@
   }
 
   // ── O formulário (foto, o que precisamos do cliente, Localização, trabalhos parados) ──
-  function formNovo(o) { return { obraId: o.obraId || '', precisa: '', loc: o.loc || null, locAuto: !!o.locAuto, fotos: [], tfs: (o.tfs || []).slice() }; }
+  function formNovo(o) { return { obraId: o.obraId || '', precisa: '', loc: o.loc || null, locAuto: !!o.locAuto, sitio: null, fotos: [], tfs: (o.tfs || []).slice() }; }
   function faltaForm(f, obraValida) {
     if (!f || !f.obraId || obraValida === false) return { campo: 'obra', texto: 'Falta escolher a obra' };
     if (!String(f.precisa || '').trim()) return { campo: 'precisa', texto: 'Falta o que precisamos do cliente' };
@@ -283,6 +283,7 @@
     var c = { precisa: String(f.precisa || '').trim().slice(0, LIMITES.precisa) };
     if (f.loc && f.loc.issueId) c.issueId = f.loc.issueId;
     if (f.tfs && f.tfs.length) c.tfs = f.tfs.slice(0, LIMITES.tfs);
+    if (T.sitioDe(f.sitio)) c.marca = T.sitioDe(f.sitio).marca;
     return c;
   }
   /** Uma frase de um toque no «o que precisamos do cliente»: escolhe-a ou tira-a (como no protótipo, uma de cada vez). */

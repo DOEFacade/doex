@@ -1,0 +1,47 @@
+/* DOE · Telemóvel — a planta da obra no telemóvel: o mapa em ecrã inteiro, a procura por cima, os pisos à direita e a ficha em
+   baixo. O mapa em si é planta-mapa.css (gerado da app). Só tokens de estilo.css; os do computador que o mapa usa passam aos daqui. */
+.pob, .pob-rec, .pob-mini { --fs-leg: var(--mv-fs-leg); --fs-sec: var(--mv-fs-leg); --fs-ctl: var(--mv-fs-sec); --fs-txt: var(--mv-fs-txt); }
+#v-planta { position: fixed; inset: 0; z-index: 20; padding: 0; background: var(--papel2); }
+.pob-caixa-mv, .pob-mv { height: 100%; }
+.pob-mv { display: flex; flex-direction: column; }
+.pob-mv .pob-lado { display: contents; }
+.pob-mv .pob-topo { position: absolute; left: 0; right: 0; top: 0; z-index: 8; display: flex; flex-direction: column; gap: var(--e2); padding: calc(var(--e3) + var(--mv-sa-top)) calc(var(--e3) + var(--mv-sa-dir)) 0 calc(var(--e3) + var(--mv-sa-esq)); pointer-events: none; }
+.pob-mv .pob-topo > * { pointer-events: auto; }
+.pob-mv .pob-q { border-color: var(--fileteF); border-radius: var(--r-xl); }
+.pob-mv .pob-q input { min-height: var(--mv-alvo); font-size: var(--mv-fs-txt); }
+.pob-mv .pob-ib { width: var(--mv-alvo); height: var(--mv-alvo); }
+.pob-mv .pob-cam { align-self: flex-start; margin: 0; padding: 0; gap: var(--e2); }
+.pob-mv .pob-cam .mv-chip { font-size: var(--mv-fs-sec); }
+.pob-mv .pob-m { order: 1; flex: 1; min-height: 0; display: flex; }
+.pob-mv .pob-cart { order: 2; flex: none; position: relative; z-index: 7; box-sizing: border-box; max-height: 44%; overflow-y: auto; margin-top: calc(-1 * var(--e4)); padding: var(--e4) calc(var(--e4) + var(--mv-sa-dir)) calc(var(--e4) + var(--mv-sa-bot)) calc(var(--e4) + var(--mv-sa-esq)); background: var(--papel); border-top: 1px solid var(--fileteF); border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.pob-mv .pob-pisos, .pob-mv .pob-fr { top: calc(var(--mv-alvo) * 2 + var(--e6) + var(--mv-sa-top)); }
+.pob-mv .pob-pisos { right: calc(var(--e3) + var(--mv-sa-dir)); max-height: calc(100% - var(--mv-alvo) * 3 - var(--e6) - var(--e4) * 2 - var(--e3) - var(--mv-sa-top)); }
+.pob-mv .pob-pisos button { min-height: var(--mv-alvo); min-width: calc(var(--mv-alvo) + var(--e4)); }
+.pob-mv .pob-lk { height: var(--mv-alvo); }
+.pob-mv .pob-esc, .pob-mv .pob-zoom { bottom: calc(var(--e4) + var(--e3)); }
+.pob-mv .pob-zoom button { width: var(--mv-alvo); height: var(--mv-alvo); }
+.pob-mv .pob-zoom button:nth-child(-n+2) { display: none; }   /* aproxima-se com dois dedos; fica «ver a folha toda» */
+.pob-mv .pob-pino::before { content: ""; position: absolute; inset: calc(-1 * var(--e3)) calc(-1 * var(--e2)); }
+.pob-mv .pob-bts .mv-btn { width: auto; flex: 1 1 auto; min-height: var(--mv-alvo); padding: 0 var(--e4); }
+.pob-mv .pob-l, .pob-mv .pob-i { padding: var(--e3) 0; }
+.pob-mv .pob-h .pob-ib { margin: calc(-1 * var(--e2)) 0; }
+.pob-mv .pob-av { position: absolute; left: var(--e4); right: calc(var(--mv-alvo) * 2); bottom: calc(var(--mv-alvo) + var(--e6)); z-index: 6; }
+.pob-nota { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); padding: var(--e2) var(--e3); background: var(--papel); border: 1px solid var(--fileteF); border-radius: var(--r-l); font-size: var(--mv-fs-sec); }
+.pob-nota .mv-link { width: auto; margin: 0; }
+html.mv-em-planta .mv-toast { bottom: auto; top: calc(var(--mv-alvo) * 2 + var(--e6) + var(--mv-sa-top)); }   /* por cima do mapa, sem tapar os botões da ficha */
+/* no formulário e na folha */
+.pob-form-l { display: flex; align-items: center; gap: var(--e3); font-size: var(--mv-fs-sec); color: var(--t2); }
+.pob-form-l > span { flex: 1; min-width: 0; }
+.pob-form-l .mv-link { width: auto; margin: 0; }
+.mv-folha .pob-rec { margin-top: var(--e3); }
+/* o cartão no Hoje */
+.pob-ent { padding: 0; overflow: hidden; }
+.pob-ent-b { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.pob-mini { position: relative; display: block; height: 132px; overflow: hidden; background: #fff; }
+.pob-mini-d { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+.pob-mini-d img { display: block; width: 100%; height: 100%; }
+.pob-mini-d img:not([src]) { visibility: hidden; }
+.pob-mini-d i { position: absolute; width: var(--e3); height: var(--e3); box-sizing: border-box; border: 2px solid var(--papel); border-radius: 50%; background: var(--c, var(--navy)); transform: translate(-50%, -50%); }
+.pob-ent-t { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); padding: var(--e3) var(--e4) var(--e4); border-top: 1px solid var(--filete); }
+.pob-ent-t b { display: block; font-size: var(--mv-fs-txt); font-weight: 600; }
+.pob-ent-t small { display: block; color: var(--t2); font-size: var(--mv-fs-sec); }
