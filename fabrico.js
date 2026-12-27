@@ -361,6 +361,15 @@
   function horario(d, f) { var c = celula(d, f.dia, f.centroId); return c && Number(c.horario) > 0 ? Number(c.horario) : 8; }
   function possivel(d, f) { return arred(presentesIds(d, f).length * horario(d, f)); }
   function somaOps(f) { return arred(f.linhas.reduce(function (s, l) { var n = num(l.horas); return s + (n > 0 ? n : 0); }, 0)); }
+  /** Com duas ou mais OPs e só uma por preencher, as horas que lhe faltam: { k, horas, texto } ou null (27 dez 2026, «Onde as
+      pessoas ficam presas»). É uma oferta: a app nunca reparte horas sozinha. */
+  function restoOp(d, f) {
+    if (f.linhas.length < 2) return null;
+    var vazias = f.linhas.filter(function (l) { return l.opId && !String(l.horas).trim(); }), soma = somaOps(f), resto = arred(possivel(d, f) - soma);
+    if (vazias.length !== 1 || !(soma > 0) || !(resto > 0.05) || resto > LIMITES.horasLinha) return null;
+    var o = opDe(d, vazias[0].opId); if (!o) return null;
+    return { k: f.linhas.indexOf(vazias[0]), horas: h(resto), texto: (resto === 1 ? 'Pôr a 1 h que falta na ' : 'Pôr as ' + h(resto) + ' h que faltam na ') + o.rotulo };
+  }
   /** O que impede de enviar (vazio = pode). Os avisos não impedem. */
   function faltaForm(d, f) {
     var n = presentesIds(d, f).length;
@@ -389,7 +398,7 @@
   /** As horas que a pessoa já tem nesse dia (todas, de todos os setores e da Montagem). */
   function jaNoDia(x, id) { return arred(lista(x && x.jaNoDia && x.jaNoDia[id]).reduce(function (s, r) { return s + (Number(r.h) || 0); }, 0)); }
   /** Os avisos que não travam: [{ k, titulo, texto }] (o protótipo: «O Rui já tem 4 h noutro setor neste dia», «Faltam 6 h por
-      OP», «Sem quantidade na OP 26-109»). */
+      OP», «Sem quantidade na OP 26-109», um só para todas as OPs sem quantidade). */
   function avisos(d, f) {
     if (semNinguem(d, f)) return [];
     var out = [], x = diaDe(d, f.dia), ids = presentesIds(d, f), n = ids.length, soma = somaOps(f);
@@ -416,10 +425,9 @@
     jaNomes.forEach(function (nome, i) {
       out.push({ k: 'outra-equipa-' + i, titulo: 'O ' + setorNome(d, f.centroId) + ' já tem um registo de ' + nome + ' neste dia', texto: 'É de outra equipa, sem ninguém em comum: não trava.' });
     });
-    f.linhas.forEach(function (l) {
-      var o = opDe(d, l.opId); if (!o || !(num(l.horas) > 0) || num(l.feito) != null) return;
-      out.push({ k: 'feito-' + l.opId, titulo: 'Sem quantidade na ' + o.rotulo, texto: 'Fica «não sei», não conta como 0.' });
-    });
+    var sem = f.linhas.filter(function (l) { return opDe(d, l.opId) && num(l.horas) > 0 && num(l.feito) == null; });
+    if (sem.length) out.push({ k: 'feito', titulo: 'Sem quantidade ' + (sem.length === 1 ? 'na ' + opDe(d, sem[0].opId).rotulo : 'em ' + sem.length + ' OPs'),
+      texto: 'Podes enviar assim. A quantidade fica por preencher, não conta como 0.' });
     return out;
   }
 
@@ -507,7 +515,7 @@
     setorNome: setorNome, postoNome: postoNome, setorDe: setorDe, opDe: opDe, tituloOp: tituloOp, diaDe: diaDe, celula: celula, nomeDia: nomeDia, subHeroi: subHeroi, h: h, num: num,
     porRegistar: porRegistar, registados: registados, opsDaEquipa: opsDaEquipa, pendentes: pendentes,
     faltamDe: faltamDe, semAnulados: semAnulados, textoFechar: textoFechar, fechado: fechado, tocar: tocar, naoIds: naoIds, semNinguem: semNinguem, jaTratados: jaTratados,
-    novoForm: novoForm, mudarPosto: mudarPosto, pessoasForm: pessoasForm, outrasPessoas: outrasPessoas, presentesIds: presentesIds, horario: horario, possivel: possivel, somaOps: somaOps,
+    novoForm: novoForm, mudarPosto: mudarPosto, pessoasForm: pessoasForm, outrasPessoas: outrasPessoas, presentesIds: presentesIds, horario: horario, possivel: possivel, somaOps: somaOps, restoOp: restoOp,
     faltaForm: faltaForm, avisos: avisos, jaNoDia: jaNoDia, registoIdDe: registoIdDe,
     itemComando: itemComando, corpoComando: corpoComando, rota: rota, tituloItem: tituloItem, resumoItem: resumoItem, totalItem: totalItem, mensagem: mensagem, processar: processar, motivoInvalido: motivoInvalido,
   };

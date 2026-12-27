@@ -137,7 +137,7 @@
         v.appendChild(gs);
       });
       if (S.filtro === 'ativos' && gl.length) v.appendChild(el('p', 'mv-lead mv-bc-nota', 'Formalizar ao cliente faz-se no computador, pelo Diretor de Obra (ou pela gestão).'));
-      if (x.data.cortado) v.appendChild(el('p', 'mv-folha-txt', 'A mostrar ' + (x.data.bloqueios || []).length + ' de ' + x.data.total + '. ' + (soTelemovel() ? 'Os outros vê-os o GP ou o DO da obra, no computador.' : 'Os outros vêem-se no computador.')));   // a conta só de telemóvel não tem computador (Pessoal, F0)
+      if (x.data.cortado) v.appendChild(el('p', 'mv-folha-txt', 'A mostrar ' + (x.data.bloqueios || []).length + ' de ' + x.data.total + '. ' + (soTelemovel() ? 'Os outros vê-os o gestor de projeto ou o Diretor de Obra, no computador.' : 'Os outros vêem-se no computador.')));   // a conta só de telemóvel não tem computador (Pessoal, F0)
       if (k) { var y = v.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); }
       carregarMinis(v);
     }
@@ -226,7 +226,7 @@
       if (planta()) planta().naFolha(cc, 'BC|' + b.id, b, rl);
       if (b.dia) cc.appendChild(rl('Desde', D.textoDiaCurto(b.dia) + ' · ' + B.idade(b.dia, h)));
       if (b.autor && b.autor.nome) cc.appendChild(rl('Registado por', b.autor.nome));
-      if (b.estado === 'POR_CONFIRMAR') cc.appendChild(rl('Quem confirma', 'O DO ou o GP da obra'));
+      if (b.estado === 'POR_CONFIRMAR') cc.appendChild(rl('Quem confirma', 'O Diretor de Obra ou o gestor de projeto da obra'));
       if (b.formalizadoEm) cc.appendChild(rl('Formalizado', 'a ' + D.textoDiaMes(T.diaDe(b.formalizadoEm))));
       if (b.prazoResposta) cc.appendChild(rl('Resposta até', D.textoDiaCurto(b.prazoResposta)));
       if (b.estado === 'DESCARTADO' && b.descartadoMotivo) cc.appendChild(rl('Motivo', b.descartadoMotivo));
@@ -274,11 +274,11 @@
       if (pode(b, 'reabrir')) { p.appendChild(algum ? link(rotR, 'atual', function () { K.fecharFolha(); comando(b, 'reabrir', {}, txtR); }) : botao('', rotR, function () { K.fecharFolha(); comando(b, 'reabrir', {}, txtR); }, 'atual')); algum = true; }
       if (pode(b, 'foto-juntar') && (b.fotos || []).length < B.LIMITES.fotos) {
         var fj = function () { S.fotoMais = { id: b.id }; $('b-mais').click(); };
-        if (!algum) p.appendChild(el('p', 'mv-folha-txt mv-folha-txt-0', b.estado === 'POR_CONFIRMAR' ? 'Fica por confirmar até o DO ou o GP o confirmar.' : 'O DO e o GP resolvem; o documento para o cliente faz-se no computador.'));
+        if (!algum) p.appendChild(el('p', 'mv-folha-txt mv-folha-txt-0', b.estado === 'POR_CONFIRMAR' ? 'Fica por confirmar até o Diretor de Obra ou o gestor de projeto o confirmar.' : 'O Diretor de Obra e o gestor de projeto resolvem; o documento para o cliente faz-se no computador.'));
         p.appendChild(algum ? link('Acrescentar foto', 'cam', fj) : botao('', 'Acrescentar foto', fj, 'cam')); algum = true;
       }
       if (pode(b, 'anular') && !nao) { var an = link('Anular a minha sugestão', 'lixo', function () { var te = K.tf(); if (!te) return; te.folhaConfirmar({ titulo: 'Anular a tua sugestão?', sub: b.precisa, texto: 'Deixa de contar como bloqueio do cliente; os trabalhos parados por isto passam a «Outro». Podes desfazer durante 7 dias.', botao: 'Anular a sugestão', fazer: function () { comando(b, 'anular', {}, 'Sugestão anulada'); } }); }); an.classList.add('mv-link-anular'); an.id = 'b-bc-anular'; p.appendChild(an); algum = true; }
-      if (!algum) p.appendChild(el('p', 'mv-folha-txt mv-folha-txt-0', B.ativo(b) ? 'O DO e o GP confirmam e resolvem os bloqueios do cliente.' : 'Fechado. Só o DO ou o GP o reabrem.'));
+      if (!algum) p.appendChild(el('p', 'mv-folha-txt mv-folha-txt-0', B.ativo(b) ? 'O Diretor de Obra e o gestor de projeto confirmam e resolvem os bloqueios do cliente.' : 'Fechado. Só o Diretor de Obra ou o gestor de projeto o reabrem.'));
     }
     /** A lista com caixas (todas marcadas) do «Resolvido» e do «Desbloquear (N)». */
     function listaMarcar(cc, ts, aoMudar, comEstado) {
@@ -326,7 +326,7 @@
       var te = K.tf(); if (!te) return;
       te.folhaCorrigir({ titulo: 'Corrigir', sub: b.precisa, rotulo: 'O que precisamos do cliente', texto: b.precisa, max: B.LIMITES.precisa, podeTexto: pode(b, 'editar-texto'), podeLoc: pode(b, 'localizacao'), loc: b.localizacao, obraId: b.obraId,
         // P6 (revisão, 13 nov 2026): um bloqueio já enviado ao cliente; o retrato enviado não muda
-        nota: b.pedeNovoEnvio ? 'Acertar isto pede um novo envio ao cliente.' : (b.autor && b.autor.eu && !pode(b, 'confirmar') && !pode(b, 'resolver') ? 'Corriges e anulas até 7 dias depois do dia em que registaste. Depois, só o DO ou o GP.' : ''),
+        nota: b.pedeNovoEnvio ? 'Acertar isto pede um novo envio ao cliente.' : (b.autor && b.autor.eu && !pode(b, 'confirmar') && !pode(b, 'resolver') ? 'Corriges e anulas até 7 dias depois do dia em que registaste. Depois, só o Diretor de Obra ou o gestor de projeto.' : ''),
         aoGuardar: function (x) {
           var its = [];
           if (x.texto != null) its.push(itemDe(b, 'editar-texto', { precisa: x.texto }, { adiarMs: ADIAR }));
@@ -514,7 +514,7 @@
     }
     // ── «Precisa de ti» (Hoje, fatia 2, 2 dez 2026): o que ESTA conta pode nos bloqueios de cada obra ──
     // O /movel/hoje só traz os números da obra, iguais para todas as contas; quem pode o quê diz-o a lista dos bloqueios da
-    // obra (podePlanear: o GP e o DO confirmam; podeEnviar: desde 27 nov 2026 só o Diretor de Obra da obra e a gestão enviam
+    // obra (podePlanear: o GP e o DO confirmam; podeEnviar: desde 27 nov 2026 só o Diretor de Obra e a gestão enviam
     // ao cliente, e a eles cabe o «sem resposta»). Guarda-se à parte, por obra, na cache da conta (cache.bcPode: só os dois
     // sinais, o dia e o servidor em que se leram), para não depender das listas inteiras (no máximo OBRAS_NA_CACHE, que uma
     // leitura de todas as obras aparava). Vale no dia em que se leu, com o servidor de agora (o contrato e as
@@ -779,7 +779,7 @@
       if (fase === 'a-enviar') { t.textContent = 'A enviar…'; sub.textContent = 'Não feches a app até chegar a confirmação.'; }
       else if (fase === 'guardado') { t.textContent = K.semArmazem() ? 'Por enviar' : 'Guardado no telemóvel'; sub.textContent = K.semArmazem() ? 'Neste telemóvel não consigo guardar: não feches esta página. Segue quando houver rede.' : (e.mensagem && !e.rede ? e.mensagem : 'Segue sozinho quando houver rede, com a app aberta.'); }
       else if (fase === 'parado') { t.textContent = 'Não entrou'; sub.textContent = e.mensagem || it.erro || ''; }
-      else { t.textContent = planeia ? 'Registado' : 'Sugerido'; sub.textContent = planeia ? 'Por formalizar · o Diretor de Obra (ou a gestão) formaliza no computador' : 'Por confirmar · o DO ou o GP confirma'; }
+      else { t.textContent = planeia ? 'Registado' : 'Sugerido'; sub.textContent = planeia ? 'Por formalizar · o Diretor de Obra (ou a gestão) formaliza no computador' : 'Por confirmar · o Diretor de Obra ou o gestor de projeto confirma'; }
       est.appendChild(t); est.appendChild(sub); v.appendChild(est);
       (it.avisos || []).forEach(function (a) { var p = el('p', 'mv-erro ama'); p.appendChild(ic('alerta')); p.appendChild(el('span', null, a)); v.appendChild(p); });
       var lista = el('div', 'mv-lista'), nT = e.registo ? (e.registo.trabalhos || []).length : e.nTfs;

@@ -137,7 +137,7 @@
   /** O que acontece a seguir (por cima do botão, com tudo pronto). */
   function aSeguir(f) {
     if (f.accao === 'receber') return f.parcial ? 'Avisa as Compras; a OC continua por receber' : 'Vai avisar as Compras que chegou';
-    return f.x.obra ? 'Vai avisar o GP e o DO de ' + nomeObra(f.x.obra) : 'Este PT não diz a obra: não há a quem avisar';
+    return f.x.obra ? 'Vai avisar o gestor de projeto e o Diretor de Obra de ' + nomeObra(f.x.obra) : 'Este PT não diz a obra: não há a quem avisar';
   }
 
   // ── O registo na fila ──
@@ -167,7 +167,7 @@
     var c = (e && e.code) || '', m = (e && e.message) || '';
     if (c === 'ARMAZEM_POR_INSTALAR') return { accao: 'repetir', longo: true, texto: 'O armazém ainda está a ser preparado no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'TOKEN_DE_AMBITO') return { accao: 'repetir', longo: true, recuada: true, texto: 'O armazém está a ser atualizado no servidor. Fica no telemóvel; tento mais tarde.' };
-    if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: 'A foto da guia chegou tarde demais ao servidor. O registo ficou feito, sem ela: entrega a guia às Compras ou ao GP.' };
+    if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: 'A foto da guia chegou tarde demais ao servidor. O registo ficou feito, sem ela: entrega a guia às Compras ou ao gestor de projeto.' };
     if (['NAO_POR_RECEBER', 'NAO_POR_SAIR', 'VOLUMES_MUDARAM', 'NAO_ENCONTRADO', 'SEM_ARMAZEM', 'CONTA_EXTERNA', 'SEM_PERFIL', 'PAPEL_SEM_ESCRITA', 'FALTA_GUIA', 'VALIDATION_ERROR', 'ID_EM_USO', 'ID_INVALIDO'].indexOf(c) >= 0) return { accao: 'parar', texto: m || 'O servidor não aceitou este registo.' };
     return D.mensagemDiario(e);
   }

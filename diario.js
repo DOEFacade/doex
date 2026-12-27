@@ -370,7 +370,7 @@
     });
     item.resposta = { versao: Number(data.versao) || 0, repetido: !!data.repetido, fundido: !!data.fundido, substituiu: data.substituiu || null, reler: !!(data.reler || data.fundido || data.substituiu), renumeradas: data.renumeradas || [], aplicado: data.aplicado || null };
     item.avisos = avisos.map(textoAviso).filter(Boolean);
-    if (item.releuArquivadas) item.avisos.push('Uma foto já estava nos documentos da obra: ficou no diário (só o DO ou o GP a retiram).');
+    if (item.releuArquivadas) item.avisos.push('Uma foto já estava nos documentos da obra: ficou no diário (só o Diretor de Obra ou o gestor de projeto a retiram).');
     if (data.substituiu && data.substituiu.alteradoEm) item.avisos.push('Substituíste uma versão de ' + horaDe(data.substituiu.alteradoEm) + (minha && minha(item.registoId, data.substituiu.versao) ? ', feita neste telemóvel (tiraste uma foto).' : ', feita noutro telemóvel.'));
     return { registoId: item.registoId, versao: item.resposta.versao, reler: item.resposta.reler, avisos: item.avisos, semLugar: item.fotos.filter(function (f) { return f.estado === 'sem-lugar'; }).length };
   }
@@ -382,7 +382,7 @@
     // revisão de 8bf7d34f (P1): não promete que «ficou no telemóvel»: o item entregue (ou a parada substituída) sai da fila com ela
     if (a.motivo === 'sem-lugar') return 'Uma foto não coube no diário (máximo de 6): ficou de fora e já não está no telemóvel.';
     if (a.motivo === 'reservada') return 'A foto ' + a.valor + ' está a ser arquivada agora: ficou no diário. Tira-a outra vez daqui a pouco.';
-    if (a.motivo === 'retirada') return 'Uma foto já tinha sido retirada pelo DO ou pelo GP: não voltou ao diário.';
+    if (a.motivo === 'retirada') return 'Uma foto já tinha sido retirada pelo Diretor de Obra ou pelo gestor de projeto: não voltou ao diário.';
     if (a.motivo === 'removida') return 'A foto ' + a.valor + ' já tinha sido tirada: não voltou ao diário. Para a voltar a pôr, tira outra.';
     return '';
   }
@@ -414,16 +414,16 @@
     if (e && e.rede) return { accao: 'repetir', rede: true, texto: e.online === false ? 'Sem rede. Fica no telemóvel e segue quando houver rede.' : 'Não consegui falar com o servidor (rede fraca). Fica no telemóvel; tento outra vez.' };
     switch (c) {
       // 13 nov 2026 (liberdade de corrigir): a janela é de 7 dias depois do dia do registo; `fechaEm` = quando fechou
-      case 'DIA_FECHADO': return { accao: 'parar', fechado: true, texto: d.motivo === 'foto' ? 'Esta foto já não entra: passaram mais de 7 dias desde que a juntaste.' : (d.motivo === 'prazo' ? 'Este diário já não entra: passaram mais de 7 dias.' : 'Este diário já não se corrige: quem o fez corrige e anula até 7 dias depois do dia. Depois, só o DO ou o GP. Ficou no telemóvel.') };
+      case 'DIA_FECHADO': return { accao: 'parar', fechado: true, texto: d.motivo === 'foto' ? 'Esta foto já não entra: passaram mais de 7 dias desde que a juntaste.' : (d.motivo === 'prazo' ? 'Este diário já não entra: passaram mais de 7 dias.' : 'Este diário já não se corrige: quem o fez corrige e anula até 7 dias depois do dia. Depois, só o Diretor de Obra ou o gestor de projeto. Ficou no telemóvel.') };
       // 18 nov 2026: o diário desta obra está fechado (só um registo NOVO se recusa). Fica parado com «Tentar de novo».
       case 'DIARIO_FECHADO': return { accao: 'parar', diarioFechado: true, texto: 'O diário desta obra está fechado: ficou no telemóvel. Quando o abrirem, toca em «Tentar de novo».' };
       case 'NAO_EXISTE': return { accao: 'parar', texto: 'Este diário já não existe no servidor.' };
       case 'REGISTO_ANULADO': return { accao: 'parar', texto: m || 'Este diário foi anulado.' };
-      case 'FOTO_ARQUIVADA': return { accao: 'reler-fotos', texto: 'Uma das fotos já está nos documentos da obra: só o DO ou o GP a retiram.' };   // revisão (C2): a correcção relê e segue com ela
+      case 'FOTO_ARQUIVADA': return { accao: 'reler-fotos', texto: 'Uma das fotos já está nos documentos da obra: só o Diretor de Obra ou o gestor de projeto a retiram.' };   // revisão (C2): a correcção relê e segue com ela
       // revisão adversarial (e0f5367e): um posto está a arquivar a foto agora (10 min): repete-se depois, sem perder o pedido
       case 'FOTO_RESERVADA': return { accao: 'repetir', longo: true, reservada: true, texto: m || 'Outro posto está a arquivar esta foto. Tento outra vez daqui a pouco.', retryAfter: segAte(d.ate) };
       // P1: o GP ou o DO anularam este registo: a correcção não o repõe e não se repete
-      case 'ANULADO_POR_OUTRO': return { accao: 'parar', anulado: true, texto: 'Anulado' + (d.por ? ' por ' + d.por : '') + ': fala com o GP.' };
+      case 'ANULADO_POR_OUTRO': return { accao: 'parar', anulado: true, texto: 'Anulado' + (d.por ? ' por ' + d.por : '') + ': fala com o gestor de projeto.' };
       case 'TOKEN_REVOGADO': return { accao: 'login', revogado: true, texto: 'Este telemóvel foi desligado (palavra-passe mudada ou «Desligar os meus telemóveis»). Entra outra vez; o que registaste fica guardado.' };
       case 'PASSWORD_ALTERADA_ENTRA_DE_NOVO': return { accao: 'login', texto: m || 'A palavra-passe foi alterada; entra de novo.' };
       case 'UNAUTHORIZED': return { accao: 'login', texto: d.motivo === 'expirado' ? 'A sessão acabou. Entra outra vez; o que registaste fica guardado.' : 'Entra outra vez; o que registaste fica guardado.' };
@@ -431,7 +431,7 @@
       case 'CONTA_INEXISTENTE': case 'CONTA_INACTIVA': return { accao: 'login', texto: 'Esta conta já não está ativa. Fala com o escritório.' };
       case 'PAPEL_SEM_ESCRITA': return { accao: 'parar', texto: m || 'A tua conta é só de leitura e não pode fazer o diário.' };
       case 'SEM_PERFIL': return { accao: 'parar', texto: m || 'A tua conta não está ligada a nenhuma pessoa no DOE. Fala com o escritório.' };
-      case 'OBRA_INVALIDA': return { accao: 'parar', obra: true, texto: 'Já não estás nesta obra (ou foi arquivada). Fala com o GP ou com o Diretor de Obra.' };
+      case 'OBRA_INVALIDA': return { accao: 'parar', obra: true, texto: 'Já não estás nesta obra (ou foi arquivada). Fala com o gestor de projeto ou com o Diretor de Obra.' };
       case 'DEMASIADOS_PEDIDOS': return { accao: 'repetir', texto: 'Demasiados pedidos seguidos. Espero ' + (e.retryAfter ? textoEspera(e.retryAfter) : 'um pouco') + ' e tento outra vez.', retryAfter: e.retryAfter || 0 };
       case 'DB_INDISPONIVEL': return { accao: 'repetir', texto: 'O servidor está ocupado. Fica no telemóvel; tento outra vez.', retryAfter: e.retryAfter || 0 };
       case 'MOVEL_POR_INSTALAR': case 'DIARIO_POR_INSTALAR': return { accao: 'repetir', texto: 'O diário ainda está a ser preparado no servidor. Fica no telemóvel; tento mais tarde.', retryAfter: e.retryAfter || 0, longo: true };

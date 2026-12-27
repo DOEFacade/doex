@@ -282,7 +282,7 @@
         }
         erroFoto(x, pr);
       }
-      x.appendChild(el('p', null, 'A linha fica por receber, com esta nota. A GP e o Aprovisionamento vêem-na.'));
+      x.appendChild(el('p', null, 'A linha fica por receber, com esta nota. A Gestão de Projeto e o Aprovisionamento vêem-na.'));
       // o «Guardar» vive no pé da folha (pePedido), sempre à vista acima do teclado (2.ª revisão, 8)
       return x;
     }
@@ -311,8 +311,8 @@
       var ac = (p.linhas || []).filter(function (l) { return pode(l, 'aceitar'); }), rc = (p.linhas || []).filter(function (l) { return pode(l, 'recebi') && !l.problema; });
       if (ac.length) { var a = botao('pri', ac.length > 1 ? 'Aceitar tudo (' + ac.length + ')' : 'Aceitar ' + ac[0].texto, function () { K.fecharFolha(); comando(p, 'aceitar', { linhas: ac.map(function (l) { return l.n; }) }, ac.length > 1 ? pl(ac.length, 'material aceite', 'materiais aceites') : 'Aceite · ' + ac[0].texto); }, 'ok'); a.id = 'b-pm-aceitar'; pe.appendChild(a); }
       else if (rc.length) { var r = botao('pri', 'Recebi tudo o que chegou (' + rc.length + ')', function () { if (entDisponivel()) { abrirGuia(p, rc); return; } K.fecharFolha(); comando(p, 'recebi', { linhas: rc.map(function (l) { return l.n; }) }, pl(rc.length, 'material recebido', 'materiais recebidos')); }, 'ok'); r.id = 'b-pm-recebi'; pe.appendChild(r); }
-      var txt = ac.length ? '✕ numa linha pede o motivo. O DO vê o pedido, mas não decide.'
-        : (rc.length ? 'Desfazer durante 5 s; depois, no próprio pedido.' : ((p.linhas || []).some(function (l) { return l.estado === 'ACEITE'; }) ? '«A caminho», a data e de onde vem marca-os a GP, no computador.' : (P.aberto(p) ? 'À espera da decisão da GP.' : 'Fechado.')));
+      var txt = ac.length ? '✕ numa linha pede o motivo. O Diretor de Obra vê o pedido, mas não decide.'
+        : (rc.length ? 'Desfazer durante 5 s; depois, no próprio pedido.' : ((p.linhas || []).some(function (l) { return l.estado === 'ACEITE'; }) ? '«A caminho», a data e de onde vem marca-os a Gestão de Projeto, no computador.' : (P.aberto(p) ? 'À espera da decisão da Gestão de Projeto.' : 'Fechado.')));
       pe.appendChild(el('small', 'mv-folha-txt mv-folha-txt-0', txt));
     }
     /** Recusar (uma linha pedida) ou cancelar (uma aceite ou a caminho que não vem; revisão de 24 nov): o motivo em frases de um
@@ -780,7 +780,7 @@
       if (P.problemasDe(e).length) campo('Fotos do problema', String(P.problemasDe(e).length));
       if (e.autor && e.autor.eu && ps.length) campo('Envio', P.envioEnt(e).texto);
       cc.appendChild(cs);
-      cc.appendChild(el('p', 'mv-fotos-nota', ve ? 'Uma página sai enquanto não estiver arquivada; depois, só o GP ou o DO a retiram.' : 'Uma guia pode trazer preços: no telemóvel só a vê quem a tirou. Viste o material e não está bem? Usa «Há um problema» na linha.'));
+      cc.appendChild(el('p', 'mv-fotos-nota', ve ? 'Uma página sai enquanto não estiver arquivada; depois, só o gestor de projeto ou o Diretor de Obra a retiram.' : 'Uma guia pode trazer preços: no telemóvel só a vê quem a tirou. Viste o material e não está bem? Usa «Há um problema» na linha.'));
     }
     function peEnt(pe, e) {
       var w = el('div', 'mvb-pilha');

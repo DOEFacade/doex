@@ -223,10 +223,10 @@
   function mensagemBc(e, item) {
     var c = (e && e.code) || '', d = (e && e.details) || {};
     if (c === 'SEM_PAPEL' && d.precisa === 'descartar') return { accao: 'parar', texto: (e && e.message) || 'Anular é de quem registou a sugestão. Para o tirar, descarta-o («Não é do cliente»).' };   // P5: o do GP é o «Não é do cliente»
-    if (c === 'SEM_PAPEL') return { accao: 'parar', texto: d.precisa === 'planeador' ? 'Só o GP e o Diretor de Obra confirmam e resolvem os bloqueios do cliente nesta obra.' : 'Só quem registou (ou o GP e o Diretor de Obra) pode fazer isto.' };
+    if (c === 'SEM_PAPEL') return { accao: 'parar', texto: d.precisa === 'planeador' ? 'Só o gestor de projeto e o Diretor de Obra confirmam e resolvem os bloqueios do cliente nesta obra.' : 'Só quem registou (ou o gestor de projeto e o Diretor de Obra) pode fazer isto.' };
     if (c === 'NAO_EXISTE') return { accao: 'parar', texto: 'Este bloqueio do cliente já não existe nesta obra.' };
     if (c === 'CONTA_EXTERNA') return { accao: 'parar', externa: true, texto: 'Os bloqueios do cliente são só das contas da DOE.' };
-    if (c === 'LIMITE_DIARIO') return { accao: 'parar', texto: 'Chegaste ao limite de ' + (d.max || 20) + ' bloqueios do cliente por dia. Fala com o GP.' };
+    if (c === 'LIMITE_DIARIO') return { accao: 'parar', texto: 'Chegaste ao limite de ' + (d.max || 20) + ' bloqueios do cliente por dia. Fala com o gestor de projeto.' };
     if (c === 'MOVEL_FATIA2_POR_INSTALAR') return { accao: 'repetir', longo: true, texto: 'Os bloqueios do cliente ainda estão a ser preparados no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'TOKEN_DE_AMBITO') return { accao: 'repetir', longo: true, recuada: true, texto: 'Os bloqueios do cliente estão a ser atualizados no servidor. Fica no telemóvel; tento mais tarde.' };
     return T.mensagemTf(e, item);

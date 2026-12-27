@@ -12,7 +12,7 @@
   'use strict';
   var LS = 'doeMovel.avisos', ROTA = '/movel/avisos', MS_ABRIR = 5 * 60 * 1000;
   var TXT = {
-    horas: 'Mapas e férias para validares, das 8h às 20h em dias úteis. Fora dessas horas, chegam de manhã.',
+    horas: 'Mapas e férias para validares, das 8h às 20h em dias úteis. Fora dessas horas, chegam de manhã. Um pedido para abrir o diário de uma obra chega logo.',
     iphone: 'Primeiro põe a DOEX no ecrã principal: toca em ⋯ (ou Partilhar) › «Adicionar ao ecrã principal». Depois abre-a por aí.',
     bloqueado: 'Os avisos da DOEX estão bloqueados neste telemóvel. Liga-os nas definições, em Notificações.',
     falhou: 'Não consegui ligar os avisos. Tenta outra vez com rede.',

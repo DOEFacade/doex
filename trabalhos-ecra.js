@@ -118,7 +118,7 @@
         g.itens.forEach(function (t) { gs.appendChild(linha(t)); });
         v.appendChild(gs);
       });
-      if (x.data.cortado) v.appendChild(el('p', 'mv-folha-txt', 'A mostrar ' + (x.data.trabalhos || []).length + ' de ' + x.data.total + '. ' + (soTelemovel() ? 'Os outros vê-os o GP ou o DO da obra, no computador.' : 'Os outros vêem-se no computador.')));   // a conta só de telemóvel não tem computador (Pessoal, F0)
+      if (x.data.cortado) v.appendChild(el('p', 'mv-folha-txt', 'A mostrar ' + (x.data.trabalhos || []).length + ' de ' + x.data.total + '. ' + (soTelemovel() ? 'Os outros vê-os o gestor de projeto ou o Diretor de Obra, no computador.' : 'Os outros vêem-se no computador.')));   // a conta só de telemóvel não tem computador (Pessoal, F0)
       if (k) { var y = v.querySelector('[data-k="' + k + '"]'); if (y) K.A.focar(y); }
       carregarMinis(v);
     }
@@ -210,7 +210,7 @@
       cel.appendChild(b);
       return a === 'tirar';
     }
-    function notaFotos(cc, tira) { if (tira) cc.appendChild(el('p', 'mv-folha-txt mv-foto-nota', 'Uma foto sai enquanto não estiver arquivada; depois, só o DO ou o GP a retiram.')); }
+    function notaFotos(cc, tira) { if (tira) cc.appendChild(el('p', 'mv-folha-txt mv-foto-nota', 'Uma foto sai enquanto não estiver arquivada; depois, só o Diretor de Obra ou o gestor de projeto a retiram.')); }
     /** Anular pede confirmação (13 nov 2026); depois, o comando segue com o Desfazer de sempre. o: { titulo, texto, botao, fazer }. */
     function folhaConfirmar(o) {
       K.folha({ titulo: o.titulo, sub: o.sub || '', corpo: function (cc) { cc.appendChild(el('p', 'mv-folha-txt mv-folha-txt-0', o.texto)); },
@@ -275,9 +275,9 @@
         p.appendChild(dois);
       } else {
         // quem não planeia (o encarregado), como no protótipo: a nota e «Marcar como feito»; sugerir um bloqueio fica num link
-        p.appendChild(el('p', 'mv-folha-txt', t.bloqueio && t.bloqueio.porConfirmar ? 'O bloqueio fica por confirmar até o DO ou o GP o confirmar.' : 'O dia previsto e os bloqueios planeiam-nos o DO e o GP.'));
+        p.appendChild(el('p', 'mv-folha-txt', t.bloqueio && t.bloqueio.porConfirmar ? 'O bloqueio fica por confirmar até o Diretor de Obra ou o gestor de projeto o confirmar.' : 'O dia previsto e os bloqueios planeiam-nos o Diretor de Obra e o gestor de projeto.'));
         if (pode(t, 'feito')) p.appendChild(botao('', 'Marcar como feito', function () { K.fecharFolha(); marcarFeito(t.id); }, 'ok'));
-        if (pode(t, 'sugerir-bloqueio')) { var sb = bt('mv-link'); sb.appendChild(ic('alerta')); sb.appendChild(document.createTextNode('Está bloqueado? Avisa o DO e o GP')); sb.addEventListener('click', function () { folhaBloquear(t); }); p.appendChild(sb); }
+        if (pode(t, 'sugerir-bloqueio')) { var sb = bt('mv-link'); sb.appendChild(ic('alerta')); sb.appendChild(document.createTextNode('Está bloqueado? Avisa o Diretor de Obra e o gestor de projeto')); sb.addEventListener('click', function () { folhaBloquear(t); }); p.appendChild(sb); }
       }
       if (pode(t, 'planear') && pode(t, 'feito')) { var lf = bt('mv-link'); lf.appendChild(ic('ok')); lf.appendChild(document.createTextNode('Marcar como feito')); lf.addEventListener('click', function () { K.fecharFolha(); marcarFeito(t.id); }); p.appendChild(lf); }
       if (pode(t, 'anular')) { var la = bt('mv-link mv-link-anular'); la.appendChild(ic('lixo')); la.appendChild(document.createTextNode('Registado por engano: anular')); la.addEventListener('click', function () { folhaConfirmar({ titulo: 'Anular este trabalho?', sub: t.texto, texto: 'Sai da lista dos trabalhos em falta. Tens uns segundos para desfazer.', botao: 'Anular o trabalho', fazer: function () { comando(t, 'anular', {}, 'Anulado'); } }); }); p.appendChild(la); }
@@ -352,7 +352,7 @@
     }
     function folhaCorrigirTf(t) {
       folhaCorrigir({ titulo: 'Corrigir', sub: t.texto, rotulo: 'O que falta', texto: t.texto, max: T.LIMITES.texto, podeTexto: pode(t, 'editar-texto'), podeLoc: pode(t, 'localizacao'), loc: t.localizacao, obraId: t.obraId,
-        nota: t.autor && t.autor.eu && !pode(t, 'planear') ? 'Corriges e anulas até 7 dias depois do dia em que registaste. Depois, só o DO ou o GP.' : '',
+        nota: t.autor && t.autor.eu && !pode(t, 'planear') ? 'Corriges e anulas até 7 dias depois do dia em que registaste. Depois, só o Diretor de Obra ou o gestor de projeto.' : '',
         aoGuardar: function (x) {
           var its = [];
           if (x.texto != null) its.push(itemDe(t, 'editar-texto', { texto: x.texto }, { adiarMs: ADIAR }));
@@ -649,7 +649,7 @@
     function podePlanearObra(ob) { var x = T.listaDe(K.cache(), ob); return !!(x && x.data.podePlanear); }
     function zBloq(box) {
       var f = S.form, s = el('section', 'mv-sec'), b = bt('mv-intl'); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(!!f.bloqOn)); b.setAttribute('data-k', 'bloq');
-      var t = el('span', null, 'Está bloqueado'); t.appendChild(el('small', null, f.bloqOn ? (podePlanearObra(f.obraId) ? 'Escolhe quem bloqueia' : 'Fica «bloqueio por confirmar» até o DO ou o GP confirmar') : 'Não dá para fazer por causa de alguém'));
+      var t = el('span', null, 'Está bloqueado'); t.appendChild(el('small', null, f.bloqOn ? (podePlanearObra(f.obraId) ? 'Escolhe quem bloqueia' : 'Fica «bloqueio por confirmar» até o Diretor de Obra ou o gestor de projeto confirmar') : 'Não dá para fazer por causa de alguém'));
       b.appendChild(t); var sw = el('span', 'mv-int'); sw.setAttribute('aria-hidden', 'true'); b.appendChild(sw);
       b.addEventListener('click', function () { f.bloqOn = !f.bloqOn; if (!f.bloqOn) f.bloqQuem = ''; zona('bloq'); desenharBarraForm(); });
       s.appendChild(b);
@@ -723,7 +723,7 @@
       var fs = (it.fotos || []).filter(function (x) { return x.blob || x.prev; });
       if (fs.length) { var mi = el('b', 'mv-minis'); fs.forEach(function (x, i) { var im = el('img'); im.alt = 'Foto ' + (i + 1); im.src = x.prev || urlLocal(x); mi.appendChild(im); }); lista.appendChild(K.rlinha('Foto', mi)); }
       v.appendChild(lista);
-      if (fase === 'feito') { var cm = el('p', 'mv-calmo'); cm.appendChild(ic('ok')); cm.appendChild(document.createTextNode(e.registo && (e.registo.pode || []).indexOf('planear') >= 0 ? 'Planeias o dia ou o bloqueio na lista dos trabalhos.' : 'O DO e o GP planeiam o dia ou o bloqueio.')); v.appendChild(cm); }
+      if (fase === 'feito') { var cm = el('p', 'mv-calmo'); cm.appendChild(ic('ok')); cm.appendChild(document.createTextNode(e.registo && (e.registo.pode || []).indexOf('planear') >= 0 ? 'Planeias o dia ou o bloqueio na lista dos trabalhos.' : 'O Diretor de Obra e o gestor de projeto planeiam o dia ou o bloqueio.')); v.appendChild(cm); }
       var bb = limpar($('barra-tf-env'));
       var bo = bt('mv-btn pri', 'Outro'); bo.id = 'b-tf-outro'; bo.addEventListener('click', function () { var ob = it.obraId, loc = e.loc; S.envio = null; abrirForm(ob, { loc: loc || null, substituir: true }); if (S.form && loc) S.form.locAuto = true; });
       var bf = bt('mv-btn ghost', 'Feito'); bf.id = 'b-tf-feito'; bf.addEventListener('click', function () { S.envio = null; K.irHoje(true); });

@@ -348,6 +348,7 @@
       var ct = el('p', 'fbc-conta'); ct.id = 'fbc-conta'; cc.appendChild(ct);
       // Em que OPs: horas e quantidade feita por OP
       sec(cc, 'Em que OPs');
+      var rs = el('div'); rs.id = 'fbc-resto'; cc.appendChild(rs);
       var wo = el('div', 'fbc-ops'); wo.id = 'fbc-ops';
       f.linhas.forEach(function (l, k) { wo.appendChild(cartaoOp(d, f, l, k)); });
       cc.appendChild(wo);
@@ -383,6 +384,14 @@
       var ct = $('fbc-conta'); if (ct) {
         limpar(ct); var n = F.presentesIds(d, f).length;
         ct.appendChild(document.createTextNode(n + (n === 1 ? ' pessoa' : ' pessoas') + ' × ' + F.h(F.horario(d, f)) + ' h = ')); ct.appendChild(el('b', null, F.h(F.possivel(d, f)) + ' h'));
+      }
+      var rs = $('fbc-resto'), falta = F.restoOp(d, f); if (rs) {
+        limpar(rs);
+        if (falta) {
+          var br = bt('mvb-btn', falta.texto); br.id = 'b-fbc-resto'; br.setAttribute('data-k', 'resto');
+          br.addEventListener('click', function () { var x = F.restoOp(dados(), f); if (!x) return; f.linhas[x.k].horas = x.horas; f.sujo = true; redesenharForm(); var i = $('fbc-h-' + x.k); if (i) i.focus({ preventScroll: true }); });
+          rs.appendChild(br);
+        }
       }
       var av = $('fbc-avisos'); if (av) { limpar(av); F.avisos(d, f).forEach(function (a) { av.appendChild(faixa('ama', 'alerta', a.texto, a.titulo, 'fbc-av-' + a.k)); }); }
       var pe = $('fx-p'); if (pe && folhaDe('fab-form')) { limpar(pe); peForm(pe); }

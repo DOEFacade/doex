@@ -89,7 +89,7 @@
     }
     if (l.estado === 'A_CAMINHO') return { p: 'A caminho', c: 'ama-t', f: prob || ((l.chega ? (l.chega === hoje ? 'chega hoje' : 'chega ' + D.textoDiaCurto(l.chega)) : 'sem data prevista') + (origemTexto(l) ? ' · ' + origemTexto(l) : '')), passo: 2, tom: 'ama' };
     if (l.estado === 'ACEITE') return { p: 'Aceite', c: 'nav-t', f: prob || (l.decidido && l.decidido.nome ? primeiro(l.decidido.nome) + (l.decidido.em ? ', ' + quando(l.decidido.em, hoje) : '') : 'aceite'), passo: 1, tom: '' };
-    return { p: 'Pedido', c: 'neu-t', f: 'à espera da GP' + ((l.pode || []).indexOf('linha-editar') >= 0 ? ' · podes corrigir' : ''), passo: 0, tom: '' };
+    return { p: 'Pedido', c: 'neu-t', f: 'à espera da Gestão de Projeto' + ((l.pode || []).indexOf('linha-editar') >= 0 ? ' · podes corrigir' : ''), passo: 0, tom: '' };
   }
   /** De onde vem uma linha «A caminho» (25 nov 2026, decisão do Pedro; o GP escolhe-a no computador): «Encomenda n.º OCV 26/120 ·
       Vidraria Central» ou «Do stock». Só o n.º e o fornecedor (P13), nunca valores. '' sem origem (marcada antes de 25 nov). */
@@ -156,8 +156,8 @@
   }
   /** «Vai para Ana Pereira, GP da ALC» (sem decisor: à gestão). */
   function textoParaQuem(pq, codigo) {
-    if (!pq) return 'Sem GP nesta obra: o pedido vai à gestão';
-    return 'Vai para ' + pq.nome + ', ' + (pq.papel === 'GP' ? 'GP' : 'chefia da GP') + (codigo ? ' da ' + codigo : '');
+    if (!pq) return 'Sem gestor de projeto nesta obra: o pedido vai à gestão';
+    return 'Vai para ' + pq.nome + ', ' + (pq.papel === 'GP' ? 'gestor de projeto' : 'chefia da Gestão de Projeto') + (codigo ? ' da ' + codigo : '');
   }
 
   // ── O formulário (em memória; sem fotos) ──
@@ -359,7 +359,7 @@
     item.registo = data.registo || null;
     item.avisos = [];
     (data.avisos || []).forEach(function (a) {
-      if (a && a.motivo === 'sem-decisor') item.avisos.push('Esta obra não tem GP nem chefia da GP: o pedido vai à gestão.');
+      if (a && a.motivo === 'sem-decisor') item.avisos.push('Esta obra não tem gestor de projeto nem chefia da Gestão de Projeto: o pedido vai à gestão.');
       if (a && a.campo === 'problema' && a.motivo === 'substituiu') item.avisos.push('Já havia um problema' + (a.valor ? ' dito por ' + primeiro(a.valor) : '') + ' nesta linha: ficou o teu.');   // entrega 2
     });
     var nao = data.naoMudadas || [], ja = nao.filter(function (x) { return x && x.motivo === 'ja'; }), nm = nao.length - ja.length;
@@ -374,7 +374,7 @@
     var c = (e && e.code) || '', d = (e && e.details) || {};
     if (c === 'TRANSICAO_INVALIDA') return { accao: 'conflito', estado: d.estado || '', versao: d.versao, texto: 'Isto já mudou noutro telemóvel ou no computador.' };
     if (c === 'SEM_PAPEL') return { accao: 'parar', texto: (e && e.message) || 'Não podes fazer isto neste pedido.' };
-    if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: 'Já passaram os 7 dias em que quem pediu corrige e desfaz. Agora, só o GP.' };
+    if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: 'Já passaram os 7 dias em que quem pediu corrige e desfaz. Agora, só o gestor de projeto.' };
     if (c === 'TOKEN_DE_AMBITO') return { accao: 'repetir', longo: true, recuada: true, texto: 'Os pedidos de material estão a ser atualizados no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'MATERIAL_POR_INSTALAR') return { accao: 'repetir', longo: true, texto: 'Os pedidos de material ainda estão a ser preparados no servidor. Fica no telemóvel; tento mais tarde.' };
     if (c === 'CONTA_EXTERNA') return { accao: 'parar', externa: true, texto: 'Os pedidos de material são só das contas da DOE.' };

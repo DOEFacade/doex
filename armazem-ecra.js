@@ -233,7 +233,7 @@
       if (barra && !$('v-arm-pedidos').hidden) barra.hidden = !ha;
       if (!ha) return;
       var rs = R.respostas(d.pedidos, S.sel), n = el('p', 'mv-barra-nota'), trava = S.enviando ? 'A enviar…' : !K.online() ? 'Sem rede: envia quando houver' : rs.incompletas ? 'Em «Há só…», diz quantas há (menos do que o pedido)' : !rs.lista.length ? 'Diz o que há de cada material' : '';
-      n.appendChild(el('span', null, trava || 'As Compras e a GP veem a resposta')); if (trava) n.classList.add('falta'); box.appendChild(n);
+      n.appendChild(el('span', null, trava || 'As Compras e a Gestão de Projeto veem a resposta')); if (trava) n.classList.add('falta'); box.appendChild(n);
       var b = bt('mv-btn pri', 'Enviar resposta' + (rs.lista.length ? ' (' + rs.lista.length + ')' : '')); b.id = 'b-arm-responder'; b.setAttribute('aria-disabled', String(!!trava));
       b.addEventListener('click', function () { if (!trava) enviarResposta(rs.lista); });
       box.appendChild(b); K.A.medirBarra();

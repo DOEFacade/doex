@@ -38,7 +38,7 @@
     EM_REVISAO: 'A fase já está à espera de revisão.',
     MUDOU: 'Isto mudou entretanto (no computador ou noutro telemóvel). Revê e envia outra vez.',
     GESTOR: 'Gravas as datas directamente no computador: não precisas de propor.',
-    GP_DA_OBRA: 'És o GP desta obra: gravas as datas directamente no computador.',
+    GP_DA_OBRA: 'És o gestor de projeto desta obra: gravas as datas directamente no computador.',
     SEM_SECTOR: 'A tua ficha não tem departamento: pede à Administração que o preencha.',
     FORA_DO_SECTOR: 'Só quem é do sector desta fase propõe datas para ela.',
     PROPOSTA_PENDENTE: 'Já tens uma proposta de datas à espera de decisão para esta fase.',

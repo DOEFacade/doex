@@ -288,7 +288,7 @@
     if (!a) return '';
     if (a.motivo === 'bc-criado') return 'Ficou também registado nos bloqueios do cliente.';
     if (a.motivo === 'sugestao-descartada') return 'O bloqueio do cliente que vinha com a sugestão saiu.';
-    if (a.campo === 'previsto' && a.motivo === 'sem-papel') return 'O dia previsto fica para o DO ou o GP.';
+    if (a.campo === 'previsto' && a.motivo === 'sem-papel') return 'O dia previsto fica para o Diretor de Obra ou o gestor de projeto.';
     if (a.campo === 'marca') return 'O sítio na planta não ficou marcado: marca-o outra vez na planta.';
     if (a.campo === 'issueId') return 'A Localização já não é desta obra: ficou sem Localização.';
     return '';
@@ -302,15 +302,15 @@
     var c = (e && e.code) || '', d = (e && e.details) || {}, a = (item && item.accao) || '';
     if (c === 'TRANSICAO_INVALIDA' && (d.campo === 'bcId' || d.campo === 'tfId')) return transicaoDoOutro(d, a);
     if (c === 'TRANSICAO_INVALIDA') return { accao: 'conflito', estado: d.estado || '', versao: d.versao, texto: 'Isto já mudou noutro telemóvel.' };
-    if (c === 'SEM_PAPEL') return { accao: 'parar', texto: d.precisa === 'planeador' ? 'Só o GP e o Diretor de Obra planeiam e bloqueiam nesta obra.' : 'Só quem registou (ou o GP e o Diretor de Obra) pode fazer isto.' };
+    if (c === 'SEM_PAPEL') return { accao: 'parar', texto: d.precisa === 'planeador' ? 'Só o gestor de projeto e o Diretor de Obra planeiam e bloqueiam nesta obra.' : 'Só quem registou (ou o gestor de projeto e o Diretor de Obra) pode fazer isto.' };
     if (c === 'DIA_FECHADO') return { accao: 'parar', fechado: true, texto: textoDiaFechado(d, item) };
     if (c === 'TOKEN_DE_AMBITO') return { accao: 'repetir', longo: true, recuada: true, texto: 'Os trabalhos em falta estão a ser atualizados no servidor. Fica no telemóvel; tento mais tarde.' };   // a Edge de antes (recuada): não é um login
     if (c === 'CONTA_EXTERNA') return { accao: 'parar', externa: true, texto: 'Os trabalhos em falta são só das contas da DOE.' };
     if (c === 'NAO_EXISTE') return { accao: 'parar', texto: 'Este trabalho já não existe nesta obra.' };
     if (c === 'FOTOS_DEMAIS') return { accao: 'parar', texto: 'No máximo 3 fotos de cada tipo: tira uma antes de juntar outra.' };
-    if (c === 'LIMITE_DIARIO') return { accao: 'parar', texto: 'Chegaste ao limite de ' + (d.max || 50) + ' trabalhos por dia. Fala com o GP.' };
+    if (c === 'LIMITE_DIARIO') return { accao: 'parar', texto: 'Chegaste ao limite de ' + (d.max || 50) + ' trabalhos por dia. Fala com o gestor de projeto.' };
     if (c === 'MOVEL_FATIA2_POR_INSTALAR') return { accao: 'repetir', longo: true, texto: 'Os trabalhos em falta ainda estão a ser preparados no servidor. Fica no telemóvel; tento mais tarde.' };
-    if (c === 'FOTO_ARQUIVADA') return { accao: 'parar', texto: 'Essa foto já está nos documentos da obra: só o DO ou o GP a retiram.' };
+    if (c === 'FOTO_ARQUIVADA') return { accao: 'parar', texto: 'Essa foto já está nos documentos da obra: só o Diretor de Obra ou o gestor de projeto a retiram.' };
     // liberdade de corrigir (13 nov 2026): o servidor diz porquê; não se repete
     if (c === 'FOTO_RESERVADA') { var ta = Date.parse(d.ate || ''); return { accao: 'repetir', longo: true, reservada: true, texto: (e && e.message) || 'Outro posto está a arquivar esta foto. Tento outra vez daqui a pouco.', retryAfter: isNaN(ta) ? 600 : Math.max(60, Math.min(600, Math.ceil((ta - Date.now()) / 1000) + 1)) }; }   // revisão: um posto arquiva-a agora; repete depois
     if (c === 'SEM_PAPEL' && d.precisa === 'descartar') return { accao: 'parar', texto: (e && e.message) || 'Anular é de quem registou a sugestão. Para o tirar, descarta-o («Não é do cliente»).' };   // P5
@@ -326,9 +326,9 @@
   function textoDiaFechado(d, item) {
     var a = (item && item.accao) || '';
     if (d.motivo === 'foto') return 'Esta foto já não entra: o prazo acabou.';
-    if ((a === 'foto-juntar' && item.papel === 'depois') || a === 'foto-juntar-depois') return 'A foto do depois só entra até 7 dias depois de marcar feito. Depois, só o DO ou o GP.';
-    if (a === 'editar-texto' || a === 'localizacao') return 'Já passaram os 7 dias em que quem registou corrige. Agora, só o DO ou o GP.';
-    return 'Já passaram os 7 dias em que quem registou corrige e desfaz. Agora, só o DO ou o GP.';
+    if ((a === 'foto-juntar' && item.papel === 'depois') || a === 'foto-juntar-depois') return 'A foto do depois só entra até 7 dias depois de marcar feito. Depois, só o Diretor de Obra ou o gestor de projeto.';
+    if (a === 'editar-texto' || a === 'localizacao') return 'Já passaram os 7 dias em que quem registou corrige. Agora, só o Diretor de Obra ou o gestor de projeto.';
+    return 'Já passaram os 7 dias em que quem registou corrige e desfaz. Agora, só o Diretor de Obra ou o gestor de projeto.';
   }
   /** 409 com campo bcId (o bloqueio do cliente a que se queria ligar) ou tfId (o trabalho a ligar): o outro já fechou. Pára,
       sem prender os comandos seguintes do registo (motivo «outro-fechado»), e diz o que fazer. */

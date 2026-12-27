@@ -180,12 +180,12 @@
       cor: o.vermelhos ? 'neg' : 'ama' };
   }
   /** Passa cada campo de um perfil pela função `fn` dele; sem o ficheiro do perfil, o campo não fica. */
-  function porPerfil(d, fn) { ['rh', 'compras', 'comercial', 'datas'].forEach(function (k) { if (!d[k]) return; var x = PERFIS[k] ? PERFIS[k][fn](d[k]) : null; if (x) d[k] = x; else delete d[k]; }); }
+  function porPerfil(d, fn) { ['rh', 'compras', 'comercial', 'datas', 'diarios'].forEach(function (k) { if (!d[k]) return; var x = PERFIS[k] ? PERFIS[k][fn](d[k]) : null; if (x) d[k] = x; else delete d[k]; }); }
   /** A cópia do «Por validar» SEM os Críticos (vão para paraGuardarCriticos, noutra chave) e, do RH, sem quem está ausente
       (rh.js, paraGuardar: o tipo de uma ausência é dado de saúde e não fica escrito no telemóvel). */
   function paraGuardar(contaId, data, lidoEm, limite) {
     var d = data;
-    if (data && typeof data === 'object' && (Object.prototype.hasOwnProperty.call(data, 'criticos') || data.rh || data.compras || data.comercial || data.datas)) {
+    if (data && typeof data === 'object' && (Object.prototype.hasOwnProperty.call(data, 'criticos') || data.rh || data.compras || data.comercial || data.datas || data.diarios)) {
       d = Object.assign({}, data); delete d.criticos;
       porPerfil(d, 'paraGuardar');
     }
@@ -272,7 +272,9 @@
     var f = lista(d.ferias).map(function (x) { return { k: 'f-' + x.id, tipo: 'ferias', id: x.id, titulo: tituloFerias(x), sub: subFerias(x), curto: curtoFerias(x), alerta: !!x.acimaDoSaldo, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
     var m = lista(d.mapas).map(function (x) { return { k: 'm-' + x.versaoId, tipo: 'mapa', id: x.versaoId, titulo: tituloMapa(x), sub: subMapa(x), curto: curtoMapa(x), alerta: false, x: x, comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: x.paradoDetalhe || null }; });
     var ds = d.datas && PERFIS.datas ? PERFIS.datas.itens(d.datas).map(function (y) { var x = y.x; return Object.assign(y, { k: 'd-' + x.id, tipo: 'datas', comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: null }); }) : [];
-    return f.concat(m, ds);
+    // os pedidos para abrir o diário (27 dez 2026, diario-abrir.js) primeiro: há gente em obra à espera
+    var dab = d.diarios && PERFIS.diarios ? PERFIS.diarios.itens(d.diarios).map(function (y) { var x = y.x; return Object.assign(y, { k: 'o-' + x.id, tipo: 'diarios', comErro: !!x.comErro, filaId: x.filaId || '', paradoCode: x.paradoCode || '', paradoDetalhe: null }); }) : [];
+    return dab.concat(f, m, ds);
   }
 
   // ── Os comandos (a fila única da casca, tipo 'val') ──
@@ -327,9 +329,10 @@
     v.mapas = lista(v.mapas).filter(function (m) { return !saiu['m-' + m.versaoId]; }).map(function (m) { return marca('m-' + m.versaoId, m); });
     v.ferias = lista(v.ferias).filter(function (f) { return !saiu['f-' + f.id]; }).map(function (f) { return marca('f-' + f.id, f); });
     if (v.datas) v.datas.lista = lista(v.datas.lista).filter(function (x) { return !saiu['d-' + x.id]; }).map(function (x) { return marca('d-' + x.id, x); });
+    if (v.diarios) v.diarios.lista = lista(v.diarios.lista).filter(function (x) { return !saiu['o-' + x.id]; }).map(function (x) { return marca('o-' + x.id, x); });
     return v;
   }
-  function contagem(d) { return d ? lista(d.mapas).length + lista(d.ferias).length + (d.datas ? lista(d.datas.lista).length : 0) : null; }
+  function contagem(d) { return d ? lista(d.mapas).length + lista(d.ferias).length + (d.datas ? lista(d.datas.lista).length : 0) + (d.diarios ? lista(d.diarios.lista).length : 0) : null; }
 
   // ── O que mudou (o 409) ──
   /** A frase do que mudou num mapa, pelo `actual` do servidor ({ fase, versaoId, versaoN, nivelPendente }) e o que se viu. */

@@ -295,7 +295,7 @@
         x.movimentos.forEach(function (m) { var li = el('li'); li.appendChild(el('b', null, m.texto || '')); var dm = T.diaDe(m.em); li.appendChild(el('small', null, [dm ? D.textoDiaCurto(dm) : '', m.por || ''].filter(Boolean).join(' · '))); ul.appendChild(li); });
         cc.appendChild(ul);
       }
-      if (wf === 'PENDING') nota(cc, (x.estado.efectivo === 'IN_EXECUTION' ? 'A fase está em curso, mas não foi activada na fila de revisão (acontece quando arranca por um documento). ' : 'Esta fase ainda não foi activada. ') + 'Activar faz-se no computador (GP, Direção ou Administração); só depois aparece «Dar por feita».', 'tar-n-pend');
+      if (wf === 'PENDING') nota(cc, (x.estado.efectivo === 'IN_EXECUTION' ? 'A fase está em curso, mas não foi activada na fila de revisão (acontece quando arranca por um documento). ' : 'Esta fase ainda não foi activada. ') + 'Activar faz-se no computador (gestor de projeto, Direção ou Administração); só depois aparece «Dar por feita».', 'tar-n-pend');
       if (wf === 'REJECTED') nota(cc, 'Foi devolvida. Corrige e volta a dar por feita; não é preciso activar.');
       if (mp.darPorFeita === 'ATRIBUIDA_A_OUTRO') nota(cc, T.MENSAGENS.ATRIBUIDA_A_OUTRO);
       if (!rev) {
