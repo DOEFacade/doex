@@ -1,0 +1,31 @@
+/* DOE · Telemóvel — os registos de qualidade da fábrica. Só tokens de estilo.css. */
+.qld-lin { display: flex; align-items: center; gap: var(--e2); min-height: var(--mv-linha); padding: 0 var(--e4); }
+.qld-lin + .qld-lin { border-top: 1px solid var(--filete); }
+.qld-sel { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--e3); min-height: var(--mv-linha); padding: var(--e1) 0; overflow-wrap: break-word; }
+.qld-sel input { flex: none; width: var(--e5); height: var(--e5); margin: 0; accent-color: var(--navy); }
+.qld-sel > span { min-width: 0; }
+.qld-sel b { font-weight: 600; }
+.qld-lin.mau .qld-sel { font-weight: 700; }
+.qld-ver { flex: none; min-height: var(--mv-alvo); padding: 0 var(--e2); border: 0; background: none; color: var(--navy); font: inherit; font-size: var(--mv-fs-sec); font-weight: 600; }
+.qld-op { flex: none; min-height: var(--mv-alvo); padding: 0 var(--e2); border: 1px solid var(--fileteF); border-radius: var(--r-l); background: var(--papel); color: var(--tinta); font: inherit; font-size: var(--mv-fs-sec); }
+.qld-op[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: var(--papel); }
+.qld-lin.mau .qld-op[data-op="x"] { border-color: var(--neg); background: var(--negF); color: var(--neg); font-weight: 700; }
+.qld-txt { margin: 0; padding: 0 var(--e4) var(--e3); font-size: var(--mv-fs-sec); color: var(--t2); }
+.qld-pad { display: grid; gap: var(--e3); padding: 0 var(--e4) var(--e4); }
+.qld-pad input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.qld-foto { display: block; max-width: 100%; max-height: calc(4 * var(--mv-alvo-g)); border-radius: var(--r-l); }
+.qld-foto-b { position: relative; cursor: pointer; }
+.qld-foto-b:focus-within { box-shadow: var(--mv-borda-forte); }
+.qld-corr { padding: var(--e3) var(--e4); }
+.qld-corr + .qld-corr { border-top: 1px solid var(--filete); }
+.qld-corr p { margin: 0 0 var(--e2); font-size: var(--mv-fs-sec); color: var(--t2); }
+.qld-corr-b { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.qld-corpo { display: flex; flex-direction: column; gap: var(--e3); }
+.qld-corpo.com-barra { padding-bottom: var(--e3); }
+.qld-barra { position: sticky; bottom: 0; z-index: 2; padding: var(--e3) 0 calc(var(--e3) + var(--mv-sa-bot)); background: var(--fundo); border-top: 1px solid var(--fileteF); }
+.qld-barra p { margin: 0 0 var(--e2); font-size: var(--mv-fs-sec); color: var(--t2); text-align: center; }
+.qld-per { padding: var(--e3) 0; }
+.qld-per + .qld-per { border-top: 1px solid var(--filete); }
+.qld-per b, .qld-per small { display: block; }
+.qld-per small { font-size: var(--mv-fs-leg); color: var(--t2); }
+.qld-per .qld-foto { margin-top: var(--e2); }

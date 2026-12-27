@@ -16,6 +16,38 @@
     var mau = tipo === 'Peça danificada' ? 'Peça sem danos' : tipo;
     return PONTOS.indexOf(mau) === -1 ? null : PONTOS.map(function (p) { return { nome: p, ok: p !== mau }; });
   }
+  /** O que o PIE em vigor pede a cada módulo (CMOD05): alinhamento em todos e a completa na amostra. null: não há PIE que o peça, e valem os
+      pontos de sempre. A mesma regra do computador (mdlPlano, modulos-obra-dados.js; paridade em qualidade-obra.test.js). */
+  function plano(d, ids) {
+    var pie = d && d.pie, imp = function (k) { return ((pie && pie.impressos) || []).filter(function (i) { return i.k === k; })[0]; }, A = imp('CMOD05A'), C = imp('CMOD05');
+    if (!A && !C) return null;
+    var mont = d.modulos.filter(function (m) { return !m.retirado && m.estado !== 'POR_MONTAR'; }), feitas = pie.completas || [], am = {}, falta = C ? Math.max(0, Math.ceil(mont.length * C.pc / 100) - feitas.length) : 0;
+    var por = mont.filter(function (m) { return m.estado === 'SEM_REGISTO'; }).sort(function (a, b) { return String(a.montadoEm).localeCompare(String(b.montadoEm)) || a.ref.localeCompare(b.ref); });
+    por.slice(0, falta).forEach(function (m) { am[m.id] = true; });
+    var sobra = falta - por.length;
+    var comp = ids.filter(function (id) { return C && (!A || am[id] || feitas.indexOf(id) !== -1 || (!por.some(function (m) { return m.id === id; }) && sobra-- > 0)); });
+    var g = [{ k: 'CMOD05A', ids: ids.filter(function (id) { return comp.indexOf(id) === -1; }), i: A }, { k: 'CMOD05', ids: comp, i: C }].filter(function (x) { return x.ids.length; }), todos = [];
+    [C, A].forEach(function (i) { (i ? i.pontos : []).forEach(function (q) { if (!todos.some(function (y) { return y.t === q.t; })) todos.push({ k: i.k, id: q.id, t: q.t }); }); });
+    return { grupos: g.map(function (x) { return { k: x.k, ids: x.ids, pontos: x.i.pontos }; }), todos: todos };
+  }
+  /** O que se verifica, em linhas: uma por impresso (os da amostra dizem quais são). */
+  function pontosTexto(d, ids) {
+    var pl = plano(d, ids); if (!pl) return [PONTOS.join(' · ')];
+    return pl.grupos.map(function (g) {
+      var refs = pl.grupos.length > 1 && g.k === 'CMOD05' ? d.modulos.filter(function (m) { return g.ids.indexOf(m.id) >= 0; }).map(function (m) { return m.ref; }).join(', ') + ', inspeção completa: ' : '';
+      return refs + g.pontos.map(function (q) { return q.t; }).join(' · ');
+    });
+  }
+  function problemas(d) { var pl = plano(d, []); return pl ? pl.todos.map(function (q) { return q.t; }).concat(['Peça danificada', 'Falta material', 'Outra']) : PROBLEMAS; }
+  /** Os registos de uns módulos: um só sem PIE, um por impresso com PIE (o servidor põe os pontos e a revisão). tipo: '' é conforme. */
+  function registos(d, ids, tipo) {
+    var pl = plano(d, ids), base = tipo ? { accao: 'registar', resultado: 'PROBLEMA', problemaTipo: tipo } : { accao: 'registar', resultado: 'OK' };
+    if (!pl) { var pts = pontos(tipo); return [Object.assign(base, { ids: ids }, pts ? { pontos: pts } : {})]; }
+    return pl.grupos.map(function (g) {
+      var q = tipo ? g.pontos.filter(function (x) { return x.t === tipo; }).map(function (x) { return { k: g.k, id: x.id }; })[0] || pl.todos.filter(function (x) { return x.t === tipo; })[0] : null;
+      return Object.assign({}, base, { ids: g.ids, pieId: d.pie.id, impresso: q ? q.k : g.k }, q ? { ponto: q.id } : {});
+    });
+  }
   /** O que a pessoa viu de cada módulo: o servidor não passa por cima do que mudou entretanto. */
   function visto(d, ids) {
     var de = {}; ((d && d.modulos) || []).forEach(function (m) { if (ids.indexOf(m.id) >= 0) de[m.id] = m.estado + '|' + (m.montadoEm || ''); });
@@ -38,6 +70,11 @@
   }
   function de(cache, obra) { var x = cache && cache.md && cache.md[obra]; return x && x.data ? x : null; }
 
+  /** A inspeção completa ficou feita? Com um problema só se afirma o ponto que falhou: os outros ficam por verificar (pieDaMontagem, movelQualidade.js). */
+  function completa(pie, k) {
+    var i = k.impresso === 'CMOD05' && pie.impressos.filter(function (x) { return x.k === 'CMOD05'; })[0];
+    return !!i && (k.resultado !== 'PROBLEMA' || (!!k.ponto && i.pontos.length < 2));
+  }
   /** O que o servidor disse, com o que ainda está por enviar por cima (cópia; não mexe na original). */
   function comFila(d, fila) {
     if (!d) return null;
@@ -49,7 +86,7 @@
         var m = por[id]; if (!m) return;
         if (k.accao === 'marcar' && m.estado === 'POR_MONTAR') { m.estado = 'SEM_REGISTO'; m.montadoEm = k.data; }
         else if (k.accao === 'desmarcar') { m.estado = 'POR_MONTAR'; m.montadoEm = null; m.problemaTipo = ''; m.problemaNota = ''; }
-        else if (k.accao === 'registar') { m.estado = k.resultado === 'PROBLEMA' ? 'PROBLEMA' : 'CONFORME'; m.problemaTipo = k.problemaTipo || ''; m.problemaNota = k.nota || ''; }
+        else if (k.accao === 'registar') { m.estado = k.resultado === 'PROBLEMA' ? 'PROBLEMA' : 'CONFORME'; m.problemaTipo = k.problemaTipo || ''; m.problemaNota = k.nota || ''; if (c.pie) { c.pie.completas = c.pie.completas.filter(function (x) { return x !== id; }); if (completa(c.pie, k)) c.pie.completas.push(id); } }
         m.porEnviar = true;
       });
     });
@@ -100,6 +137,6 @@
     });
     return r;
   }
-  return { PONTOS: PONTOS, pontos: pontos, visto: visto, VALE: VALE, PROBLEMAS: PROBLEMAS, ESTADOS: ESTADOS, grupo: grupo, ler: ler, comando: comando, porInstalar: porInstalar, tentaDepois: tentaDepois,
+  return { PONTOS: PONTOS, pontos: pontos, plano: plano, pontosTexto: pontosTexto, problemas: problemas, registos: registos, visto: visto, VALE: VALE, PROBLEMAS: PROBLEMAS, ESTADOS: ESTADOS, grupo: grupo, ler: ler, comando: comando, porInstalar: porInstalar, tentaDepois: tentaDepois,
     guardar: guardar, de: de, comFila: comFila, vivos: vivos, resumo: resumo, textoResumo: textoResumo, alcados: alcados, grelha: grelha, lerNumeros: lerNumeros };
 }));

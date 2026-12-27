@@ -355,7 +355,7 @@
     function desenharPlano(c, pe, o, p, voltar) {
       limpar(c); limpar(pe);
       var hoje = p.hoje || '', moveis = p.blocos.filter(function (b) { return b.podeMover; });
-      if (!p.blocos.length) { var n0 = el('p', 'mv-nada', 'Esta OP não tem plano de fabrico a partir de hoje. Planear faz-se no computador.'); n0.id = 'dfb-plano-nada'; c.appendChild(n0); var w0 = el('div', 'mvb-pilha'); w0.appendChild(voltar()); pe.appendChild(w0); pe.hidden = false; return; }
+      if (!p.blocos.length) { var n0 = el('p', 'mv-nada', 'Esta OP não tem dias planeados a partir de hoje. Planear faz-se no computador.'); n0.id = 'dfb-plano-nada'; c.appendChild(n0); var w0 = el('div', 'mvb-pilha'); w0.appendChild(voltar()); pe.appendChild(w0); pe.hidden = false; return; }
       var st = { bloco: '', alvo: '', dia: '', texto: '' };
       secH(c, 'Que bloco mudas?');
       var gb = el('div', 'mv-grupo'); gb.id = 'dfb-plano-blocos'; gb.setAttribute('role', 'radiogroup'); gb.setAttribute('aria-label', 'Bloco do plano');

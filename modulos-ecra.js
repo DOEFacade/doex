@@ -106,6 +106,9 @@
       return true;
     }
 
+    /** Os registos de uma vez (um por impresso do PIE): entram todos na fila antes de se esperar pela rede. */
+    function registar(ob, l, mais, blob) { l.forEach(function (c) { mandar(ob, Object.assign({}, c, mais), blob); }); }
+
     // ── O ecrã do alçado (v-modulos) ──
     function abrir(ob) {
       if (!tem(ob)) { K.toast('Ainda não tenho o alçado desta obra neste telemóvel.'); return; }
@@ -185,23 +188,23 @@
     function btn(cls, txt, fn, k) { var b = bt('mv-btn' + (cls ? ' ' + cls : ''), txt); b.setAttribute('data-k', k); b.addEventListener('click', fn); return b; }
     /** «Tudo conforme» de um toque, ou o problema. acabado: acabou de se marcar (há «Desfazer»). */
     function folhaRegisto(ob, ids, acabado) {
-      var de = P.visto(dados(ob), ids);   // o que se via ao abrir: o que outra pessoa fizer entretanto não se apaga
+      var d = dados(ob), de = P.visto(d, ids);   // o que se via ao abrir (os pontos do PIE também): o que outra pessoa fizer entretanto não se apaga
       K.folha({ titulo: 'Registo de qualidade', sub: (ids.length === 1 ? '1 módulo: ' : ids.length + ' módulos: ') + refs(ob, ids),
         corpo: function (cc) {
-          cc.appendChild(el('p', 'mdm-leg', 'Peça sem danos · Fixações e apertos · Alinhamento e nível · Vedantes e juntas'));
+          P.pontosTexto(d, ids).forEach(function (t) { cc.appendChild(el('p', 'mdm-leg', t)); });
           if (acabado) { var u = bt('mv-link', 'Desfazer a marcação'); u.setAttribute('data-k', 'md-desfazer'); u.addEventListener('click', function () { K.fecharFolha(); mandar(ob, { accao: 'desmarcar', ids: ids, de: de }); K.toast('Marcação anulada.'); }); cc.appendChild(u); }
         },
         pe: function (p) {
           var w = el('div', 'mv-btns');
-          w.appendChild(btn('pri', 'Tudo conforme', function () { K.fecharFolha(); mandar(ob, { accao: 'registar', ids: ids, de: de, resultado: 'OK', pontos: P.pontos('') }); K.toast('Registado.'); }, 'md-ok'));
-          w.appendChild(btn('', 'Tem um problema', function () { K.fecharFolha(); folhaProblema(ob, ids, de); }, 'md-mau'));
+          w.appendChild(btn('pri', 'Tudo conforme', function () { K.fecharFolha(); registar(ob, P.registos(d, ids, ''), { de: de }); K.toast('Registado.'); }, 'md-ok'));
+          w.appendChild(btn('', 'Tem um problema', function () { K.fecharFolha(); folhaProblema(ob, ids, de, d); }, 'md-mau'));
           w.appendChild(btn('', 'Fazer depois', function () { K.fecharFolha(); }, 'md-depois'));
           p.appendChild(w);
         } });
     }
-    function folhaProblema(ob, ids, de) {
+    function folhaProblema(ob, ids, de, d) {
       var f = { ids: ids.length === 1 ? ids.slice() : [], tipo: '', nota: '', foto: null, ocupado: false };
-      var d = dados(ob), lista = P.vivos(d).filter(function (m) { return ids.indexOf(m.id) >= 0; });
+      var lista = P.vivos(d).filter(function (m) { return ids.indexOf(m.id) >= 0; });
       function corpo(cc) {
         K.limpar(cc);
         if (lista.length > 1) {
@@ -209,7 +212,7 @@
           var w = el('div', 'mv-chips'); lista.forEach(function (m) { w.appendChild(chip(m.ref, f.ids.indexOf(m.id) >= 0, function () { var i = f.ids.indexOf(m.id); if (i >= 0) f.ids.splice(i, 1); else f.ids.push(m.id); f.foto = null; corpo(cc); }, 'q-' + m.id)); }); cc.appendChild(w);
         }
         cc.appendChild(el('p', 'mdm-leg', 'O que se passa?'));
-        var ch = el('div', 'mv-chips'); P.PROBLEMAS.forEach(function (t) { ch.appendChild(chip(t, f.tipo === t, function () { f.tipo = t; corpo(cc); }, 'p-' + t)); }); cc.appendChild(ch);
+        var ch = el('div', 'mv-chips'); P.problemas(d).forEach(function (t) { ch.appendChild(chip(t, f.tipo === t, function () { f.tipo = t; corpo(cc); }, 'p-' + t)); }); cc.appendChild(ch);
         var ta = el('textarea', 'mv-campo'); ta.rows = 2; ta.maxLength = 500; ta.placeholder = 'Nota (se precisares)'; ta.setAttribute('aria-label', 'Nota'); ta.setAttribute('data-k', 'md-nota'); ta.value = f.nota; ta.addEventListener('input', function () { f.nota = ta.value; }); cc.appendChild(ta);
         if (f.ids.length === 1 && K.online()) {
           var lab = el('label', 'mv-link', f.foto ? 'Fotografia junta. Trocar' : 'Juntar fotografia'), inp = el('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.className = 'mv-so-leitor'; inp.id = 'mdm-foto'; inp.setAttribute('data-k', 'md-foto');
@@ -224,19 +227,17 @@
             if (f.ocupado) return K.toast('A foto ainda está a preparar.');
             if (!f.ids.length) return K.toast('Escolhe em que módulos está o problema.');
             if (!f.tipo) return K.toast('Escolhe o que se passa.');
-            K.fecharFolha(); gravarProblema(ob, ids, f, de);
+            K.fecharFolha(); gravarProblema(ob, ids, f, de, d);
           }, 'md-guardar'));
           p.appendChild(w);
         } });
     }
-    async function gravarProblema(ob, ids, f, de) {
+    function gravarProblema(ob, ids, f, de, d) {
       var resto = ids.filter(function (id) { return f.ids.indexOf(id) < 0; });
-      if (resto.length) mandar(ob, { accao: 'registar', ids: resto, de: de, resultado: 'OK', pontos: P.pontos('') });
-      var campos = { accao: 'registar', ids: f.ids, de: de, resultado: 'PROBLEMA', problemaTipo: f.tipo }, pts = P.pontos(f.tipo);
-      if (pts) campos.pontos = pts;
-      if (f.nota.trim()) campos.nota = f.nota.trim();
+      var l = resto.length ? P.registos(d, resto, '') : [], maus = P.registos(d, f.ids, f.tipo);
+      if (f.nota.trim()) maus.forEach(function (c) { c.nota = f.nota.trim(); });
       K.toast(f.foto && !K.online() ? 'Sem rede: segue quando houver. Não feches a app, ou a fotografia perde-se.' : 'Problema registado.', { ms: f.foto ? 6000 : 4000 });
-      mandar(ob, campos, f.foto);
+      registar(ob, l, { de: de }); registar(ob, maus, { de: de }, f.foto);
     }
     function folhaModulo(ob, m) {
       var montado = m.estado !== 'POR_MONTAR';
