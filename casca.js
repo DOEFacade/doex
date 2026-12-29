@@ -34,7 +34,7 @@
   var COM = null;                                 // o perfil do Comercial (comercial-ecra.js, 22 dez 2026): vive da leitura do VA (o campo `comercial`), como o RH e as Compras
   var OP = null;                                  // o operário de fábrica (operario-ecra.js, 22 dez 2026): a sua leitura, GET /movel/operario; a quem não é da fábrica nada muda
   var MO = null;                                  // «As minhas ocorrências» (ocorrencias-ecra.js, 24 dez 2026): em todos os perfis; a sua leitura, GET /movel/ocorrencias
-  var QL = null;                                  // os registos de qualidade da fábrica (qualidade-ecra.js, 24 dez 2026): a sua leitura, GET /movel/qualidade
+  var QL = null;                                  // os registos de qualidade da fábrica (qualidade-ecra.js, 24 dez 2026): a sua leitura, GET /movel/qualidade-op
   var AR = null;                                  // o armazém (armazem-ecra.js, 22 dez 2026): conta só de telemóvel; a sua leitura, GET /movel/armazem
   var HE = null;                                  // as peças do Hoje (hoje-ecra.js, 23 dez 2026): «Precisa de ti», «Nesta obra», as linhas dos perfis
   var TA = null;                                  // o separador Tarefas (tarefas-ecra.js, S6, 11 dez 2026); sem ele, ou sem `tarefas` no servidor, fica «Em breve»
@@ -178,7 +178,7 @@
     if (DF && DF.ativo() && !c.externa) DF.ler(!!forcar);   // o Diretor de Fabrico: GET /movel/fabrico/diretor ao lado (403 SEM_PAPEL_FABRICO a quem não é PROD_DIR nem PROD_RESP: fica fora)
     if (OP && OP.ativo()) OP.ler(!!forcar);   // o operário de fábrica (só contas de telemóvel): GET /movel/operario ao lado (403 SEM_FABRICA: fica fora)
     if (AR && AR.ativo()) AR.ler(!!forcar);   // o armazém: GET /movel/armazem ao lado (403 SEM_ARMAZEM: fica fora)
-    if (QL && QL.ativo() && !c.externa) QL.ler(!!forcar);   // a Qualidade: GET /movel/qualidade ao lado (403 SEM_QUALIDADE a quem não é: fica fora)
+    if (QL && QL.ativo() && !c.externa) QL.ler(!!forcar);   // a Qualidade: GET /movel/qualidade-op ao lado (403 SEM_QUALIDADE a quem não é: fica fora)
     if (VA && VA.ativo()) VA.ler(!!forcar);   // «Por validar»: a sua leitura (GET /movel/validar) corre ao lado, com a mesma ocasião
     if (!sessao() || !A.sessaoValida() || !tem('diario') || c.lendo) return;
     if (!forcar && Date.now() - c.lidoMs < MS_RELER) { drenar(false); return; }   // lido há pouco: a fila pode seguir
@@ -450,7 +450,7 @@
     if (c.navCMP && !modoCMP() && CMP.VISTAS.indexOf(c.vista) >= 0) { irHoje(); return; }
     if (c.navCOM && COM.VISTAS.indexOf(c.vista) >= 0 && !vistaViva(c.vista)) { irHoje(); return; }
     if (c.navAR && !modoAR() && AR.VISTAS.indexOf(c.vista) >= 0) { irHoje(); return; }
-    if (QL && QL.VISTAS.indexOf(c.vista) >= 0 && !QL.qualidade()) { irHoje(); return; }
+    if (QL && QL.VISTAS.indexOf(c.vista) >= 0 && !vistaViva(c.vista)) { irHoje(); return; }
     if (modoAR() !== !!c.navAR || modoCOM() !== !!c.navCOM || temAgenda() !== !!c.navAg || modoRH() !== !!c.navRH || modoCMP() !== !!c.navCMP || (modoChefe() || modoOP()) !== !!c.navChefe || modoDF() !== !!c.navDF || modoDP() !== !!c.navDP) desenharNav();
   }
   function desenharNav() {
@@ -1958,7 +1958,7 @@
           par ? [] : [['atual', 'Tentar agora', function () { if (!A.sessaoValida()) { A.pedirLogin('Entra outra vez: o que tens por enviar segue logo a seguir.'); return; } drenar(true); }]], saiu ? null : function () { apagarDaFila(q); });
         return;
       }
-      if (q.tipo === 'tf' || q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'ent' || q.tipo === 'aus' || q.tipo === 'desp' || q.tipo === 'hor' || q.tipo === 'atr' || q.tipo === 'tar' || q.tipo === 'val' || q.tipo === 'fab' || q.tipo === 'dfo' || q.tipo === 'arm') { var E = q.tipo === 'arm' ? AR : q.tipo === 'tf' ? TE : (q.tipo === 'bc' ? BE : (q.tipo === 'pm' || q.tipo === 'ent' ? ME : (q.tipo === 'tar' ? TA : (q.tipo === 'val' ? VA : (q.tipo === 'fab' ? FA : (q.tipo === 'dfo' ? DF : PE)))))); if (!E) return; var L = E.linhaFila(q, c.emCurso && c.atual === q.id); linha(L.ic, L.titulo, L.resumo, L.estado, L.cls, L.acoes, L.apagar ? function () { apagarDaFila(q); } : null); return; }   // os trabalhos em falta e os bloqueios do cliente (trabalhos-ecra.js, bloqueios-ecra.js)
+      if (q.tipo === 'tf' || q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'ent' || q.tipo === 'aus' || q.tipo === 'desp' || q.tipo === 'hor' || q.tipo === 'atr' || q.tipo === 'tar' || q.tipo === 'val' || q.tipo === 'fab' || q.tipo === 'dfo' || q.tipo === 'arm' || q.tipo === 'qop') { var E = q.tipo === 'arm' ? AR : q.tipo === 'qop' ? QL : q.tipo === 'tf' ? TE : (q.tipo === 'bc' ? BE : (q.tipo === 'pm' || q.tipo === 'ent' ? ME : (q.tipo === 'tar' ? TA : (q.tipo === 'val' ? VA : (q.tipo === 'fab' ? FA : (q.tipo === 'dfo' ? DF : PE)))))); if (!E) return; var L = E.linhaFila(q, c.emCurso && c.atual === q.id); linha(L.ic, L.titulo, L.resumo, L.estado, L.cls, L.acoes, L.apagar ? function () { apagarDaFila(q); } : null); return; }   // os trabalhos em falta e os bloqueios do cliente (trabalhos-ecra.js, bloqueios-ecra.js)
       var o = obraDe(q.obraId), parado = q.estado === 'parado', emCurso = c.emCurso && c.atual === q.id;
       var est = parado ? (q.erro || 'Não entrou') : (emCurso ? 'A enviar…' : (!A.sessaoValida() ? 'À espera de entrares' : (!online() ? 'À espera de rede' : (q.erro || 'Na fila'))));
       var acoes;
@@ -1975,7 +1975,7 @@
   }
   function apagarDaFila(q) {
     c.fila = c.fila.filter(function (x) { return x !== q; }); c.apagar[q.id] = true; desenharFila(); desenharHojeSeVisivel();
-    toast(q.tipo === 'arm' ? 'Apagado · ' + (AR ? AR.tituloItem(q) : 'registo do armazém') : q.tipo === 'dfo' ? 'Apagado · ' + (DF ? DF.tituloItem(q).toLowerCase() : 'pedido da OP') : q.tipo === 'fab' ? 'Apagado · ' + (FA ? FA.tituloItem(q).toLowerCase() : 'horas do dia') : q.tipo === 'val' ? 'Apagado · ' + (VA ? VA.tituloItem(q).toLowerCase() : 'decisão') : q.tipo === 'tar' ? 'Apagado · ' + (TA ? TA.tituloItem(q).toLowerCase() : 'tarefa') : q.tipo === 'ent' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItemEnt(q).toLowerCase() : 'entrega') : q.tipo === 'pm' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItem(q).toLowerCase() : 'pedido de material') : q.tipo === 'desp' ? 'Apagado · ' + (self.DoeMovelDesp ? self.DoeMovelDesp.tituloItem(q).toLowerCase() : 'despesa') : (q.tipo === 'hor' || q.tipo === 'atr') ? 'Apagado · ' + (self.DoeMovelHoras ? self.DoeMovelHoras.tituloItem(q).toLowerCase() : 'horas') : q.tipo === 'aus' ? 'Apagado · ' + (self.DoeMovelAus ? self.DoeMovelAus.tituloItem(q).toLowerCase() : 'pedido do Pessoal') : q.tipo === 'tf' ? 'Apagado · ' + (self.DoeMovelTf ? self.DoeMovelTf.tituloItem(q).toLowerCase() : 'trabalho em falta') : (q.tipo === 'bc' ? 'Apagado · ' + (self.DoeMovelBc ? self.DoeMovelBc.tituloItem(q).toLowerCase() : 'bloqueio do cliente') : (q.tipo === 'diario-cmd' ? 'Apagado · ' + D.resumoComandoDiario(q).toLowerCase() : 'Apagado · diário de ' + D.textoDiaMes(q.dia))), { desfazer: function () { delete c.apagar[q.id]; c.fila.push(q); desenharFila(); }, aoFim: function () { if (c.apagar[q.id]) { delete c.apagar[q.id]; apagarItem(q.id); } } });
+    toast(q.tipo === 'qop' ? 'Apagado · ' + (QL ? QL.tituloItem(q) : 'registo de qualidade') : q.tipo === 'arm' ? 'Apagado · ' + (AR ? AR.tituloItem(q) : 'registo do armazém') : q.tipo === 'dfo' ? 'Apagado · ' + (DF ? DF.tituloItem(q).toLowerCase() : 'pedido da OP') : q.tipo === 'fab' ? 'Apagado · ' + (FA ? FA.tituloItem(q).toLowerCase() : 'horas do dia') : q.tipo === 'val' ? 'Apagado · ' + (VA ? VA.tituloItem(q).toLowerCase() : 'decisão') : q.tipo === 'tar' ? 'Apagado · ' + (TA ? TA.tituloItem(q).toLowerCase() : 'tarefa') : q.tipo === 'ent' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItemEnt(q).toLowerCase() : 'entrega') : q.tipo === 'pm' ? 'Apagado · ' + (self.DoeMovelPm ? self.DoeMovelPm.tituloItem(q).toLowerCase() : 'pedido de material') : q.tipo === 'desp' ? 'Apagado · ' + (self.DoeMovelDesp ? self.DoeMovelDesp.tituloItem(q).toLowerCase() : 'despesa') : (q.tipo === 'hor' || q.tipo === 'atr') ? 'Apagado · ' + (self.DoeMovelHoras ? self.DoeMovelHoras.tituloItem(q).toLowerCase() : 'horas') : q.tipo === 'aus' ? 'Apagado · ' + (self.DoeMovelAus ? self.DoeMovelAus.tituloItem(q).toLowerCase() : 'pedido do Pessoal') : q.tipo === 'tf' ? 'Apagado · ' + (self.DoeMovelTf ? self.DoeMovelTf.tituloItem(q).toLowerCase() : 'trabalho em falta') : (q.tipo === 'bc' ? 'Apagado · ' + (self.DoeMovelBc ? self.DoeMovelBc.tituloItem(q).toLowerCase() : 'bloqueio do cliente') : (q.tipo === 'diario-cmd' ? 'Apagado · ' + D.resumoComandoDiario(q).toLowerCase() : 'Apagado · diário de ' + D.textoDiaMes(q.dia))), { desfazer: function () { delete c.apagar[q.id]; c.fila.push(q); desenharFila(); }, aoFim: function () { if (c.apagar[q.id]) { delete c.apagar[q.id]; apagarItem(q.id); } } });
   }
 
   // ── Conta (24 nov 2026; redesenho do Pessoal, direcção A, decisão do Pedro) ──
@@ -2286,6 +2286,7 @@
           && !(x.tipo === 'fab' && (!(FA && FA.disponivel()) || FA.retido(x)))   // o chefe de equipa do Fabrico: sem `fabrico` ficam; com o Desfazer à vista, esperam
           && !(x.tipo === 'dfo' && (!(DF && DF.disponivel()) || DF.retido(x)))   // Paragem e Mudar equipa (Diretor de Fabrico, entrega 2): sem `comandos` ficam; com o Desfazer à vista, esperam
           && !(x.tipo === 'arm' && (!(AR && AR.disponivel()) || AR.retido(x)))   // o armazém: sem os comandos no servidor ficam; com o Desfazer à vista, esperam
+          && !(x.tipo === 'qop' && !(QL && QL.disponivel()))   // os registos de qualidade (28 dez 2026): sem a leitura deles ficam
           && !(x.tipo === 'val' && (!(VA && VA.disponivel()) || VA.retido(x)))   // «Por validar» (entrega 1): sem `validar` ficam; com o Desfazer à vista, esperam
           // revisão (C1): só um DIÁRIO parado faz esperar o diário seguinte do mesmo registo; um comando decide-se pelo estado de agora
           && (x.tipo !== 'diario' || !c.fila.some(function (y) { return y !== x && y.tipo === 'diario' && y.registoId === x.registoId && y.estado === 'parado' && String(y.criadoEm) < String(x.criadoEm); }))
@@ -2294,7 +2295,7 @@
         if (!q || contaId() !== conta) break;
         c.atual = q.id; desenharFilaSeVisivel();
         var tk = A.token();
-        var res = q.tipo === 'arm' ? (AR ? await AR.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'tf' ? (TE ? await TE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'bc' ? (BE ? await BE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'pm' || q.tipo === 'ent' ? (ME ? await ME.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'aus' || q.tipo === 'desp' || q.tipo === 'hor' || q.tipo === 'atr' ? (PE ? await PE.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'tar' ? (TA ? await TA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'val' ? (VA ? await VA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'fab' ? (FA ? await FA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'dfo' ? (DF ? await DF.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'diario-cmd' ? await D.processarComandoDiario(q, deps()) : await D.processarDiario(q, deps())))));
+        var res = q.tipo === 'qop' ? (QL ? await QL.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'arm' ? (AR ? await AR.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'tf' ? (TE ? await TE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'bc' ? (BE ? await BE.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'pm' || q.tipo === 'ent' ? (ME ? await ME.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'aus' || q.tipo === 'desp' || q.tipo === 'hor' || q.tipo === 'atr' ? (PE ? await PE.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'tar' ? (TA ? await TA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'val' ? (VA ? await VA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'fab' ? (FA ? await FA.processar(q) : { estado: 'pendente', mensagem: '' }) : q.tipo === 'dfo' ? (DF ? await DF.processar(q) : { estado: 'pendente', mensagem: '' }) : (q.tipo === 'diario-cmd' ? await D.processarComandoDiario(q, deps()) : await D.processarDiario(q, deps())))));
         c.atual = '';
         if (res.estado === 'entregue' && (q.tipo === 'bc' || q.tipo === 'pm' || q.tipo === 'ent' || q.tipo === 'tf') && contaId() === conta) { marcarEntregue(q); entregouHoje = true; }   // revisão de 3 dez 2026 (C): antes de aoResultado redesenhar o Hoje
         if (res.estado === 'login' && res.revogado && A.token() && A.token() !== tk && repete < 2) { repete++; continue; }   // B2: a palavra-passe mudou a meio: repete com o token novo
@@ -2307,6 +2308,7 @@
         else if (q.tipo === 'fab') { if (FA) await FA.aoResultado(q, res); }   // o chefe de equipa do Fabrico
         else if (q.tipo === 'dfo') { if (DF) await DF.aoResultado(q, res); }   // o Diretor de Fabrico: Paragem e Mudar equipa (entrega 2, fatia 1)
         else if (q.tipo === 'arm') { if (AR) await AR.aoResultado(q, res); }   // o armazém
+        else if (q.tipo === 'qop') { if (QL) await QL.aoResultado(q, res); }   // os registos de qualidade da fábrica
         else if (q.tipo === 'diario-cmd') await aoComandoDiario(q, res);   // anular e tirar uma foto (13 nov 2026)
         else if (c.envio && c.envio.item.id === q.id) {
           c.envio.fase = res.estado === 'entregue' ? 'feito' : (res.estado === 'parar' || res.estado === 'corrigir' ? 'parado' : 'guardado');
@@ -2315,7 +2317,7 @@
         } else if (res.estado === 'entregue') toast('Diário de ' + D.textoDiaMes(q.dia) + (obraDe(q.obraId) ? ' · ' + obraDe(q.obraId).codigo : '') + ': enviado', { ms: 3500 });
         if (res.estado === 'entregue') { c.fila = c.fila.filter(function (x) { return x !== q; }); apagarItem(q.id); c.tentativas = 0; continue; }
         if (res.estado === 'login') { parou = 'login'; talvezLogin({ accao: 'login', texto: res.mensagem, revogado: res.revogado }); break; }
-        if (res.estado === 'pendente') { feitos[q.id] = true; if (q.tipo !== 'diario-cmd') bloqueados[q.registoId] = true; q.erro = res.rede ? '' : (res.mensagem || ''); guardarItem(q); if (res.rede || (res.longo && !res.contrato && q.tipo !== 'tf' && q.tipo !== 'bc' && q.tipo !== 'pm' && q.tipo !== 'ent' && q.tipo !== 'aus' && q.tipo !== 'desp' && q.tipo !== 'hor' && q.tipo !== 'atr' && q.tipo !== 'tar' && q.tipo !== 'val' && q.tipo !== 'fab' && q.tipo !== 'dfo' && q.tipo !== 'arm' && q.tipo !== 'diario-cmd')) { parou = res; break; } parou = parou || res; continue; }   // rede: os outros também falhavam; senão segue para o próximo (um trabalho ou bloqueio com o servidor por preparar ou recuado não prende os diários)
+        if (res.estado === 'pendente') { feitos[q.id] = true; if (q.tipo !== 'diario-cmd') bloqueados[q.registoId] = true; q.erro = res.rede ? '' : (res.mensagem || ''); guardarItem(q); if (res.rede || (res.longo && !res.contrato && q.tipo !== 'tf' && q.tipo !== 'bc' && q.tipo !== 'pm' && q.tipo !== 'ent' && q.tipo !== 'aus' && q.tipo !== 'desp' && q.tipo !== 'hor' && q.tipo !== 'atr' && q.tipo !== 'tar' && q.tipo !== 'val' && q.tipo !== 'fab' && q.tipo !== 'dfo' && q.tipo !== 'arm' && q.tipo !== 'qop' && q.tipo !== 'diario-cmd')) { parou = res; break; } parou = parou || res; continue; }   // rede: os outros também falhavam; senão segue para o próximo (um trabalho ou bloqueio com o servidor por preparar ou recuado não prende os diários)
         feitos[q.id] = true; if (q.tipo === 'diario') bloqueados[q.registoId] = true;   // parado (dia fechado, obra, recusa): fica com o motivo e segue (os outros registos; num trabalho ou bloqueio, também os seguintes dele)
       }
     } finally { c.emCurso = false; c.atual = ''; }
@@ -2382,7 +2384,7 @@
       if (!r) return;
       if (r.tipo === 'diario-rascunho') { if (!r.mexidos || String(r.dia) < limiteRasc) { apagarItem(r.id); return; } c.rascunhos[r.id] = r; return; }   // mais de 7 dias (ou do formato antigo): sai, com as fotos
       if (r.tipo === 'tf-rascunho' || r.tipo === 'bc-rascunho') { rascF.push(r); return; }   // os dos formulários (fecho da 2a): ficam com os ecrãs deles
-      if (r.tipo !== 'diario' && r.tipo !== 'diario-cmd' && r.tipo !== 'tf' && r.tipo !== 'bc' && r.tipo !== 'pm' && r.tipo !== 'ent' && r.tipo !== 'aus' && r.tipo !== 'desp' && r.tipo !== 'hor' && r.tipo !== 'atr' && r.tipo !== 'tar' && r.tipo !== 'val' && r.tipo !== 'fab' && r.tipo !== 'dfo' && r.tipo !== 'arm') return;   // 'tar': os comandos das Tarefas (S6, 11 dez 2026)
+      if (r.tipo !== 'diario' && r.tipo !== 'diario-cmd' && r.tipo !== 'tf' && r.tipo !== 'bc' && r.tipo !== 'pm' && r.tipo !== 'ent' && r.tipo !== 'aus' && r.tipo !== 'desp' && r.tipo !== 'hor' && r.tipo !== 'atr' && r.tipo !== 'tar' && r.tipo !== 'val' && r.tipo !== 'fab' && r.tipo !== 'dfo' && r.tipo !== 'arm' && r.tipo !== 'qop') return;   // 'tar': os comandos das Tarefas (S6, 11 dez 2026)
       // 'ent': a Entrega em obra com a foto da guia (entrega 2, 9 dez 2026)   // 'diario-cmd': anular e tirar uma foto do diário (13 nov 2026); 'aus': os pedidos de férias e faltas (Pessoal, F2, 17 nov 2026); 'desp': as despesas (Pessoal, F3, 23 nov 2026)   // (numa base partilhada, como a dos testes, há também as ocorrências: não são daqui; 'tf' = os trabalhos em falta, 'bc' = os bloqueios do cliente)
       if (r.estado === 'entregue') { apagarItem(r.id); return; }
       c.fila.push(r);
@@ -2439,6 +2441,7 @@
       novoId: function () { return M.novoId(); }, guardarItem: guardarItem, apagarItem: apagarItem, semArmazem: semArmazem,
       fila: function () { return c.fila; }, porNaFila: function (q) { c.fila.push(q); if (PL) PL.naFila(q); }, soltarConflitos: soltarConflitos, tirarDaFila: function (q) { c.fila = c.fila.filter(function (x) { return x !== q; }); }, apagar: c.apagar,
       drenar: drenar, talvezLogin: talvezLogin, largarToastDe: largarToastDe, vista: function () { return c.vista; }, lerLocsAgora: lerLocsAgora, seccao: seccao, rlinha: rlinha, barra20: function (x) { return HE.barra20(x); }, hj: function () { return HE; }, val: function () { return VA; },
+      qldHoje: function (w) { if (QL) QL.cartaoHoje(w); },   // o cartão dos registos de qualidade no Hoje do operário e do armazém (28 dez 2026)
       marcarReler: function () { c.lidoMs = 0; }, pendentesHoje: pendentesHoje, tf: function () { return TE; }, bc: function () { return BE; }, pm: function () { return ME; }, pl: function () { return PL; }, podeReg: podeReg, redesenharHoje: desenharHojeSeVisivel,
       redesenharObras: function () { if (c.vista === 'v-obras' && A.vista() === 'v-obras') desenharObras(); } };   // entrega 2 do DP (15 dez 2026): o estado das obras pelo retrato
   }

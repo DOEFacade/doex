@@ -133,6 +133,7 @@
       if (d && d.ptAntigos) ls.push({ ic: 'camiao', t: d.ptAntigos + ' PT por sair há mais de uma semana', k: 'arm-antigos-h', fn: function () { K.irVista('v-enviar'); } });
       var r = K.hj().resumo({ id: 'arm-avisos', linhas: ls, dados: !!d, certo: certo(), lendo: aLer(), pede: !!(t && t.em) });
       if (r) w.appendChild(r);
+      K.qldHoje(w);
     }
     function cartaoEnviar(d, id, titulo, depois) {
       var seg = S.seg.enviar, l = d.enviar[seg], s = cartao(id, titulo, titulo ? faltam(l, d.nEnviar[seg]) : 0); if (!titulo) s.setAttribute('aria-label', 'Transportes que saem da fábrica');

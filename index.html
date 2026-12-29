@@ -165,10 +165,13 @@
     <section id="v-arm-oc" hidden aria-label="Receber na fábrica"></section>
     <section id="v-arm-pt" hidden aria-label="Enviar da fábrica"></section>
     <section id="v-arm-pedidos" class="mv-pes-sub" hidden aria-label="Material a reservar"></section>
-    <!-- Os registos de qualidade da fábrica (24 dez 2026): o que falta, a lista de um impresso e uma peça (qualidade-ecra.js, qualidade.js) -->
+    <!-- Os registos de qualidade da fábrica (24 dez 2026; por OP e produto desde 28 dez): as OP, uma OP, uma peça, a lista de um impresso, um registo e um momento (qualidade-ecra.js, qualidade.js) -->
     <section id="v-qualidade" class="mv-pes-sub" hidden aria-label="Registos de qualidade"></section>
+    <section id="v-qld-op" class="mv-pes-sub" hidden aria-label="Qualidade de uma OP"></section>
+    <section id="v-qld-peca" class="mv-pes-sub" hidden aria-label="Qualidade de uma peça"></section>
     <section id="v-qld-lista" class="mv-pes-sub" hidden aria-label="Lista de registos"></section>
-    <section id="v-qld-peca" class="mv-pes-sub" hidden aria-label="Registo de uma peça"></section>
+    <section id="v-qld-reg" class="mv-pes-sub" hidden aria-label="Registo de qualidade"></section>
+    <section id="v-qld-mom" class="mv-pes-sub" hidden aria-label="Preencher o registo"></section>
     <!-- «As minhas ocorrências» (24 dez 2026): a lista, em todos os perfis (ocorrencias-ecra.js) -->
     <section id="v-ocorrencias" class="mv-pes-sub" hidden aria-label="As minhas ocorrências"></section>
     <!-- Tarefas (S6, 11 dez 2026; protótipo DOEX-Telemovel-Perfil-Tarefas-Prototipo.html): as fases e as tarefas minhas (tarefas-ecra.js, tarefas.js) -->
@@ -345,6 +348,7 @@
 <script src="operario-ecra.js"></script>
 <script src="armazem.js"></script>
 <script src="armazem-ecra.js"></script>
+<script src="qualidade-op-regras.js"></script>
 <script src="qualidade.js"></script>
 <script src="qualidade-ecra.js"></script>
 <script src="ocorrencias.js"></script>

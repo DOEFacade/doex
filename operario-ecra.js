@@ -95,6 +95,7 @@
       r = K.hj().resumo({ id: 'ope-avisos', linhas: ls, dados: !!d, certo: !!d && !S.falhou && K.online(), lendo: S.lendo, acima: !!d });
       if (d && !n) { r = r || K.hj().cartao('ope-avisos', []); var p = el('p', 'mv-nada vld-msg', !d.trabalha ? 'Hoje não há OP: não é dia de trabalho.' : d.equipa ? 'Sem OP marcada para a tua equipa' + (d.equipaDeHoje ? ' hoje' : '') + ': o chefe diz por onde começar.' : 'Aparece aqui quando estiveres numa equipa.'); p.id = 'ope-op-nada'; r.insertBefore(p, r.firstChild); }
       if (r) w.appendChild(r);
+      K.qldHoje(w);
     }
     // As listas que as linhas abrem: as linhas que estavam no Hoje até 23 dez 2026.
     function abrirLista(k, titulo, corpo) { K.hj().lista({ id: 'ope-' + k, titulo: function () { return titulo; }, foco: 'ope-' + k, corpo: function (cc) { var d = doDia(); return d ? corpo(cc, d) : false; } }); }

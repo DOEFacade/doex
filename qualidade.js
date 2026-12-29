@@ -1,162 +1,144 @@
-/* DOE · Telemóvel — os registos de qualidade da fábrica (24 dez 2026, protótipo aprovado pelo Pedro: qualidade/fabrica.html): a lógica, sem
-   DOM. UMD como operario.js (self.DoeMovelQualidade no browser, require em Node). Quem é da Qualidade, o PIE em vigor de cada obra e em que
-   ponto está cada peça decide-os o servidor (movelQualidade.js). Regras desta página:
-   - a app não sabe que peças estão em fabrico: quem regista escreve os números (ou o que chegou) e a amostra conta sobre o que se juntou;
-   - a peça só sai da lista com todos os pontos exigidos, com visto ou N/A (o servidor confere);
-   - registar precisa de rede; o que está marcado numa peça fica neste telemóvel até se guardar. */
+/* DOE · Telemóvel — os registos de qualidade da fábrica por OP e produto (28 dez 2026, protótipo aprovado pelo Pedro:
+   qualidade/telemovel/index.html): a leitura, a cópia, a fila e o envio, sem DOM. UMD como armazem.js (self.DoeMovelQualidade no browser,
+   require em Node). O que se pede em cada OP e o que falta são as regras de qualidade-op-regras.js (QOP), geradas da app; quem é da
+   Qualidade, do armazém ou operador decide-o o servidor (qualidadeOp.js), que volta a conferir tudo. Regras desta página:
+   - registar não precisa de rede: o registo entra na fila «Por enviar» e conta logo neste telemóvel; aprovar para expedição precisa;
+   - a hora é a do telemóvel acertada pela do servidor (desvio); o pedido leva as duas horas e o servidor só usa a diferença;
+   - o mesmo registo leva sempre o mesmo id: mandado duas vezes, grava-se uma. */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'));
-  else raiz.DoeMovelQualidade = fabrica(raiz.DoeMovelDiario);
-}(typeof self !== 'undefined' ? self : this, function (D) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./diario.js'), require('./qualidade-op-regras.js').QOP);
+  else raiz.DoeMovelQualidade = fabrica(raiz.DoeMovelDiario, typeof QOP !== 'undefined' ? QOP : raiz.QOP);
+}(typeof self !== 'undefined' ? self : this, function (D, Q) {
   'use strict';
-  if (!D) return null;
-  var ROTA = '/movel/qualidade', LS = 'doeMovel.qualidade', LIMITE_COPIA = 400 * 1024, OUTRO = '_outro', POR_LOTE = 400;
-  var ESTADOS = ['POR_FAZER', 'INCOMPLETA', 'CORRIGIR', 'VERIFICAR', 'CONFORME', 'SEM_REPARACAO'];
-  var CODIGOS_RECUSA = ['SEM_QUALIDADE', 'SEM_PERFIL', 'CONTA_EXTERNA', 'PAPEL_SEM_ESCRITA'];
+  if (!D || !Q) return null;
+  var ROTA = '/movel/qualidade-op', LS = 'doeMovel.qualidade', LIMITE_COPIA = 1500 * 1024;
+  var CODIGOS_RECUSA = ['SEM_QUALIDADE', 'SEM_PERFIL', 'CONTA_EXTERNA', 'PAPEL_SEM_ESCRITA'], CODIGOS_LOGIN = ['TOKEN_REVOGADO', 'PASSWORD_ALTERADA_ENTRA_DE_NOVO', 'UNAUTHORIZED', 'TOKEN_DE_AMBITO', 'TOKEN_SEM_ESCRITA', 'CONTA_INEXISTENTE', 'CONTA_INACTIVA'];
   function lista(v) { return Array.isArray(v) ? v : []; }
   function txt(v) { return typeof v === 'string' ? v : ''; }
   function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
-  function pl(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
 
-  // ── O servidor ──
-  function ler(deps) { return D.pedir(deps, 'GET', ROTA); }
-  function percurso(deps, id) { return D.pedir(deps, 'GET', ROTA + '/percurso?id=' + encodeURIComponent(id)); }
-  function comando(deps, corpo) { return D.pedir(deps, 'POST', ROTA, corpo); }
-  function foto(deps, id, n) { return D.pedir(deps, 'POST', ROTA + '/foto', { id: id, n: n }); }
+  // ── Ler ──
+  /** Com cópia, pede só o que chegou depois dela. */
+  function ler(deps, copia) { return D.pedir(deps, 'GET', ROTA + (copia && copia.max ? '?desde=' + copia.max + '&conj=' + encodeURIComponent(copia.conj) : '')); }
   /** O que fazer com uma leitura que falhou: { tipo: 'rede' | 'fora' | 'login' | 'erro', texto }. `fora`: esta conta não tem estes registos. */
   function falha(r) {
     r = r || {};
     if (r.rede) return { tipo: 'rede', texto: '' };
     var c = r.code || '';
-    if (c === 'TOKEN_DE_AMBITO' || c === 'ROUTE_NOT_FOUND' || c === 'NOT_FOUND' || c === 'QUALIDADE_POR_INSTALAR' || CODIGOS_RECUSA.indexOf(c) >= 0 || (r.status === 404 && !c)) return { tipo: 'fora', texto: '' };
+    if (c === 'TOKEN_DE_AMBITO' || c === 'ROUTE_NOT_FOUND' || c === 'NOT_FOUND' || c === 'QUALIDADE_OP_POR_INSTALAR' || CODIGOS_RECUSA.indexOf(c) >= 0 || (r.status === 404 && !c)) return { tipo: 'fora', texto: '' };
     var m = D.mensagemDiario(r);
     if (m.accao === 'login') return { tipo: 'login', texto: m.texto, revogado: !!m.revogado };
     return { tipo: 'erro', texto: 'Não consegui ler os registos de qualidade.' };
   }
-  function limparPontos(l) { return lista(l).filter(function (p) { return obj(p) && txt(p.id) && txt(p.t); }).map(function (p) { return { id: p.id, g: txt(p.g), t: p.t }; }); }
-  function limparReg(r) {
-    if (!obj(r) || !txt(r.id) || ESTADOS.indexOf(r.estado) < 0) return null;
-    return { id: r.id, impresso: txt(r.impresso), nome: txt(r.nome), estado: r.estado, pieId: txt(r.pieId), pieRevisao: txt(r.pieRevisao), exigidos: limparPontos(r.exigidos), pontos: obj(r.pontos) || {}, outro: r.outro === true,
-      nota: txt(r.nota), por: txt(r.por), versao: r.versao, fotos: Number(r.fotos) || 0, em: txt(r.em) };
+  function juntar(evs, novos) { var ids = {}, l = novos.slice(); l.forEach(function (e) { ids[e.id] = true; }); return evs.filter(function (e) { return !ids[e.id]; }).concat(l); }
+  /** A leitura junta à cópia que havia. null se a forma não se conhece. agoraMs: a hora deste telemóvel quando a resposta chegou. */
+  function fundir(r, antes, agoraMs) {
+    if (!obj(r) || !Array.isArray(r.ops) || !Array.isArray(r.evs) || !txt(r.hoje) || Q.QUEM.indexOf(r.quem) < 0 || (r.so && !antes)) return null;
+    var d = Date.parse(r.agora) - agoraMs;
+    return { hoje: r.hoje, quem: r.quem, tudo: r.tudo === true, conj: txt(r.conj), max: Number(r.max) || 0, desvio: isFinite(d) ? d : 0, impressos: lista(r.impressos), evs: juntar(antes ? (r.so ? antes.evs : antes.evs.filter(function (e) { return e.seq > r.max; })) : [], r.evs),   // o que entrou depois de o servidor ler (comEv) não se perde
+      ops: r.ops.filter(function (o) { return obj(o) && txt(o.n); }).map(function (o) { return Object.assign({}, o, { num: txt(o.num), obra: txt(o.obra), desc: txt(o.desc), pecas: lista(o.pecas), pie: obj(o.pie) }); }) };
   }
-  /** A cópia de uma leitura: só o que a página usa. null se a forma não se conhece. */
-  function fundir(r) {
-    if (!obj(r) || !Array.isArray(r.obras) || !txt(r.hoje)) return null;
-    return { hoje: r.hoje, obras: r.obras.filter(function (o) { return obj(o) && txt(o.id); }).map(function (o) {
-      var p = obj(o.pie);
-      return { id: o.id, codigo: txt(o.codigo), nome: txt(o.nome), contagem: obj(o.contagem) || {}, registos: lista(o.registos).map(limparReg).filter(Boolean).sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt', { numeric: true }); }),
-        pie: p ? { id: txt(p.id), revisao: txt(p.revisao), impressos: lista(p.impressos).filter(obj).map(function (i) { return { k: txt(i.k), cod: txt(i.cod), nome: txt(i.nome), pc: Number(i.pc) || 0, pontos: limparPontos(i.pontos) }; }) } : null };
-    }) };
-  }
+  /** Um registo que o servidor acabou de gravar entra logo na cópia; a leitura seguinte traz os dos outros (o max não avança aqui). */
+  function comEv(d, ev) { return obj(ev) && txt(ev.id) ? Object.assign({}, d, { evs: juntar(d.evs, [ev]) }) : d; }
   function paraGuardar(contaId, data) { var t = JSON.stringify({ contaId: String(contaId), data: data }); return t.length <= LIMITE_COPIA ? t : ''; }
   function deGuardado(texto, contaId) {
     var o = null; try { o = JSON.parse(texto || 'null'); } catch (e) { o = null; }
-    return o && o.contaId === String(contaId) ? fundir(o.data) : null;
+    var d = o && o.contaId === String(contaId) && obj(o.data);
+    return d && Array.isArray(d.ops) && Array.isArray(d.evs) && Array.isArray(d.impressos) && Q.QUEM.indexOf(d.quem) >= 0 ? d : null;   // a cópia de antes de 28 dez 2026 tinha outra forma: não serve
+  }
+  /** O dia, pela hora acertada pelo servidor. */
+  function diaDe(ms) { var x = new Date(ms), z = function (n) { return ('0' + n).slice(-2); }; return x.getFullYear() + '-' + z(x.getMonth() + 1) + '-' + z(x.getDate()); }
+  /** As regras com o que está neste telemóvel: o que o servidor deu e o que ainda está na fila (menos o que ele recusou). */
+  function motor(d, fila, agoraMs) {
+    var ids = {}; d.evs.forEach(function (e) { ids[e.id] = true; });
+    var pe = lista(fila).filter(function (q) { return q.estado !== 'parado' && q.ev && !ids[q.id]; }).map(function (q) { return Object.assign({}, q.ev, { pe: true }); });
+    return Q.criar({ revs: Q.revisoes(d.impressos), evs: d.evs.concat(pe), ops: d.ops, hoje: diaDe(agoraMs + d.desvio), quem: d.quem, tudo: d.tudo });
   }
 
-  // ── O que falta ──
-  function obraDe(d, id) { return (d ? d.obras : []).filter(function (o) { return o.id === id; })[0] || null; }
-  function regDe(d, id) { var r = null; (d ? d.obras : []).forEach(function (o) { o.registos.forEach(function (x) { if (x.id === id) r = x; }); }); return r; }
-  function impressoDe(o, k) { return ((o && o.pie && o.pie.impressos) || []).filter(function (i) { return i.k === k; })[0] || null; }
-  function eMaterial(k) { return k !== 'CMOD06'; }
-  /** O que está por fazer num impresso: { pend, incompletas, porFazer, exige (quantas o PIE pede do que se juntou), falta, amostra: {id: true} }.
-      A 100% são todas. Abaixo disso conta-se sobre o que se juntou aqui; as incompletas já começaram e contam. */
-  function situacao(o, k) {
-    var i = impressoDe(o, k), pend = (o ? o.registos : []).filter(function (r) { return r.impresso === k && (r.estado === 'POR_FAZER' || r.estado === 'INCOMPLETA'); });
-    var inc = pend.filter(function (r) { return r.estado === 'INCOMPLETA'; }), por = pend.filter(function (r) { return r.estado === 'POR_FAZER'; }), ct = obj(o && o.contagem[k]) || {};
-    var pc = i ? i.pc : 0, total = Math.max(Number(ct.total) || 0, pend.length), exige = pc >= 100 ? total : Math.ceil(total * pc / 100), am = {};
-    var falta = Math.min(por.length, Math.max(0, exige - (Number(ct.comecadas) || 0)));
-    por.slice(0, falta).forEach(function (r) { am[r.id] = true; });
-    return { imp: i, pc: pc, pend: inc.concat(por), total: total, exige: exige, falta: falta + inc.length, amostra: am };
+  // ── A fila ──
+  /** Um registo para a fila. q: o que as regras receberam (com o id e a hora acertada); ev: o que devolveram; fotos: [{ campo, blob, … }].
+      titulo e resumo: como se lê em «Por enviar». ras: o que estava escrito, para o reabrir se o servidor o recusar. */
+  function item(q, ev, o) {
+    var corpo = {}; ['id', 'op', 'd', 'r', 'm', 'k', 'val', 'nota', 'col', 'nul', 'pecas', 'viu', 'rev', 'pie'].forEach(function (k) { if (q[k] !== undefined && q[k] !== false && q[k] !== '') corpo[k] = q[k]; });
+    return { id: q.id, tipo: 'qop', estado: 'a-enviar', contaId: o.contaId, contaNome: o.contaNome || '', registoId: q.op, criadoEm: o.agora.toISOString(), corpo: corpo, ev: Object.assign({}, ev, { nome: o.contaNome || '' }), ras: o.ras || null, titulo: o.titulo, resumo: o.resumo, erro: '',
+      fotos: lista(o.fotos).map(function (f, i) { return { n: i + 1, campo: f.campo, tamanho: f.tamanho, sha256: f.sha256, tipo: f.tipo, blob: f.blob }; }) };
   }
-  function comEstado(o, e) { return (o ? o.registos : []).filter(function (r) { return r.estado === e; }); }
-  function feitas(o) { return (o ? o.registos : []).filter(function (r) { return r.estado === 'CONFORME' || r.estado === 'SEM_REPARACAO'; }).sort(function (a, b) { return b.em.localeCompare(a.em); }); }
-  function faltaObra(o) {
-    var n = comEstado(o, 'CORRIGIR').length + comEstado(o, 'VERIFICAR').length;
-    ((o && o.pie && o.pie.impressos) || []).forEach(function (i) { n += situacao(o, i.k).falta; });
-    return n;
+  function corpoDe(q, agora) {
+    var c = Object.assign({}, q.corpo, { em: q.criadoEm, agora: agora.toISOString() });
+    if (q.fotos.length) c.fotos = q.fotos.map(function (f) { return { n: f.n, campo: f.campo, tamanho: f.tamanho, sha256: f.sha256, tipo: f.tipo }; });
+    return c;
   }
-  function faltaTotal(d) { return (d ? d.obras : []).reduce(function (a, o) { return a + faltaObra(o); }, 0); }
-  function pede(pc) { return pc >= 100 ? 'Todas as peças' : 'Amostra de ' + pc + '%'; }
-  /** A frase por baixo do título da lista, sem inventar: o que o PIE pede do que se juntou. */
-  function fraseLista(s, k) {
-    var pecas = eMaterial(k) ? ['registo', 'registos'] : ['peça', 'peças'];
-    if (!s.total) return '';
-    if (s.pc >= 100) return 'O PIE pede todas.';
-    return 'O PIE pede ' + s.pc + '%: ' + pl(s.exige, pecas[0], pecas[1]) + ' de ' + s.total + ' que juntaste aqui.' + (s.falta ? '' : ' Já está: o resto é opcional.');
+  /** O que fazer com um registo que não entrou: { accao: 'repetir' | 'parar' | 'login', texto }. */
+  function mensagem(x) {
+    var c = x.code || '', s = x.status || 0;
+    if (x.rede || CODIGOS_LOGIN.indexOf(c) >= 0 || s === 401 || s === 429) return D.mensagemDiario(x);
+    if (c === 'QUALIDADE_OP_POR_INSTALAR' || c === 'ROUTE_NOT_FOUND' || (s === 404 && !c)) return { accao: 'repetir', longo: true, texto: 'Os registos de qualidade ainda estão a ser preparados no servidor. Fica no telemóvel; tento mais tarde.' };
+    if (s >= 500 || !s) return { accao: 'repetir', texto: 'O servidor não respondeu bem. Fica no telemóvel; tento outra vez.', retryAfter: x.retryAfter || 0 };
+    return { accao: 'parar', texto: x.message || 'O servidor não aceitou este registo.' };
+  }
+  function doMeio(m) { return { estado: m.accao === 'login' ? 'login' : m.accao === 'parar' ? 'parar' : 'pendente', mensagem: m.texto, rede: !!m.rede, retryAfter: m.retryAfter || 0, revogado: !!m.revogado, longo: !!m.longo }; }
+  function semRede(deps) { return doMeio(D.mensagemDiario({ rede: true, online: deps.online ? deps.online() : true })); }
+  /** Manda um registo e as fotografias dele. aoGravado(ev): o servidor já o tem (as fotografias seguem depois). */
+  async function processar(q, deps, aoGravado) {
+    if (deps.contaId && q.contaId !== deps.contaId()) return { estado: 'alheio', mensagem: 'Isto é de ' + (q.contaNome || 'outra conta') + '; só essa conta o pode enviar.' };
+    if (deps.online && deps.online() === false) return semRede(deps);
+    for (var volta = 0; volta < 3; volta++) {
+      q.tentou = true; await deps.guardar(q);
+      var x = await D.pedir(deps, 'POST', ROTA, corpoDe(q, new Date()));   // outra vez o mesmo id: a mesma resposta, com endereços de envio novos
+      if (!x.ok) {
+        if (x.rede && x.online === false) q.tentou = !!q.entrou;
+        var m = mensagem(x); q.erro = m.texto; if (m.accao === 'parar') q.estado = 'parado';
+        await deps.guardar(q); return doMeio(m);
+      }
+      q.erro = ''; q.entrou = true; await deps.guardar(q); if (aoGravado) aoGravado(x.data.ev);
+      var ups = lista(x.data.uploads), i, f, put, cf;
+      for (i = 0; i < ups.length; i++) {
+        f = q.fotos.filter(function (y) { return y.n === ups[i].n; })[0]; if (!f || !f.blob) continue;
+        try { put = await deps.fetch(ups[i].uploadUrl, { method: 'PUT', headers: { 'Content-Type': f.tipo }, body: f.blob }); } catch (e) { return semRede(deps); }
+        if (!put.ok) break;
+        cf = await D.pedir(deps, 'POST', ROTA + '/foto', { id: q.id, n: f.n });
+        if (!cf.ok) { m = mensagem(cf); if (cf.code === 'IMAGEM_NAO_ENVIADA' || cf.code === 'IMAGEM_INVALIDA') break; return m.accao === 'parar' ? { estado: 'pendente', mensagem: m.texto } : doMeio(m); }
+      }
+      if (i >= ups.length) { q.estado = 'entregue'; await deps.guardar(q); return { estado: 'entregue' }; }
+    }
+    return { estado: 'pendente', mensagem: 'O envio da fotografia falhou; tento outra vez.' };
+  }
+  /** Aprovar para expedição: só com rede, e vale a hora do servidor. */
+  function aprovar(deps, q) { var t = new Date().toISOString(); return D.pedir(deps, 'POST', ROTA, { id: q.id, op: q.op, d: 'op', r: q.op, m: 'apr', k: 'u', pecas: q.pecas, viu: q.viu, em: t, agora: t }); }
+  function verFoto(deps, id, n) { return D.pedir(deps, 'GET', ROTA + '/foto?id=' + encodeURIComponent(id) + '&n=' + n); }
+
+  // ── O código lido ──
+  /** As peças que um código escrito ou lido pode ser: [{ n (a OP), p }]. O código certo primeiro; senão, uma peça cujo número está dentro do
+      que se leu (uma etiqueta com mais do que o número), se for uma só. */
+  function procurar(R, texto) {
+    var t = Q.cod(texto), l = []; if (!t) return l;
+    R.X.ops.forEach(function (o) { R.op(o.n).pecas.forEach(function (p) { l.push({ n: o.n, p: p }); }); });
+    var certo = l.filter(function (x) { return x.p === t; }); if (certo.length) return certo;
+    var dentro = l.filter(function (x) { var i = t.indexOf(x.p), a = t.charAt(i - 1), z = t.charAt(i + x.p.length); return i >= 0 && x.p.length > 3 && !/[A-Z0-9]/.test(a) && !/[A-Z0-9]/.test(z); });
+    return dentro.length === 1 ? dentro : [];
   }
 
-  // ── Os números das peças ──
-  /** «C.01-4559 a 4567, 4570» → { pecas: [{ tipo, numero }], fora: [o que não se percebeu] }. O tipo segue de um número para o seguinte. */
-  function lerPecas(texto) {
-    var r = { pecas: [], fora: [] }, visto = {}, tipo = '';
-    String(texto || '').replace(/(\d)\s*(?:\ba\b|–)\s*(?=[A-Za-z0-9.]*-?\d)/gi, '$1~').split(/[\s,;]+/).forEach(function (b) {
-      if (!b) return;
-      var p = b.split('~').map(function (s) { var i = s.lastIndexOf('-'); return i < 0 ? { t: '', n: s } : { t: s.slice(0, i).toUpperCase(), n: s.slice(i + 1) }; }), a = p[0], z = p[1] || null;
-      if (p.length > 2 || !/^\d{1,8}$/.test(a.n) || !/^[A-Za-z0-9.]{0,12}$/.test(a.t) || (z && (!/^\d{1,8}$/.test(z.n) || (z.t && z.t !== a.t)))) { r.fora.push(b.replace(/~/g, ' a ')); return; }
-      if (a.t) tipo = a.t;
-      var de = +a.n, ate = z ? +z.n : de;
-      if (ate < de || ate - de >= POR_LOTE) { r.fora.push(b.replace('~', ' a ')); return; }
-      for (var i = de; i <= ate; i++) { var n = String(i); while (n.length < a.n.length) n = '0' + n; var ref = tipo + '-' + n; if (!visto[ref]) { visto[ref] = true; r.pecas.push({ tipo: tipo, numero: n }); } }
-    });
-    return r;
+  // ── O momento que se está a preencher ──
+  /** Pode guardar-se? { rot, ok, aviso }. v: { val, val0, nota, foto (há fotografia do que está mal), col, nv, k, re, pe (as peças que saem) }. */
+  function barra(m, v, hoje, o) {
+    var c = Q.conta(m, v.val, hoje), pt = function (i) { return i.x.tp === 'ponto'; }, mudou = !!v.col || !!v.nv || JSON.stringify(v.val) !== v.val0, soP = c.f.length > 0 && c.f.every(pt), sai = o && o.sai && !v.k;
+    function r(rot, ok, aviso) { return { rot: rot, ok: ok, aviso: aviso, mal: c.x.length, tudo: ok && !c.x.length && c.f.length > 0 }; }
+    if (sai && !o.podem) return r('Guardar', false, 'Ainda não há peças aprovadas para sair.');
+    if (sai && !v.pe.length) return r('Guardar', false, 'Escolhe as peças que saem.');
+    if (Q.soNA(m, v.val)) return r('Guardar', false, 'Nenhum ponto foi verificado.');
+    if (c.x.length) {
+      var t = 'Guardar por corrigir (' + c.x.length + ')', semCod = c.f.some(function (i) { return i.x.tp === 'cod'; });
+      if (c.dig.length) return r(t, false, 'Escreve um número em «' + c.dig[0].x.t + '».');
+      if (semCod) return r(t, false, 'Falta a peça.');
+      if (!v.nota.trim()) return r(t, false, 'Escreve o que está mal ou o que se fez.');
+      if (!v.foto && c.x.some(pt)) return r(t, false, 'Junta uma fotografia.');
+      return r(t, true, 'Fica por corrigir, e verifica-se de novo.' + (c.f.length ? ' ' + Q.pl(c.f.length, 'campo fica por preencher.', 'campos ficam por preencher.') : ''));
+    }
+    if (c.dig.length) return r(v.re ? 'Corrigido e verificado' : 'Guardar', false, 'Escreve um número em «' + c.dig[0].x.t + '».');
+    if (v.k && !mudou) return r(v.re ? 'Corrigido e verificado' : 'Guardar', false, 'Nada mudou.');
+    if (soP && c.f.length === c.pt) return r('Tudo conforme', true, '«Tudo conforme» põe o visto em todos.');
+    if (c.f.length) return r(v.re ? 'Corrigido e verificado' : 'Guardar', false, 'Falta: ' + c.f.slice(0, 2).map(function (i) { return Q.primeira(i.x.t); }).join(', ') + (c.f.length > 2 ? ' e mais ' + (c.f.length - 2) : '') + '.');
+    return r(v.re ? 'Corrigido e verificado' : 'Guardar', true, v.re ? 'Tudo corrigido.' : '');
   }
-
-  // ── Uma peça ──
-  /** Os pontos de um registo: os da revisão com que começou; por começar, os do PIE em vigor. */
-  function pontosDe(o, r) { if (r.pieId) return r.exigidos; var i = impressoDe(o, r.impresso); return i ? i.pontos : []; }
-  function grupos(l) { var g = [], ult = null; l.forEach(function (p) { if (!ult || ult.g !== p.g) { ult = { g: p.g, l: [] }; g.push(ult); } ult.l.push(p); }); return g; }
-  /** O que o ecrã mostra de uma peça. A verificar de novo só se vê o que estava para corrigir. */
-  function ficha(o, r) {
-    var todos = pontosDe(o, r), re = r.estado === 'VERIFICAR';
-    return { re: re, pontos: re ? todos.filter(function (p) { return r.pontos[p.id] === 'x'; }) : todos };
-  }
-  /** As marcas com que a peça abre: { <ponto>: 'c' | 'na' | 'x', _outro: 'x' }. */
-  function marcasDe(r) { var v = {}; if (r.estado === 'VERIFICAR') return v; Object.keys(r.pontos).forEach(function (k) { v[k] = r.pontos[k]; }); if (r.outro) v[OUTRO] = 'x'; return v; }
-  function conta(f, vis) {
-    var n = f.pontos.filter(function (p) { return vis[p.id] === 'c' || vis[p.id] === 'na'; }).length, x = f.pontos.filter(function (p) { return vis[p.id] === 'x'; }).length + (vis[OUTRO] === 'x' ? 1 : 0);
-    return { n: n, x: x, tot: f.pontos.length };
-  }
-  function botao(f, vis) {
-    var c = conta(f, vis);
-    return c.x ? 'Marcar para corrigir (' + c.x + ')' : f.re ? 'Corrigido e verificado' : !c.n ? 'Tudo conforme' : c.n === c.tot ? 'Guardar' : 'Guardar (' + c.n + ' de ' + c.tot + ' vistos)';
-  }
-  /** O que ainda impede de guardar ('' = nada). temFoto: há uma fotografia nova, ou a peça já tinha uma. */
-  function falta(vis, nota, temFoto) { if (vis[OUTRO] === 'x' && !String(nota || '').trim()) return 'Escreve o que está mal'; return Object.keys(vis).some(function (k) { return vis[k] === 'x'; }) && !temFoto ? 'Junta uma fotografia' : ''; }
-  function nota(f, vis, fal) { var c = conta(f, vis); return c.x ? fal || 'Depois de corrigida, volta para verificar' : f.re ? '' : !c.n ? '«Tudo conforme» põe o visto em todos' : c.n < c.tot ? 'A peça fica por fazer até ter todos os pontos' : ''; }
-  /** Os campos do comando «registar» de uma peça. Sem nada marcado, «Tudo conforme» põe o visto em todos; a verificar, o que não se voltou a apontar está corrigido. */
-  function corpoRegistar(f, vis, txtNota) {
-    var c = conta(f, vis), p = {}, todas = f.re || (!c.n && !c.x);
-    f.pontos.forEach(function (x) { var v = vis[x.id] || (todas ? 'c' : ''); if (v) p[x.id] = v; });
-    var o = { pontos: p, outro: vis[OUTRO] === 'x' }; if (String(txtNota || '').trim()) o.nota = String(txtNota).trim();
-    return o;
-  }
-  /** Um registo por começar prende-se ao PIE em vigor: as marcas dadas noutra revisão não valem nesta. */
-  function pieMudou(o, r, pieId) { return !r.pieId && !!(o && o.pie) && !!pieId && pieId !== o.pie.id; }
-  function nomesMal(o, r) { var l = pontosDe(o, r).filter(function (p) { return r.pontos[p.id] === 'x'; }).map(function (p) { return p.t; }); if (r.nota) l.push(r.nota); else if (r.outro) l.push('Outra coisa'); return l.join(', '); }
-  function subFeita(o, r) {
-    if (r.estado === 'SEM_REPARACAO') return 'Sem reparação';
-    var na = Object.keys(r.pontos).filter(function (k) { return r.pontos[k] === 'na'; }).length;
-    return 'Conforme' + (na ? ' (' + na + ' N/A)' : '');
-  }
-  /** O que se diz depois de guardar. estado: o que o servidor devolveu. */
-  function dito(nome, estado, f, corpo) {
-    if (estado === 'CORRIGIR') return nome + ': marcada para corrigir';
-    if (estado === 'INCOMPLETA') { var fal = f.pontos.length - Object.keys(corpo.pontos).length; return nome + (f.re ? ': corrigida. Ainda há pontos por ver' : ': incompleta, ' + (fal === 1 ? 'falta 1 ponto' : 'faltam ' + fal + ' pontos')); }
-    if (estado === 'VERIFICAR') return nome + ': falta verificar de novo';
-    if (estado === 'SEM_REPARACAO') return nome + ': sem reparação';
-    if (estado !== 'CONFORME') return nome + ': registo guardado';   // sem estado conhecido nunca se diz «conforme»
-    return nome + (f.re ? ': corrigida e verificada' : ': conforme');
-  }
-  var ACCOES = { FABRICA_JUNTA: 'Entrou na lista', FABRICA_CONFORME: 'Conforme', FABRICA_INCOMPLETA: 'Incompleta', FABRICA_CORRIGIR: 'Para corrigir', FABRICA_CORRIGIDA: 'Já está corrigida', FABRICA_SEM_REPARACAO: 'Sem reparação', FABRICA_RETIRADA: 'Tirada da lista' };
-  function linhasPercurso(per) {
-    return lista(per).filter(obj).map(function (e) {
-      var mal = lista(e.pontos).filter(function (p) { return p.v === 'x'; }).map(function (p) { return p.nome; }), v = lista(e.pontos).filter(function (p) { return p.v === 'c' || p.v === 'na'; }).length;
-      var sub = e.accao === 'FABRICA_INCOMPLETA' ? v + ' de ' + e.pontos.length + ' pontos vistos' : e.accao === 'FABRICA_CORRIGIR' ? mal.concat(e.nota ? [e.nota] : []).join(', ') : e.accao === 'FABRICA_CORRIGIDA' ? txt(e.nota) : '';
-      return { titulo: ACCOES[e.accao] || 'Registo', sub: sub, quem: [txt(e.nome), txt(e.pieRevisao)].filter(Boolean).join(' · '), em: txt(e.em), fotos: lista(e.fotos) };
-    }).reverse();
-  }
-  return { ROTA: ROTA, LS: LS, OUTRO: OUTRO, POR_LOTE: POR_LOTE, pl: pl, ler: ler, percurso: percurso, comando: comando, foto: foto, falha: falha, fundir: fundir, paraGuardar: paraGuardar, deGuardado: deGuardado, obraDe: obraDe, regDe: regDe, impressoDe: impressoDe,
-    eMaterial: eMaterial, situacao: situacao, comEstado: comEstado, feitas: feitas, faltaObra: faltaObra, faltaTotal: faltaTotal, pede: pede, fraseLista: fraseLista, lerPecas: lerPecas, pontosDe: pontosDe, grupos: grupos, ficha: ficha, marcasDe: marcasDe,
-    conta: conta, botao: botao, falta: falta, nota: nota, pieMudou: pieMudou, corpoRegistar: corpoRegistar, nomesMal: nomesMal, subFeita: subFeita, dito: dito, linhasPercurso: linhasPercurso };
+  return { ROTA: ROTA, LS: LS, Q: Q, ler: ler, falha: falha, fundir: fundir, comEv: comEv, paraGuardar: paraGuardar, deGuardado: deGuardado, diaDe: diaDe, motor: motor, item: item, corpoDe: corpoDe, mensagem: mensagem, processar: processar, aprovar: aprovar, verFoto: verFoto, procurar: procurar, barra: barra };
 }));
